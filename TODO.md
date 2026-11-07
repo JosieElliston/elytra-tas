@@ -8,6 +8,7 @@
 - consider wall touches
 - partial ticks
 - have agents read docs rather than the entire code for context management
+- export to some known tas tool for singleplayer
 
 ## tasing strats / rules of thumb (move + collect the rest)
 

@@ -13,16 +13,64 @@ you can use `ssh cif-cluster` for compute.
 
 to look at a map or run in its context, use the `etas view` command or the `solver/crates/view` library.
 
-## emc timer
+## mod
 
-the emc timer is (server-side) realtime, rounded to 0.02s.
-so, with negligible lag, a 20 tick run is 1.00, a 22 tick run is 1.10,
-but a 21 tick gives 1.04 or 1.06 at random.
-we also see times like 1.02 or 1.08,
-which means there was >10ms of error.
-these should generally be considered as actually being 20 / 22 ticks,
-but it's also possible that there was >20ms of error and it was actually 21 ticks.
-the timer begins on the first move that changes your block while your previous position was already outside the start region (the end is symmetric).
+install the mod with
+
+```
+cd mod && ./gradlew build
+cp build/libs/elytra-tas-VERSION.jar "$HOME/Library/Application Support/ModrinthApp/profiles/main/mods/"
+```
+
+and rename the previous version's jar in `mods/` to `.disabled`
+
+plans go in `<profile>/elytra-tas/plans/`
+
+## Docs
+
+How the game and server behave:
+
+- [docs/emc-course-rules.md](docs/emc-course-rules.md): EMC course rules, as measured:
+  boosters, wall-hit echoes, the timer, region faces, start areas
+- [docs/ebounces.md](docs/ebounces.md): when a bounce keeps the glide, and how often
+- [docs/tick-phase.md](docs/tick-phase.md): `/etas phase`, its intervals, and how client wait
+  and server wait affect bounces
+- [docs/things-that-bite.md](docs/things-that-bite.md): vines on EMC, Flashback's yaw, tick
+  order, packet IDs, sprint window
+
+Using the tools:
+
+- [docs/playback.md](docs/playback.md): `/etas play` and `/etas queue`: options, branching,
+  refusals, when inputs land
+- [docs/logger.md](docs/logger.md): the network/tick logger: what it records, what its times
+  mean, checking mixins without a client
+- [tools/README.md](tools/README.md): the Python tools: reading replays and logs, extracting
+  tapes and worlds, fitting courses
+- [minescript/README.md](minescript/README.md): the older in-game scripts, mostly superseded
+  by the mod
+
+Project notes: [TODO.md](TODO.md), and [PAPERCUTS.md](PAPERCUTS.md) for friction and missing
+tools met along the way.
+
+Run these from `solver/`:
+
+```
+cargo run --release -p academy --bin optimize                               # a course phase; usage in its module doc
+cargo run --release -p etas -- plan RUN.traj.jsonl --course COURSE.json -o PLAN.tas   # also verifies
+cargo run --release -p etas -- verify PLAN.tas --course COURSE.json
+cargo run --release -p etas -- view PLAN.tas --course COURSE.json -o PLAN.png
+```
+
+Details by crate:
+
+- [solver/crates/port/README.md](solver/crates/port/README.md): the mechanical port of MC
+  26.2 movement, and its measured gaps
+- [solver/crates/sim/README.md](solver/crates/sim/README.md): the faithful and generic flight
+  kernels
+- [solver/oracle/README.md](solver/oracle/README.md): Minecraft's own trajectories for fuzzing
+  `port`, and the playback tests
+- [solver/PLAN-FORMAT.md](solver/PLAN-FORMAT.md): the plan format the solver writes and the
+  mod plays
 
 ## see also
 
