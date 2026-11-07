@@ -214,6 +214,28 @@ COURSES = {
             205.0, "Probes flown 2026-11-05 22:49-23:30 EST: every timer start fired on the move the rule "
                    "picks with this face (docs/emc-course-rules.md).")}},
     ),
+    # as of 2026-11-07 this doesn't fit: the start area isn't one box (docs/emc-course-rules.md), so
+    # canyon has no course.json yet
+    "canyon": dict(
+        dimension="minecraft:ecanyon",
+        tape="solver/courses/canyon/lqmbda_16.38.tas",
+        world="solver/courses/canyon/canyon.world.gz",
+        world_extract=("python3 tools/extract_world.py <replays>/2026-11-02T23_50_07_canyon.zip --bounds -336 -64 -32 "
+                       "559 255 255 -o solver/courses/canyon/canyon.world.gz"),
+        # replays without a log of the same session. Luna's is 1.21.11 with the timer chat off,
+        # as on academy.
+        replays=["2026-10-20T00_16_51_canyon.zip", "data/foreign/luna/2026-11-04_canyon.zip"],
+        logs={"2026-10-20_01-24-23.tsv.gz": "2026-10-20T01_25_47.zip",
+              "2026-10-20_01-32-20.tsv.gz": "2026-10-20T01_32_50.zip",
+              "2026-10-20_01-50-02.tsv.gz": "2026-10-20T01_58_12_canyon.zip",
+              "2026-10-20_18-05-35.tsv.gz": "2026-10-20T18_24_43.zip",
+              "2026-10-29_14-03-53.tsv.gz": "2026-10-29T14_11_24.zip",
+              "2026-10-31_22-26-51.tsv.gz": "2026-11-01T00_11_20.zip",
+              "2026-11-02_22-51-58.tsv.gz": "2026-11-02T23_50_07_canyon.zip",
+              "2026-11-03_23-42-16.tsv.gz": "2026-11-04T00_15_32_canyon.zip",
+              "2026-11-04_00-16-37.tsv.gz": "2026-11-04T00_31_18_canyon_pingspoof.zip"},
+        excluded={},
+    ),
     # also `--boosters-into` the hand-written test course (crates/etas/tests/data/alpine)
     "alpine": dict(
         dimension="minecraft:ealpine",

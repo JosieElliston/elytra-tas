@@ -1,0 +1,12 @@
+[package]
+name = "canyon"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+flate2 = "1.1.10"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+view = { path = "../../crates/view" }
+world = { path = "../../crates/world" }

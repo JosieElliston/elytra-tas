@@ -48,6 +48,9 @@ python3 tools/extract_run.py REPLAY.zip -o NAME.tas         # last completed run
   `runs/splits.md` (start-area exits, best stretch between gates, who covered what);
   `--tapes` writes local finished runs to `runs/seeds/`. Remote players' stretches are
   rough; see its docstring.
+- `timer_runs.py OUTDIR --dimension D --start-box ...`: every attempt on a course that started the
+  timer, from every replay, local and remote, each flight once; its docstring has the format.
+  Needs no course file. `solver/courses/canyon`'s `plot_runs` draws them.
 
 ## Course fitting and checks
 
