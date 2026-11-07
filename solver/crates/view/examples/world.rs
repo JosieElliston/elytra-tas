@@ -11,9 +11,12 @@ fn main() -> Result<(), String> {
     let t = Instant::now();
     let scene = Scene::new(&w)?;
     println!("scene {:?} {:?}", t.elapsed(), scene.warnings());
-    let (lo, hi) = w.header().and_then(|h| h.bounds).map_or(scene.bounds(), |b| {
-        (b[0].map(|v| v as f64), b[1].map(|v| v as f64))
-    });
+    let (lo, hi) = w
+        .header()
+        .and_then(|h| h.bounds)
+        .map_or(scene.bounds(), |b| {
+            (b[0].map(|v| v as f64), b[1].map(|v| v as f64))
+        });
     let lo = [lo[0], lo[1].max(30.0), lo[2]];
     let pts = [lo, hi];
     let mut out = Vec::new();

@@ -285,8 +285,16 @@ pub fn step<D: DualNum<Primitive = f64> + Copy>(
 }
 
 /// The legs of the server's move from `pos` by `v`: [`step`]'s shape, the same L.
-fn server_legs<D: DualNum<Primitive = f64> + Copy>(pos: [D; 3], v: [D; 3], s: [f64; 2]) -> [[[D; 3]; 2]; NP] {
-    let [a, b, e] = if s == [0.0; 2] { l_move(pos, v) } else { relaxed_move(pos, v, s) };
+fn server_legs<D: DualNum<Primitive = f64> + Copy>(
+    pos: [D; 3],
+    v: [D; 3],
+    s: [f64; 2],
+) -> [[[D; 3]; 2]; NP] {
+    let [a, b, e] = if s == [0.0; 2] {
+        l_move(pos, v)
+    } else {
+        relaxed_move(pos, v, s)
+    };
     [[pos, a], [a, b], [b, e]]
 }
 
@@ -505,7 +513,11 @@ impl<'a> Problem<'a> {
 
     /// Tick `k`'s `ghost::relaxed_move` weights.
     fn relax_at(&self, k: usize) -> [f64; 2] {
-        self.opts.relax.as_ref().and_then(|r| r.get(k).or(r.last()).copied()).unwrap_or([0.0; 2])
+        self.opts
+            .relax
+            .as_ref()
+            .and_then(|r| r.get(k).or(r.last()).copied())
+            .unwrap_or([0.0; 2])
     }
 
     /// Whether legs can run off the axes, so `leg_sdf` isn't exact.
@@ -781,7 +793,10 @@ impl<'a> Problem<'a> {
         let xd: [DualSVec64<8>; 6] = std::array::from_fn(|i| z[i]);
         let one = [self.relax_at(k)];
         let models = self.opts.joint.as_ref().map_or(&one[..], |j| &j[..]);
-        let sets: Vec<_> = models.iter().map(|&s| tick_legs(&self.kernel, &xd, [z[6], z[7]], s)).collect();
+        let sets: Vec<_> = models
+            .iter()
+            .map(|&s| tick_legs(&self.kernel, &xd, [z[6], z[7]], s))
+            .collect();
         let fz = sets[0].0.map(|d| grad(&d));
         let walls = (0..NL)
             .filter(|&l| self.leg_held(l, k, m.walls.len()))
@@ -789,7 +804,8 @@ impl<'a> Problem<'a> {
                 // the model this leg reads worst under, as `clearances` picks it
                 let (mut c, mut nearest, mut leg) = (f64::INFINITY, None, sets[0].1[l]);
                 for (_, legs) in &sets {
-                    let (d, b) = self.leg_clearance(legs[l][0].map(|d| d.re), legs[l][1].map(|d| d.re));
+                    let (d, b) =
+                        self.leg_clearance(legs[l][0].map(|d| d.re), legs[l][1].map(|d| d.re));
                     if d < c {
                         (c, nearest, leg) = (d, b, legs[l]);
                     }
@@ -799,7 +815,11 @@ impl<'a> Problem<'a> {
                 match nearest {
                     Some(b) if a > 0.0 => {
                         let b = &self.walls.obstacle(b);
-                        let d = if self.off_axis() { segment_sdf(from, to, b) } else { leg_sdf(from, to, b) };
+                        let d = if self.off_axis() {
+                            segment_sdf(from, to, b)
+                        } else {
+                            leg_sdf(from, to, b)
+                        };
                         (a, grad(&d))
                     }
                     _ => (0.0, [0.0; 8]),
@@ -1026,7 +1046,8 @@ impl<'a> Problem<'a> {
     /// the last control up to `cap`. Resizes the multipliers either way.
     pub fn refit(&self, m: &mut Multipliers, u: &mut Vec<U>) -> Vec<X> {
         let mut x = self.rollout(u);
-        if let Goal::Plane { cap, .. } | Goal::Gate { cap, .. } | Goal::Table { cap, .. } = self.goal
+        if let Goal::Plane { cap, .. } | Goal::Gate { cap, .. } | Goal::Table { cap, .. } =
+            self.goal
         {
             if let Some(k) = (1..x.len()).find(|&k| self.crossed(&x[k - 1], &x[k])) {
                 u.truncate(k);

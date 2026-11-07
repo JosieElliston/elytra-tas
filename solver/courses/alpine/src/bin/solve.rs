@@ -253,7 +253,11 @@ impl Ctx<'_> {
         {
             let q = to_point(self.world, x0, yaw_from, target, &u, &path, accept);
             r = match (r, q) {
-                (Ok(a), Ok(b)) => Ok(if b.inputs.len() < a.inputs.len() { b } else { a }),
+                (Ok(a), Ok(b)) => Ok(if b.inputs.len() < a.inputs.len() {
+                    b
+                } else {
+                    a
+                }),
                 (Ok(a), Err(_)) => Ok(a),
                 (Err(_), Ok(b)) => Ok(b),
                 (Err(a), Err(b)) => Err(format!("{a} (and from the pilot's: {b})")),

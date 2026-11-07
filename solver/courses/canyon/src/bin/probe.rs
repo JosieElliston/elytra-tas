@@ -51,7 +51,13 @@ fn flight(s: &FullState) -> X {
     [p[0], p[1], p[2], v[0], v[1], v[2]]
 }
 
-fn base(dir: &Path, course: &Course, world: &World, a: usize, b: usize) -> Result<Trajectory, String> {
+fn base(
+    dir: &Path,
+    course: &Course,
+    world: &World,
+    a: usize,
+    b: usize,
+) -> Result<Trajectory, String> {
     let tape = Tape::read(&dir.join("deftenvy_18.34.tas"))?;
     let (rec, err) = from_tape(&tape, world, Some(course), "deftenvy_18.34.tas");
     if let Some((t, u)) = err {
@@ -63,22 +69,38 @@ fn base(dir: &Path, course: &Course, world: &World, a: usize, b: usize) -> Resul
     moved.start_yaw = s.y_rot;
     moved.start_pitch = s.x_rot;
     moved.arrivals.clear();
-    let (reb, _) = from_tape(&moved, world, Some(course), "deftenvy_18.34.tas from the course start");
+    let (reb, _) = from_tape(
+        &moved,
+        world,
+        Some(course),
+        "deftenvy_18.34.tas from the course start",
+    );
     let mut st = stretch(&reb, a, b)?;
     st.target = flight(&rec.rows[b - 1].state);
-    let gap0: f64 = (0..3).map(|i| (st.x0[i] - flight(&rec.rows[a - 1].state)[i]).powi(2)).sum::<f64>().sqrt();
+    let gap0: f64 = (0..3)
+        .map(|i| (st.x0[i] - flight(&rec.rows[a - 1].state)[i]).powi(2))
+        .sum::<f64>()
+        .sqrt();
     let walls = Walls::around(world, &st.path, 4.0, 1.0);
     let pb = Problem {
         kernel: Generic::default(),
         walls: &walls,
         x0: st.x0,
-        goal: Goal::Reach { target: st.target, scale: SCALE },
-        opts: Opts { tol: 1e-6, ..Opts::default() },
+        goal: Goal::Reach {
+            target: st.target,
+            scale: SCALE,
+        },
+        opts: Opts {
+            tol: 1e-6,
+            ..Opts::default()
+        },
     };
     let solved = pb.solve(&st.seed);
     let rep = repair(world, &pb, &solved, st.yaw_from, 100.0, 3);
     let end = *rep.flown.last().unwrap();
-    let err: f64 = (0..6).map(|i| ((end[i] - st.target[i]) / SCALE[i]).abs()).fold(0.0, f64::max);
+    let err: f64 = (0..6)
+        .map(|i| ((end[i] - st.target[i]) / SCALE[i]).abs())
+        .fold(0.0, f64::max);
     println!(
         "base: ticks {a}..{b} re-solved from {gap0:.3} blocks off the recording: feasible {}, {} ticks flown, \
          end error {err:.1e}, contacts {:?}, event {:?}",
@@ -87,9 +109,13 @@ fn base(dir: &Path, course: &Course, world: &World, a: usize, b: usize) -> Resul
         rep.contacts,
         rep.event
     );
-    let mut h = Header::new(Some(course), "probe_base", &format!(
-        "deftenvy_18.34.tas from the course start, ticks {a}..{b} re-solved to its recorded state at {b}"
-    ));
+    let mut h = Header::new(
+        Some(course),
+        "probe_base",
+        &format!(
+            "deftenvy_18.34.tas from the course start, ticks {a}..{b} re-solved to its recorded state at {b}"
+        ),
+    );
     h.tas_header = reb.header.tas_header.clone();
     let (traj, err) = splice(&reb, a, b, &rep.inputs, world, h);
     if let Some((t, u)) = err {
@@ -99,16 +125,34 @@ fn base(dir: &Path, course: &Course, world: &World, a: usize, b: usize) -> Resul
 }
 
 /// The base's inputs to `from`, then `ending`'s rotations, flown with port.
-fn fly(base: &Trajectory, world: &World, from: usize, ending: &[(f64, f64, String)]) -> Option<Trajectory> {
+fn fly(
+    base: &Trajectory,
+    world: &World,
+    from: usize,
+    ending: &[(f64, f64, String)],
+) -> Option<Trajectory> {
     let mut p = base.initial.to_player().ok()?;
     let mut rows = Vec::new();
-    let inputs = base.rows[..from].iter().map(|r| r.input.clone()).chain(
-        ending.iter().map(|(y, pi, k)| InputRow { yaw: *y, pitch: *pi, keys: k.clone() }),
-    );
+    let inputs = base.rows[..from]
+        .iter()
+        .map(|r| r.input.clone())
+        .chain(ending.iter().map(|(y, pi, k)| InputRow {
+            yaw: *y,
+            pitch: *pi,
+            keys: k.clone(),
+        }));
     for (i, input) in inputs.enumerate() {
-        let ti = TickInput { y_rot: input.yaw as f32, x_rot: input.pitch as f32, keys: keys_of(&input.keys).ok()? };
+        let ti = TickInput {
+            y_rot: input.yaw as f32,
+            x_rot: input.pitch as f32,
+            keys: keys_of(&input.keys).ok()?,
+        };
         tick(&mut p, &ti, world).ok()?;
-        rows.push(Row { t: i + 1, input, state: FullState::from(&p) });
+        rows.push(Row {
+            t: i + 1,
+            input,
+            state: FullState::from(&p),
+        });
     }
     let mut t = base.clone();
     t.rows = rows;
@@ -134,7 +178,8 @@ struct End {
 fn measure(course: &Course, name: String, traj: Trajectory, from: usize) -> Option<End> {
     let fin = &course.regions["finish"];
     let rows = &traj.rows;
-    let touch = (from..rows.len()).find(|&i| rows[i].state.on_ground && !fin.contains(rows[i].state.position))?;
+    let touch = (from..rows.len())
+        .find(|&i| rows[i].state.on_ground && !fin.contains(rows[i].state.position))?;
     let entry = (touch..rows.len()).find(|&i| fin.contains(rows[i].state.position))?;
     let v = rows[touch].state.delta_movement;
     // set from verify's damaging contacts (`run`): stepping into the slab at x 493 is a contact too
@@ -170,7 +215,10 @@ fn run() -> Result<bool, String> {
     let (course, world) = Course::load(&dir.join("course.json"))?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (a, b) = match args.as_slice() {
-        [x, y, ..] if !x.starts_with("--") => (x.parse().map_err(|e| format!("{e}"))?, y.parse().map_err(|e| format!("{e}"))?),
+        [x, y, ..] if !x.starts_with("--") => (
+            x.parse().map_err(|e| format!("{e}"))?,
+            y.parse().map_err(|e| format!("{e}"))?,
+        ),
         _ => (A, B),
     };
     let base = base(dir, &course, &world, a, b)?;
@@ -182,7 +230,11 @@ fn run() -> Result<bool, String> {
         base.rows.len(),
         r.timer_tick(),
         r.finish_tick(),
-        if r.failures.is_empty() { "none".into() } else { r.failures.join("; ") }
+        if r.failures.is_empty() {
+            "none".into()
+        } else {
+            r.failures.join("; ")
+        }
     );
     if r.finish_tick().is_none() {
         return Ok(false);
@@ -192,10 +244,15 @@ fn run() -> Result<bool, String> {
     let mut ends = Vec::new();
     for k0 in (END_FROM..=400).step_by(3) {
         for pitch in [-10.0, 0.0, 10.0, 20.0, 35.0, 50.0, 70.0, 90.0] {
-            for swing in [0.0, -5.0, -10.0, -15.0, -20.0, -25.0, -35.0, -45.0, -60.0, 10.0, 25.0] {
+            for swing in [
+                0.0, -5.0, -10.0, -15.0, -20.0, -25.0, -35.0, -45.0, -60.0, 10.0, 25.0,
+            ] {
                 let ending: Vec<(f64, f64, String)> = (k0..base.rows.len() + 30)
                     .map(|t| {
-                        let keys = base.rows.get(t).map_or("-".into(), |r| r.input.keys.clone());
+                        let keys = base
+                            .rows
+                            .get(t)
+                            .map_or("-".into(), |r| r.input.keys.clone());
                         (-90.0 + swing, pitch, keys)
                     })
                     .collect();
@@ -215,9 +272,14 @@ fn run() -> Result<bool, String> {
         // ticks after the touch) echoes a velocity the plan doesn't list, and could kill.
         // why not `before_finish`? the modeled finish fires on ground moves in the box,
         // and the real one doesn't (finish_test.rs)
-        e.walls = r.contacts.iter().filter(|c| c.damage > 0.0 && c.tick <= e.touch + 6).count();
+        e.walls = r
+            .contacts
+            .iter()
+            .filter(|c| c.damage > 0.0 && c.tick <= e.touch + 6)
+            .count();
     }
-    let mut tsv = String::from("name\ttouch\tentry\tgap\ttouch_x\ttouch_z\tspeed\tfinish\twalls\tramp\n");
+    let mut tsv =
+        String::from("name\ttouch\tentry\tgap\ttouch_x\ttouch_z\tspeed\tfinish\twalls\tramp\n");
     for e in &ends {
         tsv += &format!(
             "{}\t{}\t{}\t{}\t{:.3}\t{:.3}\t{:.3}\t{}\t{}\t{}\n",
@@ -238,22 +300,37 @@ fn run() -> Result<bool, String> {
     for e in ends.iter().filter(|e| clean(e)) {
         *by_gap.entry(e.gap).or_default() += 1;
     }
-    println!("{} endings flown; clean ones that finish, by gap: {by_gap:?}", ends.len());
+    println!(
+        "{} endings flown; clean ones that finish, by gap: {by_gap:?}",
+        ends.len()
+    );
 
     // --write GAP:COUNT ...: that many clean endings per gap, spread over touch x
     let mut wrote = Vec::new();
     for w in args.iter().skip_while(|a| *a != "--write").skip(1) {
         let (g, n) = w.split_once(':').ok_or(format!("{w}: want GAP:COUNT"))?;
-        let (g, n): (usize, usize) = (g.parse().map_err(|e| format!("{e}"))?, n.parse().map_err(|e| format!("{e}"))?);
+        let (g, n): (usize, usize) = (
+            g.parse().map_err(|e| format!("{e}"))?,
+            n.parse().map_err(|e| format!("{e}"))?,
+        );
         let mut c: Vec<&End> = ends.iter().filter(|e| clean(e) && e.gap == g).collect();
         c.sort_by(|x, y| x.touch_x.total_cmp(&y.touch_x));
         for k in 0..n.min(c.len()) {
             let e = c[k * (c.len() - 1) / (n.max(2) - 1).max(1)];
             let mut t = e.traj.clone();
-            t.header.source = format!("probe: base {}, ending {}, touch {} ticks before the finish box", "probe_base", e.name, g);
+            t.header.source = format!(
+                "probe: base {}, ending {}, touch {} ticks before the finish box",
+                "probe_base", e.name, g
+            );
             let out = dir.join(format!("runs/probe_{g}_{k}.traj.jsonl"));
             t.write(&out)?;
-            wrote.push(format!("{} ({}, touch x {:.2}, speed {:.2})", out.display(), e.name, e.touch_x, e.speed));
+            wrote.push(format!(
+                "{} ({}, touch x {:.2}, speed {:.2})",
+                out.display(),
+                e.name,
+                e.touch_x,
+                e.speed
+            ));
         }
     }
     for w in wrote {

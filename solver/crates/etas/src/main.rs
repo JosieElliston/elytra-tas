@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use rayon::prelude::*;
 use etas::course::Course;
 use etas::plan::{self as eplan, plan_from};
 use etas::tape::Tape;
-use etas::trajectory::{flight_from_tape, Trajectory, from_tape};
+use etas::trajectory::{Trajectory, flight_from_tape, from_tape};
 use etas::verify::{Plan, verify};
+use rayon::prelude::*;
 
 #[derive(Parser)]
 #[command(about = "elytra TAS toolkit")]

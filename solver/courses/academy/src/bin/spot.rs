@@ -17,7 +17,10 @@ fn run() -> Result<(), String> {
     if a.len() < 9 {
         return Err("NAME X0 Y0 Z0 X1 Y1 Z1 OUT PLAN...".into());
     }
-    let v: Vec<f64> = a[1..7].iter().map(|x| x.parse().map_err(|_| "a number")).collect::<Result<_, _>>()?;
+    let v: Vec<f64> = a[1..7]
+        .iter()
+        .map(|x| x.parse().map_err(|_| "a number"))
+        .collect::<Result<_, _>>()?;
     let (lo, hi) = ([v[0], v[1], v[2]], [v[3], v[4], v[5]]);
     let (_, world) = Course::load(dir)?;
     let colors = [WHITE, RED, GREEN, YELLOW];
@@ -29,9 +32,15 @@ fn run() -> Result<(), String> {
             .lines()
             .enumerate()
             .filter_map(|(t, l)| {
-                let c: Vec<f64> = l.split('\t').skip(2).filter_map(|x| x.parse().ok()).collect();
+                let c: Vec<f64> = l
+                    .split('\t')
+                    .skip(2)
+                    .filter_map(|x| x.parse().ok())
+                    .collect();
                 let q = [c[0], c[1], c[2]];
-                (0..3).all(|k| q[k] >= lo[k] && q[k] <= hi[k]).then_some((t, q))
+                (0..3)
+                    .all(|k| q[k] >= lo[k] && q[k] <= hi[k])
+                    .then_some((t, q))
             })
             .collect();
         plans.push((p.clone(), colors[i % colors.len()], pts));
@@ -45,16 +54,32 @@ fn run() -> Result<(), String> {
             for (t, q) in pts.iter().filter(|x| x.0 % EVERY == 0) {
                 f.point(*q, Marker::circle(*c, 7.0).occluded(0.6));
                 if labels && t % (2 * EVERY) == 0 {
-                    f.label(*q, format!("{t}"), LabelStyle::default().size(12.0).accent(*c));
+                    f.label(
+                        *q,
+                        format!("{t}"),
+                        LabelStyle::default().size(12.0).accent(*c),
+                    );
                 }
             }
         }
     };
     let keys: Vec<(&str, _)> = plans.iter().map(|(n, c, _)| (n.as_str(), *c)).collect();
     let views = [
-        ("top", Camera::top(&bounds), WorldStyle::new().inside(lo, hi).below_y(hi[1])),
-        ("east", Camera::side(&bounds, 90.0), WorldStyle::new().inside(lo, hi)),
-        ("south", Camera::side(&bounds, 0.0), WorldStyle::new().inside(lo, hi)),
+        (
+            "top",
+            Camera::top(&bounds),
+            WorldStyle::new().inside(lo, hi).below_y(hi[1]),
+        ),
+        (
+            "east",
+            Camera::side(&bounds, 90.0),
+            WorldStyle::new().inside(lo, hi),
+        ),
+        (
+            "south",
+            Camera::side(&bounds, 0.0),
+            WorldStyle::new().inside(lo, hi),
+        ),
     ];
     for (name, cam, style) in views {
         let mut f = scene.frame(&cam, 1500, 1100);
@@ -64,7 +89,8 @@ fn run() -> Result<(), String> {
         tools::compass(&mut f, None);
         tools::legend(&mut f, &keys);
         tools::title(&mut f, &format!("{} from {name}", a[0]));
-        f.finish().save(dir.join(format!("runs/secant/chain/{}_{name}.png", a[7])))?;
+        f.finish()
+            .save(dir.join(format!("runs/secant/chain/{}_{name}.png", a[7])))?;
     }
     Ok(())
 }

@@ -369,7 +369,9 @@ fn run() -> Result<bool, String> {
     if let Some((t, u)) = stopped {
         return Err(format!("port stopped at {t}: {u:?}"));
     }
-    let out = dir.join("runs").join(std::env::args().nth(3).unwrap_or("tas".to_string()));
+    let out = dir
+        .join("runs")
+        .join(std::env::args().nth(3).unwrap_or("tas".to_string()));
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     traj.write(&out.join("academy.traj.jsonl"))?;
 

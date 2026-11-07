@@ -91,17 +91,30 @@ fn goal(course: &Course, cap: usize) -> Result<Goal, String> {
         normal: [0.0, 0.0, 1.0],
         at: f.min[2].ok_or("finish has no z_min")?,
         cap,
-        lo: [f.min[0].unwrap_or(f64::NEG_INFINITY), f.min[1].unwrap_or(f64::NEG_INFINITY), f64::NEG_INFINITY],
+        lo: [
+            f.min[0].unwrap_or(f64::NEG_INFINITY),
+            f.min[1].unwrap_or(f64::NEG_INFINITY),
+            f64::NEG_INFINITY,
+        ],
         hi: f.max.map(|m| m.unwrap_or(f64::INFINITY)),
     })
 }
 
 fn opts(margin: f64) -> Opts {
-    Opts { tol: 1e-6, margin, server: true, ..Opts::default() }
+    Opts {
+        tol: 1e-6,
+        margin,
+        server: true,
+        ..Opts::default()
+    }
 }
 
 fn stiff(margin: f64) -> Opts {
-    Opts { c0: 1e3, iters: 300, ..opts(margin) }
+    Opts {
+        c0: 1e3,
+        iters: 300,
+        ..opts(margin)
+    }
 }
 
 fn clear(pb: &Problem, plan: &DPlan, margin: f64) -> bool {
@@ -118,7 +131,18 @@ fn tight(pb: &Problem, plan: &DPlan, near: f64) -> Vec<usize> {
 
 /// The plan with one state moved: there and back by two reaches, then a solve to the finish. None if a reach misses.
 #[allow(clippy::too_many_arguments)]
-fn propose(walls: &Walls, gate: &Problem, plan: &DPlan, margin: f64, from: usize, center: usize, l1: usize, l2: usize, target: X, end: X) -> Option<DPlan> {
+fn propose(
+    walls: &Walls,
+    gate: &Problem,
+    plan: &DPlan,
+    margin: f64,
+    from: usize,
+    center: usize,
+    l1: usize,
+    l2: usize,
+    target: X,
+    end: X,
+) -> Option<DPlan> {
     let n = plan.u.len();
     let (a, b) = (center - l1, (center + l2).min(n - 1));
     let reach = |x0: X, to: X, seed: &[U]| {
@@ -126,20 +150,34 @@ fn propose(walls: &Walls, gate: &Problem, plan: &DPlan, margin: f64, from: usize
             kernel: Generic::default(),
             walls,
             x0,
-            goal: Goal::Reach { target: to, scale: SCALE },
-            opts: Opts { tol: MISS, ..opts(margin) },
+            goal: Goal::Reach {
+                target: to,
+                scale: SCALE,
+            },
+            opts: Opts {
+                tol: MISS,
+                ..opts(margin)
+            },
         };
         let s = pb.solve(seed);
         (pb.value(&s.plan.x) <= MISS).then_some(s.plan)
     };
     let p1 = reach(plan.x[a], target, &resample(&plan.u[a..center], l1))?;
-    let p2 = reach(*p1.x.last().unwrap(), end, &resample(&plan.u[center..b], b - center))?;
+    let p2 = reach(
+        *p1.x.last().unwrap(),
+        end,
+        &resample(&plan.u[center..b], b - center),
+    )?;
     let mut tail = p1.u;
     tail.extend(p2.u);
     tail.extend_from_slice(&plan.u[b..]);
     let mut whole = plan.u[from..a].to_vec();
     whole.extend(tail);
-    let pb = Problem { x0: plan.x[from], opts: stiff(margin), ..gate.clone() };
+    let pb = Problem {
+        x0: plan.x[from],
+        opts: stiff(margin),
+        ..gate.clone()
+    };
     let s = pb.solve(&whole);
     let mut x = plan.x[..from].to_vec();
     x.extend_from_slice(&s.plan.x);
@@ -149,13 +187,25 @@ fn propose(walls: &Walls, gate: &Problem, plan: &DPlan, margin: f64, from: usize
 }
 
 /// The plan with a stretch's pitch moved `shift` ticks later, then a solve to the finish.
-fn shifted(gate: &Problem, plan: &DPlan, margin: f64, from: usize, a: usize, b: usize, shift: i32) -> DPlan {
+fn shifted(
+    gate: &Problem,
+    plan: &DPlan,
+    margin: f64,
+    from: usize,
+    a: usize,
+    b: usize,
+    shift: i32,
+) -> DPlan {
     let n = plan.u.len() as i32;
     let mut u = plan.u.clone();
     for k in a..b {
         u[k][1] = plan.u[(k as i32 - shift).clamp(0, n - 1) as usize][1];
     }
-    let pb = Problem { x0: plan.x[from], opts: stiff(margin), ..gate.clone() };
+    let pb = Problem {
+        x0: plan.x[from],
+        opts: stiff(margin),
+        ..gate.clone()
+    };
     let s = pb.solve(&u[from..]);
     let mut x = plan.x[..from].to_vec();
     x.extend_from_slice(&s.plan.x);
@@ -166,27 +216,66 @@ fn shifted(gate: &Problem, plan: &DPlan, margin: f64, from: usize, a: usize, b: 
 
 /// The plan flown under the faithful kernel, verified and written; its timed ticks, the flown secant and a report line.
 #[allow(clippy::too_many_arguments)]
-fn fly_it(dir: &Path, course: &Course, world: &World, walls: &Walls, base: &Base, gate: &Problem, plan: &DPlan, margin: f64, name: &str) -> Result<(f64, String), String> {
+fn fly_it(
+    dir: &Path,
+    course: &Course,
+    world: &World,
+    walls: &Walls,
+    base: &Base,
+    gate: &Problem,
+    plan: &DPlan,
+    margin: f64,
+    name: &str,
+) -> Result<(f64, String), String> {
     let a = base.a;
-    let tracker = Problem { opts: Opts { margin: TRACK_MARGIN, ..opts(margin) }, ..gate.clone() };
+    let tracker = Problem {
+        opts: Opts {
+            margin: TRACK_MARGIN,
+            ..opts(margin)
+        },
+        ..gate.clone()
+    };
     let yaw_from = state_at(&base.rec, a).y_rot;
-    let mut reps: Vec<_> = TRACK_WINDOWS.iter().map(|&w| track(world, &tracker, plan, yaw_from, w, SCALE)).collect();
+    let mut reps: Vec<_> = TRACK_WINDOWS
+        .iter()
+        .map(|&w| track(world, &tracker, plan, yaw_from, w, SCALE))
+        .collect();
     let at = reps.iter().position(|r| r.clean()).unwrap_or(0);
     let rep = reps.swap_remove(at);
     let mut inputs: Vec<InputRow> = base.rec.rows[..a].iter().map(|r| r.input.clone()).collect();
     let keys = base.rec.rows[a].input.keys.replace('J', "");
-    let row = |u: &sim::state::Input<f32>| InputRow { yaw: u.yaw as f64, pitch: u.pitch as f64, keys: keys.clone() };
+    let row = |u: &sim::state::Input<f32>| InputRow {
+        yaw: u.yaw as f64,
+        pitch: u.pitch as f64,
+        keys: keys.clone(),
+    };
     inputs.extend(rep.inputs.iter().map(row));
     let last = *rep.inputs.last().ok_or("empty track")?;
     inputs.extend((0..TAIL).map(|_| row(&last)));
-    let mut h = Header::new(Some(course), "finish_gate_segments", &format!("anneal: {name} from tick {a}"));
+    let mut h = Header::new(
+        Some(course),
+        "finish_gate_segments",
+        &format!("anneal: {name} from tick {a}"),
+    );
     h.tas_header = base.rec.header.tas_header.clone();
-    let arrivals: Vec<_> = base.rec.arrivals.iter().filter(|x| x.tick <= a).copied().collect();
+    let arrivals: Vec<_> = base
+        .rec
+        .arrivals
+        .iter()
+        .filter(|x| x.tick <= a)
+        .copied()
+        .collect();
     let (traj, _) = fly(&base.rec.initial, &inputs, &arrivals, world, h);
     let r = verify(course, world, Plan::Trajectory(&traj));
     let timed = r.timer_tick().zip(r.finish_tick()).map(|(s, e)| e - s);
     let xs: Vec<X> = traj.rows.iter().map(|w| flight(&w.state)).collect();
-    let hits: Vec<usize> = server_hits(walls, &xs[a..r.finish_tick().unwrap_or(xs.len()).min(xs.len())]).iter().map(|h| h.0 + a + 1).collect();
+    let hits: Vec<usize> = server_hits(
+        walls,
+        &xs[a..r.finish_tick().unwrap_or(xs.len()).min(xs.len())],
+    )
+    .iter()
+    .map(|h| h.0 + a + 1)
+    .collect();
     let secant = r.secant_seconds().map_or(f64::NAN, |s| s / 0.05);
     let clearance = r.clearance.as_ref().map_or(f64::NAN, |c| c.min);
     if r.ok() {
@@ -209,7 +298,8 @@ fn run() -> Result<(), String> {
     let (course, world) = Course::load(dir)?;
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let (base_name, name) = (args.remove(0), args.remove(0));
-    let (mut margins, mut focus, mut chains, mut secs, mut seed) = (Vec::new(), Vec::new(), 4usize, 3600.0f64, 1u64);
+    let (mut margins, mut focus, mut chains, mut secs, mut seed) =
+        (Vec::new(), Vec::new(), 4usize, 3600.0f64, 1u64);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -222,12 +312,24 @@ fn run() -> Result<(), String> {
                 continue;
             }
             "--focus" => {
-                focus.push((args[i + 1].parse::<usize>().unwrap(), args[i + 2].parse::<usize>().unwrap()));
+                focus.push((
+                    args[i + 1].parse::<usize>().unwrap(),
+                    args[i + 2].parse::<usize>().unwrap(),
+                ));
                 i += 2;
             }
-            "--chains" => { chains = args[i + 1].parse().unwrap(); i += 1; }
-            "--secs" => { secs = args[i + 1].parse().unwrap(); i += 1; }
-            "--seed" => { seed = args[i + 1].parse().unwrap(); i += 1; }
+            "--chains" => {
+                chains = args[i + 1].parse().unwrap();
+                i += 1;
+            }
+            "--secs" => {
+                secs = args[i + 1].parse().unwrap();
+                i += 1;
+            }
+            "--seed" => {
+                seed = args[i + 1].parse().unwrap();
+                i += 1;
+            }
             o => return Err(format!("unknown argument {o}")),
         }
         i += 1;
@@ -241,7 +343,9 @@ fn run() -> Result<(), String> {
     let pos = |t: usize| state_at(&rec, t).position;
     let n = rec.rows.len();
     let timer = start.exit_move((0..n).map(pos)).ok_or("no timer")?;
-    let f = (timer..n).find(|&t| pos(t - 1)[2] <= at && pos(t)[2] > at).ok_or("no finish")?;
+    let f = (timer..n)
+        .find(|&t| pos(t - 1)[2] <= at && pos(t)[2] > at)
+        .ok_or("no finish")?;
     let a = timer - 1;
     let pts: Vec<[f64; 3]> = rec.rows.iter().map(|x| x.state.position).collect();
     let walls = Walls::around(&world, &pts, 6.0, 1.0);
@@ -255,7 +359,13 @@ fn run() -> Result<(), String> {
     let base = Base { rec, a, f };
     let cap = base.f - a + 80;
     let g = goal(&course, cap)?;
-    let gate_at = |m: f64| Problem { kernel: Generic::default(), walls: &walls, x0, goal: g.clone(), opts: stiff(m) };
+    let gate_at = |m: f64| Problem {
+        kernel: Generic::default(),
+        walls: &walls,
+        x0,
+        goal: g.clone(),
+        opts: stiff(m),
+    };
 
     // each margin's start, raised from the last, so a margin past what the base has is reached by steps
     margins.sort_by(|p, q| p.partial_cmp(q).unwrap());
@@ -266,20 +376,40 @@ fn run() -> Result<(), String> {
         let t0 = Instant::now();
         let s = pb.solve(&u);
         let (v, w) = (pb.value(&s.plan.x), pb.worst(&s.plan.x, &s.plan.u));
-        println!("start margin {m}: value {v:.4} clear {w:.4} in {:.1} s", t0.elapsed().as_secs_f64());
+        println!(
+            "start margin {m}: value {v:.4} clear {w:.4} in {:.1} s",
+            t0.elapsed().as_secs_f64()
+        );
         if !clear(&pb, &s.plan, m) {
             println!("  no start at margin {m}; skipped");
             continue;
         }
         u = s.plan.u.clone();
-        bests.push(Mutex::new(Best { margin: m, value: v, plan: s.plan, flown: f64::INFINITY }));
+        bests.push(Mutex::new(Best {
+            margin: m,
+            value: v,
+            plan: s.plan,
+            flown: f64::INFINITY,
+        }));
     }
     if bests.is_empty() {
         return Err("no margin has a start".into());
     }
     std::fs::create_dir_all(dir.join("runs/anneal")).map_err(|e| e.to_string())?;
-    let log = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("runs/anneal/{name}.jsonl"))).map_err(|e| e.to_string())?);
-    let moves_log = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("runs/anneal/{name}.moves.tsv"))).map_err(|e| e.to_string())?);
+    let log = Mutex::new(
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(format!("runs/anneal/{name}.jsonl")))
+            .map_err(|e| e.to_string())?,
+    );
+    let moves_log = Mutex::new(
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(format!("runs/anneal/{name}.moves.tsv")))
+            .map_err(|e| e.to_string())?,
+    );
     let t_all = Instant::now();
     (0..chains).into_par_iter().for_each(|c| {
         let slot = &bests[c % bests.len()];

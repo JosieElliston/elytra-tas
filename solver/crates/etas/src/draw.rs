@@ -5,7 +5,10 @@
 use std::path::Path;
 
 use view::color::{GREEN, INK, RED, SERIES, WHITE, YELLOW, series};
-use view::{Camera, Color, Frame, Image, LabelStyle, Marker, Ramp, Scene, Shape, Stroke, TextStyle, TubeCut, V3, WorldStyle, tools};
+use view::{
+    Camera, Color, Frame, Image, LabelStyle, Marker, Ramp, Scene, Shape, Stroke, TextStyle,
+    TubeCut, V3, WorldStyle, tools,
+};
 use world::World;
 
 use crate::course::{Bounds, Course};
@@ -40,9 +43,10 @@ pub fn l_step_points(t: &Trajectory, a: usize, b: usize) -> Vec<(V3, f64)> {
     let mut out = vec![(pts[a], a as f64)];
     for tick in a + 1..=b {
         let (from, to) = (pts[tick - 1], pts[tick]);
-        let teleported = t.arrivals.iter().any(|x| {
-            x.tick == tick && matches!(x.event, ServerEvent::Teleport { .. })
-        });
+        let teleported = t
+            .arrivals
+            .iter()
+            .any(|x| x.tick == tick && matches!(x.event, ServerEvent::Teleport { .. }));
         if teleported {
             out.push((to, tick as f64));
             continue;
@@ -171,9 +175,7 @@ pub fn run(f: &mut Frame, t: &Trajectory, st: &RunStyle) {
         (pts[a..=b].to_vec(), v[a..=b].to_vec())
     };
     match st.by_speed {
-        Some((lo, hi)) => {
-            tools::gradient(f, &line, &values, lo, hi, &Ramp::magnitude(), stroke)
-        }
+        Some((lo, hi)) => tools::gradient(f, &line, &values, lo, hi, &Ramp::magnitude(), stroke),
         None => f.polyline(&line, stroke),
     }
     if st.tick_every > 0 {
@@ -182,7 +184,11 @@ pub fn run(f: &mut Frame, t: &Trajectory, st: &RunStyle) {
         while k <= b {
             f.point(pts[k], dot);
             if st.tick_labels && k.is_multiple_of(st.tick_every * 5) {
-                f.label(pts[k], format!("{k}"), LabelStyle::default().size(11.0).accent(st.color));
+                f.label(
+                    pts[k],
+                    format!("{k}"),
+                    LabelStyle::default().size(11.0).accent(st.color),
+                );
             }
             k += st.tick_every;
         }
@@ -194,7 +200,14 @@ pub fn run(f: &mut Frame, t: &Trajectory, st: &RunStyle) {
         for tick in [a, b] {
             let s = state_at(t, tick);
             tools::hitbox(f, s.position, Stroke::new(st.color, 1.5).halo(1.0));
-            tools::look(f, s.position, s.y_rot, s.x_rot, 2.0, Stroke::new(WHITE, 1.5).halo(1.0));
+            tools::look(
+                f,
+                s.position,
+                s.y_rot,
+                s.x_rot,
+                2.0,
+                Stroke::new(WHITE, 1.5).halo(1.0),
+            );
         }
     }
 }
@@ -255,7 +268,8 @@ pub fn events(f: &mut Frame, t: &Trajectory, a: usize, b: usize) {
 }
 
 /// The key to [`events`]' markers.
-pub const EVENTS_LEGEND: &str = "triangle ground  X wall  square ceiling/glide off  diamond velocity  dots every 10 ticks";
+pub const EVENTS_LEGEND: &str =
+    "triangle ground  X wall  square ceiling/glide off  diamond velocity  dots every 10 ticks";
 
 /// A `Bounds` with its open faces clamped to `limit`.
 fn clamp_bounds(b: &Bounds, limit: (V3, V3)) -> (V3, V3) {
@@ -272,7 +286,12 @@ fn clamp_bounds(b: &Bounds, limit: (V3, V3)) -> (V3, V3) {
 pub fn region(f: &mut Frame, limit: (V3, V3), r: &crate::course::Region, name: &str, color: Color) {
     for b in &r.also {
         let (lo, hi) = clamp_bounds(b, limit);
-        f.aabb(lo, hi, Stroke::new(color, 2.0).occluded(0.5), Some(color.alpha(0.05)));
+        f.aabb(
+            lo,
+            hi,
+            Stroke::new(color, 2.0).occluded(0.5),
+            Some(color.alpha(0.05)),
+        );
     }
     let (lo, hi) = clamp_bounds(&r.working, limit);
     f.aabb(
@@ -324,7 +343,11 @@ pub fn clearance(f: &mut Frame, t: &Trajectory, r: &Report) {
 pub fn report_failures(f: &mut Frame, t: &Trajectory, r: &Report) {
     for k in &r.kills {
         f.point(k.pos, Marker::new(Shape::Cross, RED, 16.0).ring(WHITE));
-        f.label(k.pos, format!("KILL {} @{}", k.rule, k.tick), LabelStyle::default().accent(RED));
+        f.label(
+            k.pos,
+            format!("KILL {} @{}", k.rule, k.tick),
+            LabelStyle::default().accent(RED),
+        );
     }
     for c in &r.contacts {
         if c.damage > 0.0 && c.before_finish {
@@ -340,13 +363,24 @@ pub fn report_failures(f: &mut Frame, t: &Trajectory, r: &Report) {
     if let Some((tick, why)) = &r.mismatch {
         let p = state_at(t, *tick).position;
         f.point(p, Marker::new(Shape::Cross, RED, 16.0).ring(WHITE));
-        f.label(p, format!("mismatch @{tick}: {why}"), LabelStyle::default().accent(RED));
+        f.label(
+            p,
+            format!("mismatch @{tick}: {why}"),
+            LabelStyle::default().accent(RED),
+        );
     }
 }
 
 /// Spokes joining two runs at equal ticks, every `every` ticks: where they part, and
 /// the lean of the spokes shows which one is ahead.
-pub fn spokes(f: &mut Frame, a: &Trajectory, b: &Trajectory, every: usize, color: Color, ticks: Option<(usize, usize)>) {
+pub fn spokes(
+    f: &mut Frame,
+    a: &Trajectory,
+    b: &Trajectory,
+    every: usize,
+    color: Color,
+    ticks: Option<(usize, usize)>,
+) {
     let (pa, pb) = (points(a), points(b));
     let n = pa.len().min(pb.len());
     let (lo, hi) = ticks.unwrap_or((0, n - 1));
@@ -485,7 +519,11 @@ fn side_yaw(pts: &[V3]) -> f64 {
             hi[k] = hi[k].max(p[k]);
         }
     }
-    if hi[0] - lo[0] >= hi[2] - lo[2] { 180.0 } else { 90.0 }
+    if hi[0] - lo[0] >= hi[2] - lo[2] {
+        180.0
+    } else {
+        90.0
+    }
 }
 
 /// For a side view along a world axis: only the blocks behind the path. An orthographic
@@ -512,8 +550,16 @@ impl Backdrop {
         let axis = if look[0].abs() > look[2].abs() { 0 } else { 2 };
         let sign = look[axis].signum();
         let across = 2 - axis;
-        let lo = framed.iter().map(|p| p[across]).fold(f64::MAX, f64::min).floor() as i32;
-        let hi = framed.iter().map(|p| p[across]).fold(f64::MIN, f64::max).ceil() as i32;
+        let lo = framed
+            .iter()
+            .map(|p| p[across])
+            .fold(f64::MAX, f64::min)
+            .floor() as i32;
+        let hi = framed
+            .iter()
+            .map(|p| p[across])
+            .fold(f64::MIN, f64::max)
+            .ceil() as i32;
         let n = (hi - lo + 1).max(1) as usize;
         let mut near = vec![f64::MAX; n];
         for p in framed {
@@ -561,7 +607,11 @@ impl Backdrop {
     }
 
     fn keeps(&self, p: world::BlockPos) -> bool {
-        let (d, u) = if self.axis == 0 { (p.x, p.z) } else { (p.z, p.x) };
+        let (d, u) = if self.axis == 0 {
+            (p.x, p.z)
+        } else {
+            (p.z, p.x)
+        };
         let i = (u - self.min).clamp(0, self.near.len() as i32 - 1) as usize;
         let at = (d as f64 + 0.5) * self.sign;
         let near = self.near_at.get(&(u, p.y)).copied().unwrap_or(self.near[i]);
@@ -600,11 +650,17 @@ pub fn sheet(scene: &Scene, c: Option<&Course>, runs: &[SheetRun], o: &SheetOpti
         None
     };
     let base_style = || {
-        let style = if o.collision { WorldStyle::new().collision() } else { WorldStyle::new() };
+        let style = if o.collision {
+            WorldStyle::new().collision()
+        } else {
+            WorldStyle::new()
+        };
         if o.barriers {
             style.show_barriers()
         } else {
-            style.solid_barriers().barriers_where(|p, _| near.contains(p))
+            style
+                .solid_barriers()
+                .barriers_where(|p, _| near.contains(p))
         }
     };
     let panel = |cam: &Camera, name: &str, style: WorldStyle| -> Image {
@@ -630,7 +686,13 @@ pub fn sheet(scene: &Scene, c: Option<&Course>, runs: &[SheetRun], o: &SheetOpti
         // the tightest clearance over all the runs
         let tightest = runs
             .iter()
-            .filter_map(|r| Some((r, r.report.as_ref()?, r.report.as_ref()?.clearance.as_ref()?.min)))
+            .filter_map(|r| {
+                Some((
+                    r,
+                    r.report.as_ref()?,
+                    r.report.as_ref()?.clearance.as_ref()?.min,
+                ))
+            })
             .min_by(|a, b| a.2.total_cmp(&b.2));
         if let Some((r, rep, _)) = tightest {
             clearance(&mut f, &r.traj, rep);
@@ -671,7 +733,11 @@ pub fn sheet(scene: &Scene, c: Option<&Course>, runs: &[SheetRun], o: &SheetOpti
         let mut f = scene.frame(&Camera::look_at([0.0; 3], [0.0, 0.0, 1.0]), o.width, height);
         f.style(WorldStyle::new().hidden().background(INK));
         f.samples(1);
-        f.text([6.0, 6.0], text, TextStyle::default().size(13.0).background(None));
+        f.text(
+            [6.0, 6.0],
+            text,
+            TextStyle::default().size(13.0).background(None),
+        );
         f.finish()
     };
     let images = [
@@ -682,7 +748,11 @@ pub fn sheet(scene: &Scene, c: Option<&Course>, runs: &[SheetRun], o: &SheetOpti
             &format!("side, looking along yaw {yaw:.0}"),
             base_style().keep(|p, _| backdrop.keeps(p)),
         ),
-        panel(&persp, "perspective", base_style().keep(|p, _| persp_cut.keeps(p))),
+        panel(
+            &persp,
+            "perspective",
+            base_style().keep(|p, _| persp_cut.keeps(p)),
+        ),
     ];
     Image::grid(&images, 1)
 }
@@ -750,7 +820,11 @@ mod tests {
     /// The axes each leg of the tick moved along, in order.
     fn legs(t: &Trajectory) -> Vec<usize> {
         let l = l_step_points(t, 0, 1);
-        assert_eq!(l.last().unwrap().0, t.rows[0].state.position, "ends exactly");
+        assert_eq!(
+            l.last().unwrap().0,
+            t.rows[0].state.position,
+            "ends exactly"
+        );
         l.windows(2)
             .map(|w| (0..3).find(|&k| w[0].0[k] != w[1].0[k]).unwrap())
             .collect()
@@ -772,7 +846,10 @@ mod tests {
         let s = &t.rows[0].state;
         assert!(s.horizontal_collision);
         let (dx, dz) = (s.position[0] - 0.5, s.position[2] - 0.5);
-        assert!(dx.abs() > dz.abs(), "the wall flips which looks larger: {dx} {dz}");
+        assert!(
+            dx.abs() > dz.abs(),
+            "the wall flips which looks larger: {dx} {dz}"
+        );
         assert_eq!(legs(&t), [1, 2, 0]);
     }
 

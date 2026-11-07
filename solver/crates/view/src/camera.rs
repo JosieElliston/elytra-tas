@@ -262,10 +262,7 @@ impl Camera {
                     scale(c, 1.0 / pts.len() as f64)
                 };
                 let center = add(
-                    add(
-                        scale(right, (r0 + r1) * 0.5),
-                        scale(up, (u0 + u1) * 0.5),
-                    ),
+                    add(scale(right, (r0 + r1) * 0.5), scale(up, (u0 + u1) * 0.5)),
                     scale(*fwd, dot(f_mean, *fwd)),
                 );
                 if self.ortho {

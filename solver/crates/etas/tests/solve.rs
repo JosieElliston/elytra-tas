@@ -206,7 +206,11 @@ fn gradient_through_a_rollout_matches_finite_differences() {
         hi: [200.0; 2],
     };
     let nodes: [Vec<f64>; 6] = std::array::from_fn(|i| {
-        let mid = if i == 5 { 0.5 } else { target[[0, 1, 3, 4, 5][i.min(4)]] };
+        let mid = if i == 5 {
+            0.5
+        } else {
+            target[[0, 1, 3, 4, 5][i.min(4)]]
+        };
         vec![mid - 0.7, mid + 0.1, mid + 0.9]
     });
     let values = ValueTable::cells(&nodes)

@@ -11,7 +11,9 @@ use std::path::Path;
 
 use serde::Deserialize;
 use view::color::{INK, WHITE, series};
-use view::{Camera, Color, Image, Marker, Scene, Stroke, TextStyle, TubeCut, V3, WorldStyle, tools};
+use view::{
+    Camera, Color, Image, Marker, Scene, Stroke, TextStyle, TubeCut, V3, WorldStyle, tools,
+};
 use world::World;
 
 const DIR: &str = env!("CARGO_MANIFEST_DIR");
@@ -37,19 +39,26 @@ impl Run {
         let mut parts = self.id.split(':');
         let source = parts.next().and_then(|s| s.get(5..10)).unwrap_or("");
         let tick = parts.next_back().unwrap_or("");
-        let time = self.time.map_or("no time".to_string(), |t| format!("{t:.2} s"));
+        let time = self
+            .time
+            .map_or("no time".to_string(), |t| format!("{t:.2} s"));
         format!("{} {source} @{tick}\n{} {time}", self.player, self.outcome)
     }
 }
 
 /// The probes of one sort (partition.py's "probe" field).
 fn probes(all: &[Run], probe: &str) -> Vec<Run> {
-    all.iter().filter(|r| r.probe.as_deref() == Some(probe)).cloned().collect()
+    all.iter()
+        .filter(|r| r.probe.as_deref() == Some(probe))
+        .cloned()
+        .collect()
 }
 
 fn load(kind: &str) -> Vec<Run> {
     let path = Path::new(DIR).join(format!("runs/partition/{kind}.jsonl.gz"));
-    let Ok(f) = std::fs::File::open(&path) else { return vec![] };
+    let Ok(f) = std::fs::File::open(&path) else {
+        return vec![];
+    };
     BufReader::new(flate2::read::GzDecoder::new(f))
         .lines()
         .map(|l| serde_json::from_str(&l.unwrap()).unwrap())
@@ -69,7 +78,11 @@ fn header(scene: &Scene, text: &str) -> Image {
     let mut f = scene.frame(&Camera::look_at([0.0; 3], [0.0, 0.0, 1.0]), WIDTH, height);
     f.style(WorldStyle::new().hidden().background(INK));
     f.samples(1);
-    f.text([6.0, 6.0], text, TextStyle::default().size(13.0).background(None));
+    f.text(
+        [6.0, 6.0],
+        text,
+        TextStyle::default().size(13.0).background(None),
+    );
     f.finish()
 }
 
@@ -83,22 +96,51 @@ struct Area<'a> {
 
 impl Area<'_> {
     fn cut(&self, cam: &Camera, w: u32, h: u32) -> TubeCut {
-        TubeCut::new(&self.scene.frame(cam, w, h).view().clone(), &self.tube, 5.0, 4.0)
+        TubeCut::new(
+            &self.scene.frame(cam, w, h).view().clone(),
+            &self.tube,
+            5.0,
+            4.0,
+        )
     }
 
-    fn panel(&self, cam: &Camera, cut: &TubeCut, (w, h): (u32, u32), runs: &[(&Run, Color)], text: &str, big: bool) -> Image {
+    fn panel(
+        &self,
+        cam: &Camera,
+        cut: &TubeCut,
+        (w, h): (u32, u32),
+        runs: &[(&Run, Color)],
+        text: &str,
+        big: bool,
+    ) -> Image {
         let mut f = self.scene.frame(cam, w, h);
         f.style(WorldStyle::new().desaturate(0.85).keep(|b, _| cut.keeps(b)));
         if !big {
             f.samples(1);
         }
         for r in self.kept {
-            f.polyline(r.path(), Stroke::new(WHITE.alpha(if big { 0.08 } else { 0.05 }), 1.0).occluded(0.5));
+            f.polyline(
+                r.path(),
+                Stroke::new(WHITE.alpha(if big { 0.08 } else { 0.05 }), 1.0).occluded(0.5),
+            );
         }
-        f.aabb(self.bounds.0, self.bounds.1, Stroke::new(WHITE.alpha(0.9), 1.5).occluded(0.6), None);
+        f.aabb(
+            self.bounds.0,
+            self.bounds.1,
+            Stroke::new(WHITE.alpha(0.9), 1.5).occluded(0.6),
+            None,
+        );
         for (r, c) in runs {
-            f.polyline(r.path(), Stroke::new(*c, if big { 1.5 } else { 2.2 }).occluded(0.85));
-            f.point(r.xyz[r.fire_i.min(r.end_i)], Marker::circle(*c, if big { 4.0 } else { 7.0 }).ring(WHITE).occluded(0.85));
+            f.polyline(
+                r.path(),
+                Stroke::new(*c, if big { 1.5 } else { 2.2 }).occluded(0.85),
+            );
+            f.point(
+                r.xyz[r.fire_i.min(r.end_i)],
+                Marker::circle(*c, if big { 4.0 } else { 7.0 })
+                    .ring(WHITE)
+                    .occluded(0.85),
+            );
         }
         if big {
             tools::rulers(&mut f);
@@ -111,12 +153,26 @@ impl Area<'_> {
     }
 }
 
-fn sheet(a: &Area, title: &str, groups: &[(&str, Vec<&Run>, Color)], frame: &[V3], side_panels: bool, cols: usize, out: &Path) {
+fn sheet(
+    a: &Area,
+    title: &str,
+    groups: &[(&str, Vec<&Run>, Color)],
+    frame: &[V3],
+    side_panels: bool,
+    cols: usize,
+    out: &Path,
+) {
     let top = Camera::top(frame);
     let side = Camera::side(frame, 0.0);
-    let all: Vec<(&Run, Color)> = groups.iter().flat_map(|(_, of, c)| of.iter().map(move |r| (*r, *c))).collect();
+    let all: Vec<(&Run, Color)> = groups
+        .iter()
+        .flat_map(|(_, of, c)| of.iter().map(move |r| (*r, *c)))
+        .collect();
     let mut images = vec![header(a.scene, title)];
-    for (name, cam, h) in [("top", &top, 720u32), ("side, looking toward +z", &side, 620)] {
+    for (name, cam, h) in [
+        ("top", &top, 720u32),
+        ("side, looking toward +z", &side, 620),
+    ] {
         let cut = a.cut(cam, WIDTH, h);
         images.push(a.panel(cam, &cut, (WIDTH, h), &all, name, true));
     }
@@ -151,15 +207,32 @@ fn main() {
     let scene = Scene::new(&world).unwrap();
     let (completed, incomplete) = (load("completed"), load("incomplete"));
     let kept: Vec<&Run> = completed.iter().chain(&incomplete).collect();
-    let points: Vec<V3> = kept.iter().flat_map(|r| r.path().iter().copied()).step_by(3).collect();
+    let points: Vec<V3> = kept
+        .iter()
+        .flat_map(|r| r.path().iter().copied())
+        .step_by(3)
+        .collect();
     let out = Path::new(DIR).join("runs/plots");
 
     let all_probes = load("probes");
-    let (start_probes, false_starts, failed) =
-        (probes(&all_probes, "start_probe"), probes(&all_probes, "false_start"), probes(&all_probes, "failed_deploy"));
-    let rejected: Vec<V3> = start_probes.iter().chain(&false_starts).chain(&failed).flat_map(|r| r.path().iter().copied()).collect();
+    let (start_probes, false_starts, failed) = (
+        probes(&all_probes, "start_probe"),
+        probes(&all_probes, "false_start"),
+        probes(&all_probes, "failed_deploy"),
+    );
+    let rejected: Vec<V3> = start_probes
+        .iter()
+        .chain(&false_starts)
+        .chain(&failed)
+        .flat_map(|r| r.path().iter().copied())
+        .collect();
     let tube: Vec<V3> = points.iter().chain(&rejected).copied().collect();
-    let a = Area { scene: &scene, kept: &kept, tube, bounds: region("start_area") };
+    let a = Area {
+        scene: &scene,
+        kept: &kept,
+        tube,
+        bounds: region("start_area"),
+    };
     let frame: Vec<V3> = rejected.iter().copied().filter(|p| p[1] > 150.0).collect();
     let text = format!(
         "canyon, rejected at the start: {} start probes (blue, flown to find the faces), {} false starts (red, the timer started near the room), \
@@ -174,12 +247,25 @@ fn main() {
         ("false start", false_starts.iter().collect(), series(0)),
         ("failed deploy", failed.iter().collect(), series(3)),
     ];
-    sheet(&a, &text, &groups, &frame, false, 6, &out.join("rejected_start.png"));
+    sheet(
+        &a,
+        &text,
+        &groups,
+        &frame,
+        false,
+        6,
+        &out.join("rejected_start.png"),
+    );
 
     let ends = probes(&all_probes, "end_probe");
     let rejected: Vec<V3> = ends.iter().flat_map(|r| r.path().iter().copied()).collect();
     let tube: Vec<V3> = points.iter().chain(&rejected).copied().collect();
-    let a = Area { scene: &scene, kept: &kept, tube, bounds: region("finish") };
+    let a = Area {
+        scene: &scene,
+        kept: &kept,
+        tube,
+        bounds: region("finish"),
+    };
     let frame: Vec<V3> = rejected.iter().copied().filter(|p| p[0] > 420.0).collect();
     let text = format!(
         "canyon, rejected at the finish: {} end probes, 60 ticks or more past x = 440, or 20 blocks off the line there. {} kept runs behind in gray.\nWhite box: the finish. \
@@ -188,5 +274,13 @@ fn main() {
         kept.len()
     );
     let groups = [("end probe", ends.iter().collect(), series(2))];
-    sheet(&a, &text, &groups, &frame, true, 4, &out.join("rejected_end.png"));
+    sheet(
+        &a,
+        &text,
+        &groups,
+        &frame,
+        true,
+        4,
+        &out.join("rejected_end.png"),
+    );
 }

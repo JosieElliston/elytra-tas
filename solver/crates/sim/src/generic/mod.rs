@@ -23,10 +23,10 @@
 pub mod ghost;
 mod scalar;
 
-pub use scalar::Scalar;
 /// The dual-number crate the kernel's derivatives come from, so a solver names the
 /// same version.
 pub use num_dual;
+pub use scalar::Scalar;
 
 use crate::state::{FlightState, Input};
 

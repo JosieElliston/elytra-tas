@@ -27,11 +27,11 @@ use serde::{Deserialize, Serialize};
 use etas::course::Course;
 use etas::plan::{Action, Event, PathTape, Plan, React, branched, plan_from, verify_paths};
 use etas::server::Arrival;
+use etas::server::{self, ServerEvent};
 use etas::solve::bounces::{flight as flight_of, fly, state_at};
 use etas::solve::ddp::{X, server_hits};
 use etas::solve::walls::Walls;
 use etas::state::FullState;
-use etas::server::{self, ServerEvent};
 use etas::tape::Tape;
 use etas::trajectory::{Header, InputRow, Trajectory, from_tape};
 use etas::verify::{GLIDE_OFF_MAX, GLIDE_OFF_MIN, GLIDE_OFF_NATURAL, Plan as VPlan, verify};
@@ -79,7 +79,13 @@ const HARD: f64 = 0.25;
 /// until it stops. Returns how far from the spot it rests, or how far it went wrong.
 fn slide(p0: &port::LocalPlayer, w: &World) -> Result<f64, f64> {
     // looking down, or the glide lifts it back off the slab
-    let idle = InputRow { yaw: 180.0, pitch: 60.0, keys: "-".to_string() }.tick_input().map_err(|_| 50.0)?;
+    let idle = InputRow {
+        yaw: 180.0,
+        pitch: 60.0,
+        keys: "-".to_string(),
+    }
+    .tick_input()
+    .map_err(|_| 50.0)?;
     let mut worst = 0.0f64;
     for k in [GLIDE_OFF_NATURAL[0], GLIDE_OFF_MAX] {
         let mut p = p0.clone();
@@ -96,7 +102,10 @@ fn slide(p0: &port::LocalPlayer, w: &World) -> Result<f64, f64> {
             }
             if !s.on_ground || s.position[1] < LAND_Y {
                 // off the back or the side: over the chain, or slower
-                return Err(10.0 + 6.0 * (s.position[0] - SLAB_X).abs() + 4.0 * speed(&before) - 0.1 * t as f64);
+                return Err(
+                    10.0 + 6.0 * (s.position[0] - SLAB_X).abs() + 4.0 * speed(&before)
+                        - 0.1 * t as f64,
+                );
             }
             before = s;
         }
@@ -162,8 +171,16 @@ fn fly_way(initial: &FullState, w: &World, way: &Way) -> Option<Found> {
             j = true;
         }
         let keys = if j { "WRJ" } else { "WR" };
-        let yaw = if s.position[2] > way.brake_z { 180.0 } else { knot(&way.yaw, t) };
-        let row = InputRow { yaw, pitch: knot(&way.pitch, t).clamp(-90.0, 90.0), keys: keys.to_string() };
+        let yaw = if s.position[2] > way.brake_z {
+            180.0
+        } else {
+            knot(&way.yaw, t)
+        };
+        let row = InputRow {
+            yaw,
+            pitch: knot(&way.pitch, t).clamp(-90.0, 90.0),
+            keys: keys.to_string(),
+        };
         let ti = row.tick_input().ok()?;
         tick(&mut p, &ti, w).ok()?;
         inputs.push(row);
@@ -179,7 +196,9 @@ fn fly_way(initial: &FullState, w: &World, way: &Way) -> Option<Found> {
                 };
                 return Some(Found {
                     way: way.clone(),
-                    score: t as f64 + extra + 8.0 * (bounces_at.len() as f64 - way.bounces as f64).abs(),
+                    score: t as f64
+                        + extra
+                        + 8.0 * (bounces_at.len() as f64 - way.bounces as f64).abs(),
                     land: t,
                     pos: s.position,
                     vel: s.delta_movement,
@@ -187,7 +206,8 @@ fn fly_way(initial: &FullState, w: &World, way: &Way) -> Option<Found> {
                     inputs,
                 });
             }
-            if last_land.is_some_and(|l: usize| t - l < SPACING) || bounces_at.len() >= way.bounces {
+            if last_land.is_some_and(|l: usize| t - l < SPACING) || bounces_at.len() >= way.bounces
+            {
                 break;
             }
             last_land = Some(t);
@@ -198,7 +218,10 @@ fn fly_way(initial: &FullState, w: &World, way: &Way) -> Option<Found> {
             break;
         }
     }
-    let d = ((s.position[0] + 25.8).powi(2) + (s.position[1] - 283.5).powi(2) + (s.position[2] - 227.3).powi(2)).sqrt();
+    let d = ((s.position[0] + 25.8).powi(2)
+        + (s.position[1] - 283.5).powi(2)
+        + (s.position[2] - 227.3).powi(2))
+    .sqrt();
     Some(Found {
         way: way.clone(),
         score: 100.0 + d + 5.0 * (bounces_at.len() as f64 - way.bounces as f64).abs(),
@@ -213,7 +236,10 @@ fn fly_way(initial: &FullState, w: &World, way: &Way) -> Option<Found> {
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
     fn normal(&mut self) -> f64 {
@@ -237,9 +263,23 @@ fn to_way(bounces: usize, v: &[f64]) -> Way {
 fn seed(bounces: usize) -> Vec<f64> {
     let mut v = vec![6.0, 5.0];
     let pitch: Vec<f64> = match bounces {
-        0 => vec![30.0, 30.0, 5.0, -10.0, -5.0, 5.0, 15.0, 30.0, 35.0, 40.0, 40.0, 40.0],
-        1 => vec![30.0, 35.0, 30.0, 12.0, -5.0, 0.0, 10.0, 25.0, 40.0, 40.0, 40.0, 40.0],
-        _ => (0..KNOTS).map(|i| if i * KNOT < 20 { 45.0 } else if i * KNOT < 34 { 0.0 } else { 20.0 }).collect(),
+        0 => vec![
+            30.0, 30.0, 5.0, -10.0, -5.0, 5.0, 15.0, 30.0, 35.0, 40.0, 40.0, 40.0,
+        ],
+        1 => vec![
+            30.0, 35.0, 30.0, 12.0, -5.0, 0.0, 10.0, 25.0, 40.0, 40.0, 40.0, 40.0,
+        ],
+        _ => (0..KNOTS)
+            .map(|i| {
+                if i * KNOT < 20 {
+                    45.0
+                } else if i * KNOT < 34 {
+                    0.0
+                } else {
+                    20.0
+                }
+            })
+            .collect(),
     };
     v.extend(pitch);
     v.extend(std::iter::repeat_n(-3.5, KNOTS));
@@ -261,11 +301,17 @@ fn search(dir: &Path, initial: &FullState, w: &World, counts: &[usize]) -> Resul
                 let scored: Vec<(f64, Vec<f64>, Found)> = (0..POP)
                     .into_par_iter()
                     .filter_map(|i| {
-                        let mut g = Lcg((b * 1000 + r * 100 + round) as u64 * 1_000_003 + i as u64 * 7_777_777);
+                        let mut g =
+                            Lcg((b * 1000 + r * 100 + round) as u64 * 1_000_003
+                                + i as u64 * 7_777_777);
                         for _ in 0..4 {
                             g.next();
                         }
-                        let v: Vec<f64> = mean.iter().zip(&sd).map(|(m, s)| m + s * g.normal()).collect();
+                        let v: Vec<f64> = mean
+                            .iter()
+                            .zip(&sd)
+                            .map(|(m, s)| m + s * g.normal())
+                            .collect();
                         let f = fly_way(initial, w, &to_way(b, &v))?;
                         Some((f.score, v, f))
                     })
@@ -286,23 +332,46 @@ fn search(dir: &Path, initial: &FullState, w: &World, counts: &[usize]) -> Resul
             let f = best.ok_or("nothing flew")?;
             println!(
                 "bounces {b} try {r}: land {} score {:.2} at {:.2} {:.2} {:.2} v {:.2} {:.2} {:.2}, run {} air {}, bounces at {:?}, brake z {:.2}",
-                f.land, f.score, f.pos[0], f.pos[1], f.pos[2], f.vel[0], f.vel[1], f.vel[2], f.way.run, f.way.air, f.bounces_at, f.way.brake_z
+                f.land,
+                f.score,
+                f.pos[0],
+                f.pos[1],
+                f.pos[2],
+                f.vel[0],
+                f.vel[1],
+                f.vel[2],
+                f.way.run,
+                f.way.air,
+                f.bounces_at,
+                f.way.brake_z
             );
             all.push(f);
         }
     }
     all.sort_by(|a, b| a.score.total_cmp(&b.score));
     std::fs::create_dir_all(dir.join("runs/slabland")).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("runs/slabland/search.json"), serde_json::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(
+        dir.join("runs/slabland/search.json"),
+        serde_json::to_string(&all).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
 /// From `p`, just as the glide-off lands: `n` ticks of W at yaws going from `a` to `b` halfway, then still.
 fn walk_rows(a: f64, b: f64, n: usize) -> Vec<InputRow> {
     let mut v: Vec<InputRow> = (0..n)
-        .map(|i| InputRow { yaw: if i * 2 < n { a } else { b }, pitch: 0.0, keys: "W".to_string() })
+        .map(|i| InputRow {
+            yaw: if i * 2 < n { a } else { b },
+            pitch: 0.0,
+            keys: "W".to_string(),
+        })
         .collect();
-    v.extend((0..STILL).map(|_| InputRow { yaw: b, pitch: 0.0, keys: "-".to_string() }));
+    v.extend((0..STILL).map(|_| InputRow {
+        yaw: b,
+        pitch: 0.0,
+        keys: "-".to_string(),
+    }));
     v
 }
 
@@ -325,15 +394,23 @@ fn walk_end(p0: &port::LocalPlayer, w: &World, rows: &[InputRow]) -> Option<([f6
 
 /// The first `n` rows' yaws moved by the sine table's steps, pairs at a time, while it gets closer to the spot.
 fn fine(p0: &port::LocalPlayer, w: &World, rows: &mut [InputRow], n: usize) {
-    let off = |rows: &[InputRow]| walk_end(p0, w, rows).map_or(f64::MAX, |(q, _)| (q[0] - SPOT[0]).hypot(q[2] - SPOT[2]));
+    let off = |rows: &[InputRow]| {
+        walk_end(p0, w, rows).map_or(f64::MAX, |(q, _)| (q[0] - SPOT[0]).hypot(q[2] - SPOT[2]))
+    };
     let mut best = off(rows);
     let mut g = Lcg(0x5eed);
     for _ in 0..FINE_TRIES {
         if best < FINE_TOL {
             break;
         }
-        let (i, j) = ((g.next() * n as f64) as usize, (g.next() * n as f64) as usize);
-        let (di, dj) = ((g.next() * 13.0).floor() - 6.0, (g.next() * 13.0).floor() - 6.0);
+        let (i, j) = (
+            (g.next() * n as f64) as usize,
+            (g.next() * n as f64) as usize,
+        );
+        let (di, dj) = (
+            (g.next() * 13.0).floor() - 6.0,
+            (g.next() * 13.0).floor() - 6.0,
+        );
         let (yi, yj) = (rows[i].yaw, rows[j].yaw);
         rows[i].yaw += di * TABLE_STEP;
         if i != j {
@@ -352,7 +429,9 @@ fn fine(p0: &port::LocalPlayer, w: &World, rows: &mut [InputRow], n: usize) {
 /// Yaws that walk from `p0` to rest on the spot. The fewest ticks that get there.
 fn walk_to_spot(p0: &port::LocalPlayer, w: &World) -> Option<Vec<InputRow>> {
     let s0 = FullState::from(p0);
-    let dir = (-(SPOT[0] - s0.position[0])).atan2(SPOT[2] - s0.position[2]).to_degrees();
+    let dir = (-(SPOT[0] - s0.position[0]))
+        .atan2(SPOT[2] - s0.position[2])
+        .to_degrees();
     for n in 1..=24 {
         for spread in [8.0, 25.0, 50.0, 70.0] {
             let (mut a, mut b) = (dir - spread, dir + spread);
@@ -370,13 +449,23 @@ fn walk_to_spot(p0: &port::LocalPlayer, w: &World) -> Option<Vec<InputRow>> {
                     return Some(rows);
                 }
                 let h = 0.05;
-                let (Some((ea, _)), Some((eb, _))) = (err(a + h, b), err(a, b + h)) else { break };
-                let (j00, j10, j01, j11) = ((ea[0] - e[0]) / h, (ea[1] - e[1]) / h, (eb[0] - e[0]) / h, (eb[1] - e[1]) / h);
+                let (Some((ea, _)), Some((eb, _))) = (err(a + h, b), err(a, b + h)) else {
+                    break;
+                };
+                let (j00, j10, j01, j11) = (
+                    (ea[0] - e[0]) / h,
+                    (ea[1] - e[1]) / h,
+                    (eb[0] - e[0]) / h,
+                    (eb[1] - e[1]) / h,
+                );
                 let det = j00 * j11 - j01 * j10;
                 if det.abs() < 1e-9 {
                     break;
                 }
-                let (da, db) = ((j11 * e[0] - j01 * e[1]) / det, (j00 * e[1] - j10 * e[0]) / det);
+                let (da, db) = (
+                    (j11 * e[0] - j01 * e[1]) / det,
+                    (j00 * e[1] - j10 * e[0]) / det,
+                );
                 let cap = (da.abs().max(db.abs()) / 15.0).max(1.0);
                 a -= da / cap;
                 b -= db / cap;
@@ -387,35 +476,79 @@ fn walk_to_spot(p0: &port::LocalPlayer, w: &World) -> Option<Vec<InputRow>> {
 }
 
 /// `join FLIGHT`: the search's best way to the slab, each arrival's walk to the spot, then `runs/relax/FLIGHT`.
-fn join(dir: &Path, course: &Course, world: &World, initial: &FullState, name: &str) -> Result<(), String> {
-    let all: Vec<Found> = serde_json::from_str(&std::fs::read_to_string(dir.join("runs/slabland/search.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+fn join(
+    dir: &Path,
+    course: &Course,
+    world: &World,
+    initial: &FullState,
+    name: &str,
+) -> Result<(), String> {
+    let all: Vec<Found> = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("runs/slabland/search.json"))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let way = all.first().ok_or("no way in search.json")?;
     let flight = Trajectory::read(&dir.join(format!("runs/relax/{name}.traj.jsonl")))?;
     let vf = verify(course, world, VPlan::Trajectory(&flight));
     let finish = vf.finish_tick().ok_or("flight has no finish")?;
-    println!("{name}: timed {}", finish - vf.timer_tick().ok_or("no timer")?);
+    println!(
+        "{name}: timed {}",
+        finish - vf.timer_tick().ok_or("no timer")?
+    );
     // the flight's moves from the first that isn't standing still, to the finish and on
-    let first = flight.rows.iter().position(|r| r.input.keys != "-").ok_or("flight never moves")?;
+    let first = flight
+        .rows
+        .iter()
+        .position(|r| r.input.keys != "-")
+        .ok_or("flight never moves")?;
     let spot = state_at(&flight, first).clone();
-    println!("flight leaves from {:?} at its tick {}", spot.position, first + 1);
-    let mut head: Vec<InputRow> = flight.rows[first..finish - 1].iter().map(|r| r.input.clone()).collect();
+    println!(
+        "flight leaves from {:?} at its tick {}",
+        spot.position,
+        first + 1
+    );
+    let mut head: Vec<InputRow> = flight.rows[first..finish - 1]
+        .iter()
+        .map(|r| r.input.clone())
+        .collect();
     let last = head.last().ok_or("empty flight")?.clone();
     head.extend((0..TAIL).map(|_| last.clone()));
     let land = way.land;
 
     let mut p = initial.to_player().map_err(|e| format!("{e:?}"))?;
     for r in &way.inputs {
-        tick(&mut p, &r.tick_input().map_err(|e| format!("{e:?}"))?, world).map_err(|e| format!("{e:?}"))?;
+        tick(
+            &mut p,
+            &r.tick_input().map_err(|e| format!("{e:?}"))?,
+            world,
+        )
+        .map_err(|e| format!("{e:?}"))?;
     }
-    let idle = InputRow { yaw: 180.0, pitch: 60.0, keys: "-".to_string() };
-    let header = || Header::new(Some(course), OBJECTIVE, &format!("slabland: ebounce to the slab, then {name}"));
+    let idle = InputRow {
+        yaw: 180.0,
+        pitch: 60.0,
+        keys: "-".to_string(),
+    };
+    let header = || {
+        Header::new(
+            Some(course),
+            OBJECTIVE,
+            &format!("slabland: ebounce to the slab, then {name}"),
+        )
+    };
     let mut trajs = Vec::new();
     for k in GLIDE_OFF_MIN..=GLIDE_OFF_MAX {
         let at = land + k;
         let mut inputs = way.inputs.clone();
         let mut q = p.clone();
         for _ in 1..k {
-            tick(&mut q, &idle.tick_input().map_err(|e| format!("{e:?}"))?, world).map_err(|e| format!("{e:?}"))?;
+            tick(
+                &mut q,
+                &idle.tick_input().map_err(|e| format!("{e:?}"))?,
+                world,
+            )
+            .map_err(|e| format!("{e:?}"))?;
             inputs.push(idle.clone());
         }
         server::apply(&mut q, &ServerEvent::GlideOff, world);
@@ -423,18 +556,33 @@ fn join(dir: &Path, course: &Course, world: &World, initial: &FullState, name: &
         inputs.extend(walk.iter().cloned());
         let rest = inputs.len();
         inputs.extend(head.iter().cloned());
-        let arrivals = [Arrival { tick: at, event: ServerEvent::GlideOff }];
+        let arrivals = [Arrival {
+            tick: at,
+            event: ServerEvent::GlideOff,
+        }];
         let (t, stopped) = fly(initial, &inputs, &arrivals, world, header());
         if let Some((t, u)) = stopped {
             return Err(format!("arrival {k}: port stopped at {t}: {u:?}"));
         }
         let at_rest = &t.rows[rest - 1].state;
-        let off: f64 = (0..3).map(|i| (at_rest.position[i] - spot.position[i]).powi(2)).sum::<f64>().sqrt();
+        let off: f64 = (0..3)
+            .map(|i| (at_rest.position[i] - spot.position[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
         let r = verify(course, world, VPlan::Trajectory(&t));
         let (shift, end) = (rest as isize - first as isize, finish - 1);
-        let (here, there) = (t.rows[(end as isize + shift) as usize - 1].state.position, flight.rows[end - 1].state.position);
-        let drift: f64 = (0..3).map(|i| (here[i] - there[i]).powi(2)).sum::<f64>().sqrt();
-        println!("  off the flight at the pose before its finish: {drift:.1e} blocks, z {:.4}", here[2]);
+        let (here, there) = (
+            t.rows[(end as isize + shift) as usize - 1].state.position,
+            flight.rows[end - 1].state.position,
+        );
+        let drift: f64 = (0..3)
+            .map(|i| (here[i] - there[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        println!(
+            "  off the flight at the pose before its finish: {drift:.1e} blocks, z {:.4}",
+            here[2]
+        );
         println!(
             "arrival {k} (tick {at}): {} ticks of walk and rest, rest tick {rest}, off the spot {off:.1e}, v {:?}, sprint {}; {}: timer {:?}, finish {:?}, {:?}",
             walk.len(),
@@ -449,16 +597,34 @@ fn join(dir: &Path, course: &Course, world: &World, initial: &FullState, name: &
     }
     // the bounce's reaction, from a path's own report
     let (base, report) = plan_from(course, world, &trajs[1]);
-    println!("bounces: {:?}", report.bounces.iter().map(|b| (b.landing, b.jump, b.window, &b.lost, b.not_rescuable.len())).collect::<Vec<_>>());
+    println!(
+        "bounces: {:?}",
+        report
+            .bounces
+            .iter()
+            .map(|b| (b.landing, b.jump, b.window, &b.lost, b.not_rescuable.len()))
+            .collect::<Vec<_>>()
+    );
     let reacts: Vec<React> = report
         .bounces
         .iter()
         .filter(|b| b.jump.is_some() && b.lost.is_none())
         .filter_map(|b| b.window_to_plan())
-        .map(|(t0, t1)| React { t0, t1, event: Event::GlideOff, action: Action::PressJump })
+        .map(|(t0, t1)| React {
+            t0,
+            t1,
+            event: Event::GlideOff,
+            action: Action::PressJump,
+        })
         .collect();
     println!("reacts: {reacts:?}");
-    let paths: Vec<PathTape> = trajs.iter().map(|t| PathTape { rows: t.to_tape().rows, arrivals: t.arrivals.clone() }).collect();
+    let paths: Vec<PathTape> = trajs
+        .iter()
+        .map(|t| PathTape {
+            rows: t.to_tape().rows,
+            arrivals: t.arrivals.clone(),
+        })
+        .collect();
     let plan = branched(&base.tape, reacts, &paths)?;
     let out = dir.join("runs/slabland");
     let file = out.join(format!("{name}.tas"));
@@ -484,13 +650,18 @@ fn join(dir: &Path, course: &Course, world: &World, initial: &FullState, name: &
         let flown: Vec<X> = t.rows.iter().map(|r| flight_of(&r.state)).collect();
         let pts: Vec<[f64; 3]> = t.rows.iter().map(|r| r.state.position).collect();
         let walls = Walls::around(world, &pts, 6.0, 1.0);
-        let end = verify(course, world, VPlan::Trajectory(t)).finish_tick().unwrap_or(flown.len());
+        let end = verify(course, world, VPlan::Trajectory(t))
+            .finish_tick()
+            .unwrap_or(flown.len());
         let hits: Vec<_> = server_hits(&walls, &flown)
             .into_iter()
             .map(|(i, c)| (t.rows[i].t, c))
             .filter(|&(i, _)| i + 1 < end && t.rows[i - 1].state.fall_flying)
             .collect();
-        println!("arrival tick {:?}: server hits {hits:?}", t.arrivals[0].tick);
+        println!(
+            "arrival tick {:?}: server hits {hits:?}",
+            t.arrivals[0].tick
+        );
         ok &= hits.iter().all(|&(i, _)| i <= land);
     }
     println!("{} {}", file.display(), if ok { "OK" } else { "NOT OK" });
@@ -501,18 +672,29 @@ fn join(dir: &Path, course: &Course, world: &World, initial: &FullState, name: &
 /// What stops a player's feet at each column.
 fn map(w: &World) {
     for y0 in 282..=288 {
-        println!("layer y {y0}: x from -38 across, z down; digit tenths of box top in this layer, # full, c narrow, . air");
+        println!(
+            "layer y {y0}: x from -38 across, z down; digit tenths of box top in this layer, # full, c narrow, . air"
+        );
         for z in (205..=232).rev() {
             let mut s = format!("{z:4} ");
             for x in -38..=-15 {
-                let a = Aabb { min: [x as f64, y0 as f64, z as f64], max: [x as f64 + 1.0, y0 as f64 + 1.0, z as f64 + 1.0] };
+                let a = Aabb {
+                    min: [x as f64, y0 as f64, z as f64],
+                    max: [x as f64 + 1.0, y0 as f64 + 1.0, z as f64 + 1.0],
+                };
                 let b = w.collision_boxes(a).unwrap_or_default();
                 let c = if b.is_empty() {
                     '.'.to_string()
                 } else {
                     let top = b.iter().map(|q| q.max[1]).fold(f64::MIN, f64::max) - y0 as f64;
                     let wx = b.iter().map(|q| q.max[0] - q.min[0]).fold(0.0, f64::max);
-                    if top >= 1.0 && wx >= 1.0 { "#".to_string() } else if wx < 1.0 { "c".to_string() } else { format!("{}", (top * 10.0).round() as i32) }
+                    if top >= 1.0 && wx >= 1.0 {
+                        "#".to_string()
+                    } else if wx < 1.0 {
+                        "c".to_string()
+                    } else {
+                        format!("{}", (top * 10.0).round() as i32)
+                    }
                 };
                 s += &c;
             }
@@ -533,7 +715,13 @@ fn run() -> Result<(), String> {
             let counts: Vec<usize> = args[1..].iter().filter_map(|a| a.parse().ok()).collect();
             search(dir, &rest.initial, &world, &counts)?;
         }
-        Some("join") => join(dir, &course, &world, &rest.initial, args.get(1).ok_or("want a flight")?)?,
+        Some("join") => join(
+            dir,
+            &course,
+            &world,
+            &rest.initial,
+            args.get(1).ok_or("want a flight")?,
+        )?,
         _ => return Err("want a phase: map, search, join".into()),
     }
     Ok(())

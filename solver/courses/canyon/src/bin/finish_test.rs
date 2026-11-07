@@ -84,15 +84,33 @@ fn sequence(name: &str) -> Option<Vec<Step>> {
         }
         // from x 493.7 at z 49.1, walk west across x 493, then x 492: where is the finish's
         // west face at z 49? (moves from x 492.14 and 492.98 there didn't fire)
-        "west" => vec![s(10, WEST, "-"), s(10, WEST, "W"), s(30, WEST, "-"), s(1, WEST, "J"), s(40, WEST, "-")],
+        "west" => vec![
+            s(10, WEST, "-"),
+            s(10, WEST, "W"),
+            s(30, WEST, "-"),
+            s(1, WEST, "J"),
+            s(40, WEST, "-"),
+        ],
         // along x 493.7, walk north across z 49, then z 48, to the wall at z 47.3
-        "north" => vec![s(10, NORTH, "-"), s(14, NORTH, "W"), s(30, NORTH, "-"), s(1, NORTH, "J"), s(40, NORTH, "-")],
+        "north" => vec![
+            s(10, NORTH, "-"),
+            s(14, NORTH, "W"),
+            s(30, NORTH, "-"),
+            s(1, NORTH, "J"),
+            s(40, NORTH, "-"),
+        ],
         _ => return None,
     })
 }
 
 /// Flown with port, with the first tick of a damaging wall hit.
-fn fly(world: &World, course: &Course, head: &Tape, rows: Vec<TapeRow>, arrivals: Vec<Arrival>) -> Result<(Tape, Option<usize>), String> {
+fn fly(
+    world: &World,
+    course: &Course,
+    head: &Tape,
+    rows: Vec<TapeRow>,
+    arrivals: Vec<Arrival>,
+) -> Result<(Tape, Option<usize>), String> {
     let mut t = head.clone();
     t.rows = rows;
     t.arrivals = arrivals;
@@ -100,7 +118,11 @@ fn fly(world: &World, course: &Course, head: &Tape, rows: Vec<TapeRow>, arrivals
     if let Some((tk, u)) = err {
         return Err(format!("port stops at tick {tk}: {u:?}"));
     }
-    let hit = verify(course, world, VPlan::Trajectory(&traj)).contacts.iter().find(|c| c.damage > 0.0).map(|c| c.tick);
+    let hit = verify(course, world, VPlan::Trajectory(&traj))
+        .contacts
+        .iter()
+        .find(|c| c.damage > 0.0)
+        .map(|c| c.tick);
     let mut out = traj.to_tape();
     out.header = head.header.clone();
     out.arrivals.clear();
@@ -108,7 +130,14 @@ fn fly(world: &World, course: &Course, head: &Tape, rows: Vec<TapeRow>, arrivals
 }
 
 fn row(t: usize, yaw: f32, keys: &str) -> TapeRow {
-    TapeRow { t, yaw, pitch: 0.0, keys: keys.into(), pos: [0.0; 3], ground: false }
+    TapeRow {
+        t,
+        yaw,
+        pitch: 0.0,
+        keys: keys.into(),
+        pos: [0.0; 3],
+        ground: false,
+    }
 }
 
 fn run() -> Result<(), String> {
@@ -118,15 +147,38 @@ fn run() -> Result<(), String> {
     let base = Plan::read(&dir.join("runs/plans/c000_g1_0.tas"))?;
     let mut head = base.tape.clone();
     head.rows.clear();
-    head.header.retain(|(k, _)| !matches!(k.as_str(), "glide_mismatch" | "start_tick" | "source" | "ticks" | "format"));
+    head.header.retain(|(k, _)| {
+        !matches!(
+            k.as_str(),
+            "glide_mismatch" | "start_tick" | "source" | "ticks" | "format"
+        )
+    });
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         return Err("name a sequence: walk, jump, wN, west, north".into());
     }
     // c000's own lines, flown again: they must reproduce the plan's poses
-    let (again, hit) = fly(&world, &course, &head, base.tape.rows[..TOUCH + LAG].to_vec(), vec![])?;
-    let off = again.rows.iter().zip(&base.tape.rows).map(|(a, b)| (0..3).map(|k| (a.pos[k] - b.pos[k]).abs()).fold(0.0, f64::max)).fold(0.0, f64::max);
-    println!("c000's lines to {}: {off:.1e} off the plan; damaging hit at {hit:?}", TOUCH + LAG);
+    let (again, hit) = fly(
+        &world,
+        &course,
+        &head,
+        base.tape.rows[..TOUCH + LAG].to_vec(),
+        vec![],
+    )?;
+    let off = again
+        .rows
+        .iter()
+        .zip(&base.tape.rows)
+        .map(|(a, b)| {
+            (0..3)
+                .map(|k| (a.pos[k] - b.pos[k]).abs())
+                .fold(0.0, f64::max)
+        })
+        .fold(0.0, f64::max);
+    println!(
+        "c000's lines to {}: {off:.1e} off the plan; damaging hit at {hit:?}",
+        TOUCH + LAG
+    );
     let c000_hit = hit;
     let p = again.rows[TOUCH - 1].pos;
     if !again.rows[TOUCH - 1].ground || fin.contains(p) {
@@ -144,28 +196,47 @@ fn run() -> Result<(), String> {
                     t += 1;
                 }
             }
-            let off = vec![Arrival { tick: g, event: ServerEvent::GlideOff }];
+            let off = vec![Arrival {
+                tick: g,
+                event: ServerEvent::GlideOff,
+            }];
             let (tape, hit) = fly(&world, &course, &head, rows, off.clone())?;
             // c000's own bump into the x 494 wall at 404 (5 damage, survived) is allowed
             if hit.is_some_and(|h| Some(h) != c000_hit) {
-                return Err(format!("{name}, glide-off before {g}: a damaging wall hit at tick {hit:?}"));
+                return Err(format!(
+                    "{name}, glide-off before {g}: a damaging wall hit at tick {hit:?}"
+                ));
             }
             let left = tape.rows[g - 1..].iter().find(|r| !fin.contains(r.pos));
-            let zs: Vec<String> = tape.rows[g - 1..].iter().step_by(10).map(|r| format!("{:.2}", r.pos[2])).collect();
+            let zs: Vec<String> = tape.rows[g - 1..]
+                .iter()
+                .step_by(10)
+                .map(|r| format!("{:.2}", r.pos[2]))
+                .collect();
             println!(
                 "  {name}, glide-off before {g}: ends at {:.3} {:.3} {:.3}{}; z every 10 ticks {}",
                 tape.rows.last().unwrap().pos[0],
                 tape.rows.last().unwrap().pos[1],
                 tape.rows.last().unwrap().pos[2],
-                left.map_or(String::new(), |r| format!(" (leaves the box at tick {})", r.t)),
+                left.map_or(String::new(), |r| format!(
+                    " (leaves the box at tick {})",
+                    r.t
+                )),
                 zs.join(" ")
             );
-            paths.push(PathTape { rows: tape.rows, arrivals: off });
+            paths.push(PathTape {
+                rows: tape.rows,
+                arrivals: off,
+            });
         }
         // no glide-off yet: c000's lines to the last branch tick
-        paths.push(PathTape { rows: again.rows.clone(), arrivals: vec![] });
+        paths.push(PathTape {
+            rows: again.rows.clone(),
+            arrivals: vec![],
+        });
         let mut h = head.clone();
-        h.header.insert(0, ("format".into(), etas::plan::FORMAT.into()));
+        h.header
+            .insert(0, ("format".into(), etas::plan::FORMAT.into()));
         h.set(
             "source",
             format!(

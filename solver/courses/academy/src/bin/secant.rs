@@ -43,7 +43,9 @@ fn setup(dir: &Path, base: &str) -> Result<Setup, String> {
     let pos = |t: usize| state_at(&rec, t).position;
     let n = rec.rows.len();
     let timer = start.exit_move((0..n).map(pos)).ok_or("no timer")?;
-    let f = (timer..n).find(|&t| pos(t - 1)[2] <= at && pos(t)[2] > at).ok_or("no finish")?;
+    let f = (timer..n)
+        .find(|&t| pos(t - 1)[2] <= at && pos(t)[2] > at)
+        .ok_or("no finish")?;
     let a = timer - 1;
     let pts: Vec<[f64; 3]> = rec.rows.iter().map(|x| x.state.position).collect();
     let seed = (a..f)
@@ -56,10 +58,20 @@ fn setup(dir: &Path, base: &str) -> Result<Setup, String> {
         normal: [0.0, 0.0, 1.0],
         at,
         cap: f - a + 80,
-        lo: [finish.min[0].unwrap_or(f64::NEG_INFINITY), finish.min[1].unwrap_or(f64::NEG_INFINITY), f64::NEG_INFINITY],
+        lo: [
+            finish.min[0].unwrap_or(f64::NEG_INFINITY),
+            finish.min[1].unwrap_or(f64::NEG_INFINITY),
+            f64::NEG_INFINITY,
+        ],
         hi: finish.max.map(|m| m.unwrap_or(f64::INFINITY)),
     };
-    Ok(Setup { a, x0: flight(state_at(&rec, a)), seed, goal, walls: Walls::around(&world, &pts, 6.0, 1.0) })
+    Ok(Setup {
+        a,
+        x0: flight(state_at(&rec, a)),
+        seed,
+        goal,
+        walls: Walls::around(&world, &pts, 6.0, 1.0),
+    })
 }
 
 fn problem<'a>(s: &'a Setup, margin: f64, relax: Option<Vec<[f64; 2]>>) -> Problem<'a> {
@@ -68,7 +80,15 @@ fn problem<'a>(s: &'a Setup, margin: f64, relax: Option<Vec<[f64; 2]>>) -> Probl
         walls: &s.walls,
         x0: s.x0,
         goal: s.goal.clone(),
-        opts: Opts { tol: 1e-6, margin, server: true, c0: 1e3, iters: 300, relax: relax.map(Arc::new), ..Opts::default() },
+        opts: Opts {
+            tol: 1e-6,
+            margin,
+            server: true,
+            c0: 1e3,
+            iters: 300,
+            relax: relax.map(Arc::new),
+            ..Opts::default()
+        },
     }
 }
 
@@ -76,7 +96,9 @@ fn problem<'a>(s: &'a Setup, margin: f64, relax: Option<Vec<[f64; 2]>>) -> Probl
 fn on_l(s: &Setup, margin: f64, p: &DPlan) -> (f64, f64, usize) {
     let pb = problem(s, margin, None);
     let n = p.u.len();
-    let under = (0..n).filter(|&k| pb.worst(&p.x[k..=k + 1], &p.u[k..k + 1]) < margin - 0.002).count();
+    let under = (0..n)
+        .filter(|&k| pb.worst(&p.x[k..=k + 1], &p.u[k..k + 1]) < margin - 0.002)
+        .count();
     (pb.value(&p.x), pb.worst(&p.x, &p.u), under)
 }
 
@@ -94,14 +116,20 @@ fn report(s: &Setup, margin: f64, name: &str, pb: &Problem, r: &Solved, secs: f6
 
 /// The clearance of a polyline.
 fn path_clear(w: &Walls, c: &[[f64; 3]]) -> f64 {
-    c.windows(2).map(|p| w.segment_clearance(p[0], p[1]).0).fold(f64::INFINITY, f64::min)
+    c.windows(2)
+        .map(|p| w.segment_clearance(p[0], p[1]).0)
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// Per kind of leg (the move, the server's copy, its copy a tick behind) and per tick: where the legs start, by what.
 fn origins(x: &[X], k: usize) -> [([f64; 3], [f64; 3]); 3] {
     let (p, q) = (x[k], x[k + 1]);
     let (pp, pq) = ([p[0], p[1], p[2]], [q[0], q[1], q[2]]);
-    [(pp, [q[3], q[4], q[5]]), (pq, [q[3], q[4], q[5]]), (pq, [p[3], p[4], p[5]])]
+    [
+        (pp, [q[3], q[4], q[5]]),
+        (pq, [q[3], q[4], q[5]]),
+        (pq, [p[3], p[4], p[5]]),
+    ]
 }
 
 fn read(s: &Setup, margin: f64) {
@@ -155,7 +183,21 @@ fn read(s: &Setup, margin: f64) {
                 "nothing straighter clears"
             };
             *by_fix.entry(fix).or_default() += price;
-            rows.push((k, copy, price, *m.iter().max_by(|p, q| p.total_cmp(q)).unwrap(), m.iter().position(|y| *y == m.iter().copied().fold(0.0, f64::max)).unwrap(), fix, xz, xyz, swap, v, p));
+            rows.push((
+                k,
+                copy,
+                price,
+                *m.iter().max_by(|p, q| p.total_cmp(q)).unwrap(),
+                m.iter()
+                    .position(|y| *y == m.iter().copied().fold(0.0, f64::max))
+                    .unwrap(),
+                fix,
+                xz,
+                xyz,
+                swap,
+                v,
+                p,
+            ));
         }
     }
     println!("price by copy (move, server, behind) and leg (y, first, second): {by_leg:.3?}");
@@ -187,7 +229,9 @@ fn phase(s: &Setup, name: &str, x: &[X]) {
         let (mut least, mut most) = (f64::INFINITY, 0);
         for d in 1..10 {
             let d = d as f64 / 10.0;
-            let at = |k: usize| -> [f64; 3] { std::array::from_fn(|i| x[k][i] + (x[k + 1][i] - x[k][i]) * d) };
+            let at = |k: usize| -> [f64; 3] {
+                std::array::from_fn(|i| x[k][i] + (x[k + 1][i] - x[k][i]) * d)
+            };
             let mut hit = 0;
             for k in 0..x.len() - 2 {
                 let (p, q) = (at(k), at(k + 1));
@@ -209,12 +253,24 @@ const COLLAPSE: f64 = 3.0;
 
 /// From `start` along `path` over `f0..f1`, each solve warm from the last. A step that loses the finish, the margin or
 /// `COLLAPSE` ticks is undone and halved. The plan and how far it got.
-fn walk(s: &Setup, margin: f64, name: &str, start: &Solved, path: impl Fn(f64) -> Vec<[f64; 2]>, f0: f64, f1: f64) -> (Solved, f64) {
+fn walk(
+    s: &Setup,
+    margin: f64,
+    name: &str,
+    start: &Solved,
+    path: impl Fn(f64) -> Vec<[f64; 2]>,
+    f0: f64,
+    f1: f64,
+) -> (Solved, f64) {
     let (mut cur, mut f, mut step) = (start.clone(), f0, 0.1);
     let t0 = Instant::now();
     let dir = (f1 - f0).signum();
     while (f1 - f) * dir > 1e-9 {
-        let to = if (f1 - f - dir * step) * dir < 1e-9 { f1 } else { f + dir * step };
+        let to = if (f1 - f - dir * step) * dir < 1e-9 {
+            f1
+        } else {
+            f + dir * step
+        };
         let pb = problem(s, margin, Some(path(to)));
         let last = pb.value(&cur.plan.x);
         let mut m = cur.mult.clone();
@@ -222,8 +278,15 @@ fn walk(s: &Setup, margin: f64, name: &str, start: &Solved, path: impl Fn(f64) -
         let r = pb.solve_from(m, &cur.plan.u);
         let (v, w) = (pb.value(&r.plan.x), pb.worst(&r.plan.x, &r.plan.u));
         let n = r.plan.u.len();
-        let ok = n > 0 && pb.crossed(&r.plan.x[n - 1], &r.plan.x[n]) && w >= margin - TIGHT && v < last + COLLAPSE;
-        println!("{name} f={to:.4}: value {v:.4} clear {w:.4} {} at {:.0} s", if ok { "took" } else { "UNDONE" }, t0.elapsed().as_secs_f64());
+        let ok = n > 0
+            && pb.crossed(&r.plan.x[n - 1], &r.plan.x[n])
+            && w >= margin - TIGHT
+            && v < last + COLLAPSE;
+        println!(
+            "{name} f={to:.4}: value {v:.4} clear {w:.4} {} at {:.0} s",
+            if ok { "took" } else { "UNDONE" },
+            t0.elapsed().as_secs_f64()
+        );
         if ok {
             cur = r;
             f = to;
@@ -251,26 +314,75 @@ fn pure(s: &Setup, dir: &Path, base: &str, margin: f64, which: &str) -> Result<(
     report(s, margin, "L", &pb, &l, t0.elapsed().as_secs_f64());
     phase(s, "L", &l.plan.x);
     let lv = pb.value(&l.plan.x);
-    let (out, reached) = walk(s, margin, "out", &l, |f| vec![[w[0] * f, w[1] * f]], 0.0, 1.0);
+    let (out, reached) = walk(
+        s,
+        margin,
+        "out",
+        &l,
+        |f| vec![[w[0] * f, w[1] * f]],
+        0.0,
+        1.0,
+    );
     let pr = problem(s, margin, Some(vec![[w[0] * reached, w[1] * reached]]));
-    report(s, margin, &format!("{which} at f={reached:.3}"), &pr, &out, t0.elapsed().as_secs_f64());
+    report(
+        s,
+        margin,
+        &format!("{which} at f={reached:.3}"),
+        &pr,
+        &out,
+        t0.elapsed().as_secs_f64(),
+    );
     phase(s, which, &out.plan.x);
     let d = dir.join("runs/secant");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let rows: Vec<String> = out.plan.u.iter().map(|u| format!("{}\t{}", u[0], u[1])).collect();
-    std::fs::write(d.join(format!("{base}_{which}.u.tsv")), rows.join("\n")).map_err(|e| e.to_string())?;
+    let rows: Vec<String> = out
+        .plan
+        .u
+        .iter()
+        .map(|u| format!("{}\t{}", u[0], u[1]))
+        .collect();
+    std::fs::write(d.join(format!("{base}_{which}.u.tsv")), rows.join("\n"))
+        .map_err(|e| e.to_string())?;
     let ((h, _), (p, _)) = rayon::join(
-        || walk(s, margin, "homotopy", &out, |f| vec![[w[0] * f, w[1] * f]], reached, 0.0),
+        || {
+            walk(
+                s,
+                margin,
+                "homotopy",
+                &out,
+                |f| vec![[w[0] * f, w[1] * f]],
+                reached,
+                0.0,
+            )
+        },
         || {
             let n = out.plan.u.len();
-            walk(s, margin, "prefix", &out, |f| {
-                (0..n + 200).map(|k| if (k as f64) < f * n as f64 { [0.0; 2] } else { [w[0] * reached, w[1] * reached] }).collect()
-            }, 0.0, 1.0)
+            walk(
+                s,
+                margin,
+                "prefix",
+                &out,
+                |f| {
+                    (0..n + 200)
+                        .map(|k| {
+                            if (k as f64) < f * n as f64 {
+                                [0.0; 2]
+                            } else {
+                                [w[0] * reached, w[1] * reached]
+                            }
+                        })
+                        .collect()
+                },
+                0.0,
+                1.0,
+            )
         },
     );
     for (name, r) in [("homotopy", &h), ("prefix", &p)] {
         let (v, c, under) = on_l(s, margin, &r.plan);
-        println!("back by {name}: as an L value {v:.4} clear {c:.4}, {under} under (L was {lv:.4})");
+        println!(
+            "back by {name}: as an L value {v:.4} clear {c:.4}, {under} under (L was {lv:.4})"
+        );
         phase(s, name, &r.plan.x);
     }
     Ok(())

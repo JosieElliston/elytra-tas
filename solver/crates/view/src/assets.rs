@@ -290,9 +290,9 @@ fn flat_color(block: &str) -> [f32; 3] {
             ];
         }
     }
-    let h = n.bytes().fold(2166136261u32, |h, b| {
-        (h ^ b as u32).wrapping_mul(16777619)
-    });
+    let h = n
+        .bytes()
+        .fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
     let c = |s: u32| 0.42 + ((h >> s) & 63) as f32 / 63.0 * 0.28;
     [c(0), c(6), c(12)]
 }
@@ -739,9 +739,8 @@ impl Baker {
         } else {
             flat
         };
-        let full_box = info.boxes.len() == 1
-            && info.boxes[0].min == [0.0; 3]
-            && info.boxes[0].max == [1.0; 3];
+        let full_box =
+            info.boxes.len() == 1 && info.boxes[0].min == [0.0; 3] && info.boxes[0].max == [1.0; 3];
         b.full_opaque = full_box && !any_transparent && !b.quads.is_empty() && !b.barrier;
         if b.full_opaque {
             let mut idx = [u16::MAX; 6];
@@ -861,7 +860,10 @@ fn when_matches(w: &Value, props: &[(&str, &str)]) -> bool {
     }
     let Some(o) = w.as_object() else { return false };
     o.iter().all(|(k, v)| {
-        let want = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+        let want = v
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| v.to_string());
         let have = props.iter().find(|(pk, _)| pk == k).map(|(_, pv)| *pv);
         have.is_some_and(|h| want.split('|').any(|w| w == h))
     })

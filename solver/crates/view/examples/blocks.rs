@@ -15,17 +15,41 @@ fn main() -> Result<(), String> {
     let facings = ["north", "east", "south", "west"];
     let mut x = 0;
     for (i, f) in facings.iter().enumerate() {
-        w.set(p(x + i as i32 * 2, 1, 0), &format!("minecraft:oak_stairs[facing={f}]"));
-        w.set(p(x + i as i32 * 2, 1, 2), &format!("minecraft:stone_brick_stairs[facing={f},half=top]"));
-        w.set(p(x + i as i32 * 2, 1, 4), &format!("minecraft:furnace[facing={f}]"));
-        w.set(p(x + i as i32 * 2, 1, 6), &format!("minecraft:oak_trapdoor[facing={f},open=true]"));
-        w.set(p(x + i as i32 * 2, 1, 8), &format!("minecraft:ladder[facing={f}]"));
-        w.set(p(x + i as i32 * 2, 1, 10), &format!("minecraft:oak_door[facing={f}]"));
-        w.set(p(x + i as i32 * 2, 2, 10), &format!("minecraft:oak_door[facing={f},half=upper]"));
+        w.set(
+            p(x + i as i32 * 2, 1, 0),
+            &format!("minecraft:oak_stairs[facing={f}]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 1, 2),
+            &format!("minecraft:stone_brick_stairs[facing={f},half=top]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 1, 4),
+            &format!("minecraft:furnace[facing={f}]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 1, 6),
+            &format!("minecraft:oak_trapdoor[facing={f},open=true]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 1, 8),
+            &format!("minecraft:ladder[facing={f}]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 1, 10),
+            &format!("minecraft:oak_door[facing={f}]"),
+        );
+        w.set(
+            p(x + i as i32 * 2, 2, 10),
+            &format!("minecraft:oak_door[facing={f},half=upper]"),
+        );
     }
     x = 10;
     for (i, a) in ["x", "y", "z"].iter().enumerate() {
-        w.set(p(x + i as i32 * 2, 1, 0), &format!("minecraft:oak_log[axis={a}]"));
+        w.set(
+            p(x + i as i32 * 2, 1, 0),
+            &format!("minecraft:oak_log[axis={a}]"),
+        );
     }
     w.set(p(x, 1, 2), "minecraft:oak_slab");
     w.set(p(x + 2, 1, 2), "minecraft:oak_slab[type=top]");
@@ -33,7 +57,10 @@ fn main() -> Result<(), String> {
     w.set(p(x + 1, 1, 4), "minecraft:oak_fence[west=true,east=true]");
     w.set(p(x + 2, 1, 4), "minecraft:oak_fence[west=true]");
     w.set(p(x, 1, 6), "minecraft:cobblestone_wall[east=tall,up=true]");
-    w.set(p(x + 1, 1, 6), "minecraft:cobblestone_wall[west=tall,up=false,east=tall]");
+    w.set(
+        p(x + 1, 1, 6),
+        "minecraft:cobblestone_wall[west=tall,up=false,east=tall]",
+    );
     w.set(p(x + 2, 1, 6), "minecraft:cobblestone_wall[west=low]");
     w.set(p(x, 1, 8), "minecraft:short_grass");
     w.set(p(x + 1, 1, 8), "minecraft:poppy");
@@ -73,11 +100,43 @@ fn main() -> Result<(), String> {
     let clear = [[19.5, 1.0, -0.5], [30.0, 4.0, 15.0]];
     let mut out_imgs = Vec::new();
     for (name, cam, style) in [
-        ("orientations: stairs, top stairs, furnace, trapdoor, ladder, door; N E S W, x grows right. from the south", Camera::fit(&orient).from(180.0, 35.0).fov(35.0).margin(10.0), WorldStyle::new().desaturate(0.0)),
-        ("shapes: logs xyz, slabs, fences, walls, plants, chest, sign", Camera::fit(&shapes).from(180.0, 35.0).fov(35.0).margin(10.0), WorldStyle::new().desaturate(0.0)),
-        ("glass, stained glass, barrier, pane, vine, bell, lantern, torches, fluids", Camera::fit(&clear).from(205.0, 35.0).fov(35.0).margin(10.0), WorldStyle::new().show_barriers().desaturate(0.0)),
-        ("collision", Camera::fit(&pts).from(150.0, 40.0).fov(35.0), WorldStyle::new().collision().show_barriers().desaturate(0.0)),
-        ("cut at y=1.5 with a clip", Camera::fit(&orient).from(180.0, 55.0).fov(35.0).margin(10.0), WorldStyle::new().below_y(1.5).desaturate(0.0)),
+        (
+            "orientations: stairs, top stairs, furnace, trapdoor, ladder, door; N E S W, x grows right. from the south",
+            Camera::fit(&orient)
+                .from(180.0, 35.0)
+                .fov(35.0)
+                .margin(10.0),
+            WorldStyle::new().desaturate(0.0),
+        ),
+        (
+            "shapes: logs xyz, slabs, fences, walls, plants, chest, sign",
+            Camera::fit(&shapes)
+                .from(180.0, 35.0)
+                .fov(35.0)
+                .margin(10.0),
+            WorldStyle::new().desaturate(0.0),
+        ),
+        (
+            "glass, stained glass, barrier, pane, vine, bell, lantern, torches, fluids",
+            Camera::fit(&clear).from(205.0, 35.0).fov(35.0).margin(10.0),
+            WorldStyle::new().show_barriers().desaturate(0.0),
+        ),
+        (
+            "collision",
+            Camera::fit(&pts).from(150.0, 40.0).fov(35.0),
+            WorldStyle::new()
+                .collision()
+                .show_barriers()
+                .desaturate(0.0),
+        ),
+        (
+            "cut at y=1.5 with a clip",
+            Camera::fit(&orient)
+                .from(180.0, 55.0)
+                .fov(35.0)
+                .margin(10.0),
+            WorldStyle::new().below_y(1.5).desaturate(0.0),
+        ),
     ] {
         let mut f = scene.frame(&cam, 1200, 760);
         f.style(style);

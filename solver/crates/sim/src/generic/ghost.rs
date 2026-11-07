@@ -138,8 +138,15 @@ fn overlap_depth<T: Scalar>(from: [T; 3], to: [T; 3], b: &Aabb) -> T {
     let mut best = None::<T>;
     let mut take = |g: T| best = Some(best.map_or(g, |x| max(x, g)));
     for i in 0..3 {
-        let (a, z) = if from[i].re() <= to[i].re() { (from[i], to[i]) } else { (to[i], from[i]) };
-        take(max(T::cst(b.min[i] - hi[i]) - z, a + T::cst(lo[i] - b.max[i])));
+        let (a, z) = if from[i].re() <= to[i].re() {
+            (from[i], to[i])
+        } else {
+            (to[i], from[i])
+        };
+        take(max(
+            T::cst(b.min[i] - hi[i]) - z,
+            a + T::cst(lo[i] - b.max[i]),
+        ));
     }
     let d: [T; 3] = std::array::from_fn(|i| to[i] - from[i]);
     // the box the feet can't enter

@@ -106,9 +106,14 @@ impl Region {
     /// leaving, the latest exit from the boxes `a` is in.
     pub fn crossing(&self, a: [f64; 3], b: [f64; 3], enter: bool) -> Option<f64> {
         if enter {
-            self.boxes().filter_map(|x| x.crossing(a, b, true)).min_by(f64::total_cmp)
+            self.boxes()
+                .filter_map(|x| x.crossing(a, b, true))
+                .min_by(f64::total_cmp)
         } else {
-            self.boxes().filter(|x| x.contains(a)).filter_map(|x| x.crossing(a, b, false)).max_by(f64::total_cmp)
+            self.boxes()
+                .filter(|x| x.contains(a))
+                .filter_map(|x| x.crossing(a, b, false))
+                .max_by(f64::total_cmp)
         }
     }
 }
@@ -291,7 +296,11 @@ impl Course {
         {
             c.check_pred(&r.when)?;
             if r.event != "moved" && r.event != "any" {
-                return Err(format!("{}: unknown rule event {}", file.display(), r.event));
+                return Err(format!(
+                    "{}: unknown rule event {}",
+                    file.display(),
+                    r.event
+                ));
             }
             if let Some(g) = &r.grace {
                 c.region(&g.region)?;

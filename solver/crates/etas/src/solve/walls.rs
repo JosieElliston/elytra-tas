@@ -84,10 +84,17 @@ impl Walls {
             // by block state: a full cube has no per-position offset, and reading each cell's boxes is most of the build
             let mut states = std::collections::HashMap::new();
             each(&mut |c| {
-                let Cell::Known(id) = world.cell(BlockPos { x: c[0], y: c[1], z: c[2] }) else {
+                let Cell::Known(id) = world.cell(BlockPos {
+                    x: c[0],
+                    y: c[1],
+                    z: c[2],
+                }) else {
                     return;
                 };
-                if *states.entry(id).or_insert_with(|| cell_boxes(world, c) == [cube_at(c)]) {
+                if *states
+                    .entry(id)
+                    .or_insert_with(|| cell_boxes(world, c) == [cube_at(c)])
+                {
                     set_bit(&mut full, index(glo, dims, c));
                 }
             });
@@ -96,7 +103,12 @@ impl Walls {
         let mut boxes = Vec::new();
         each(&mut |c| {
             // the grid has a cell past each side of the region, and no bit set there
-            let enclosed = |d: [i32; 3]| bit(&full, index(glo, dims, [c[0] + d[0], c[1] + d[1], c[2] + d[2]]));
+            let enclosed = |d: [i32; 3]| {
+                bit(
+                    &full,
+                    index(glo, dims, [c[0] + d[0], c[1] + d[1], c[2] + d[2]]),
+                )
+            };
             let k = index(glo, dims, c);
             if bit(&full, k) && SIDES.iter().all(|&d| enclosed(d)) {
                 set_bit(&mut deep, k);
@@ -129,7 +141,13 @@ impl Walls {
         cube_at(c)
     }
 
-    fn from_boxes(boxes: Vec<Aabb>, deep: Vec<u64>, lo: [i32; 3], hi: [i32; 3], range: f64) -> Walls {
+    fn from_boxes(
+        boxes: Vec<Aabb>,
+        deep: Vec<u64>,
+        lo: [i32; 3],
+        hi: [i32; 3],
+        range: f64,
+    ) -> Walls {
         let (glo, dims) = grid(lo, hi);
         let ranges: Vec<([i32; 3], [i32; 3])> = boxes
             .iter()
@@ -222,11 +240,14 @@ impl Walls {
         }
         // The deep cubes the sweep is inside, which nothing else reads. A sweep in one has all its cells deep, its corner's
         // too, or it reaches a deep cube's neighbor, a box already read at 0 or under.
-        let sa: [i32; 3] = std::array::from_fn(|i| ((near[i] + lo[i]).floor() as i32).max(self.glo[i]));
+        let sa: [i32; 3] =
+            std::array::from_fn(|i| ((near[i] + lo[i]).floor() as i32).max(self.glo[i]));
         let sb: [i32; 3] = std::array::from_fn(|i| {
             ((far[i] + hi[i]).floor() as i32).min(self.glo[i] + self.dims[i] as i32 - 1)
         });
-        if (0..3).any(|i| sa[i] > sb[i]) || (best.0 > 0.0 && !bit(&self.deep, index(self.glo, self.dims, sa))) {
+        if (0..3).any(|i| sa[i] > sb[i])
+            || (best.0 > 0.0 && !bit(&self.deep, index(self.glo, self.dims, sa)))
+        {
             return best;
         }
         for y in sa[1]..=sb[1] {
@@ -234,7 +255,13 @@ impl Walls {
                 for x in sa[0]..=sb[0] {
                     let k = index(self.glo, self.dims, [x, y, z]);
                     if bit(&self.deep, k) {
-                        measure(near, far, &cube_at([x, y, z]), self.boxes.len() + k, &mut best);
+                        measure(
+                            near,
+                            far,
+                            &cube_at([x, y, z]),
+                            self.boxes.len() + k,
+                            &mut best,
+                        );
                     }
                 }
             }
@@ -266,13 +293,18 @@ impl Walls {
         // As in `clearance`, but the sweep's own start, since a corner of its bounding box needn't be on it. Not quite 0:
         // `segment_sdf` searches for its distance, so a sweep just touching a box can read a hair over.
         const TOUCHING: f64 = 1e-6;
-        let (lo, hi) = ([-HALF_WIDTH, 0.0, -HALF_WIDTH], [HALF_WIDTH, HEIGHT, HALF_WIDTH]);
+        let (lo, hi) = (
+            [-HALF_WIDTH, 0.0, -HALF_WIDTH],
+            [HALF_WIDTH, HEIGHT, HALF_WIDTH],
+        );
         let start: [i32; 3] = std::array::from_fn(|i| (from[i] + lo[i]).floor() as i32);
-        let on_grid = (0..3).all(|i| start[i] >= self.glo[i] && start[i] < self.glo[i] + self.dims[i] as i32);
+        let on_grid =
+            (0..3).all(|i| start[i] >= self.glo[i] && start[i] < self.glo[i] + self.dims[i] as i32);
         if best.0 > TOUCHING && !(on_grid && bit(&self.deep, index(self.glo, self.dims, start))) {
             return best;
         }
-        let sa: [i32; 3] = std::array::from_fn(|i| ((from[i].min(to[i]) + lo[i]).floor() as i32).max(self.glo[i]));
+        let sa: [i32; 3] =
+            std::array::from_fn(|i| ((from[i].min(to[i]) + lo[i]).floor() as i32).max(self.glo[i]));
         let sb: [i32; 3] = std::array::from_fn(|i| {
             ((from[i].max(to[i]) + hi[i]).floor() as i32).min(self.glo[i] + self.dims[i] as i32 - 1)
         });
@@ -281,7 +313,13 @@ impl Walls {
                 for x in sa[0]..=sb[0] {
                     let k = index(self.glo, self.dims, [x, y, z]);
                     if bit(&self.deep, k) {
-                        measure_segment(from, to, &cube_at([x, y, z]), self.boxes.len() + k, &mut best);
+                        measure_segment(
+                            from,
+                            to,
+                            &cube_at([x, y, z]),
+                            self.boxes.len() + k,
+                            &mut best,
+                        );
                     }
                 }
             }
@@ -291,7 +329,13 @@ impl Walls {
 }
 
 /// `segment_sdf` from the gliding box swept from `from` to `to` to `b`, into `best` if it's nearer.
-fn measure_segment(from: [f64; 3], to: [f64; 3], b: &Aabb, n: usize, best: &mut (f64, Option<usize>)) {
+fn measure_segment(
+    from: [f64; 3],
+    to: [f64; 3],
+    b: &Aabb,
+    n: usize,
+    best: &mut (f64, Option<usize>),
+) {
     // the sweep's bounding box is a lower bound, and skips most boxes
     if leg_sdf(from, to, b) > best.0 {
         return;
@@ -335,7 +379,14 @@ fn measure(near: [f64; 3], far: [f64; 3], b: &Aabb, n: usize, best: &mut (f64, O
     }
 }
 
-const SIDES: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const SIDES: [[i32; 3]; 6] = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+];
 
 /// The grid over `lo - PAD ..= hi + PAD`: its first cell and size.
 fn grid(lo: [i32; 3], hi: [i32; 3]) -> ([i32; 3], [usize; 3]) {
@@ -365,7 +416,11 @@ fn cube_at(c: [i32; 3]) -> Aabb {
 
 /// A cell's obstacles; see the module doc.
 fn cell_boxes(world: &World, c: [i32; 3]) -> Vec<Aabb> {
-    let pos = BlockPos { x: c[0], y: c[1], z: c[2] };
+    let pos = BlockPos {
+        x: c[0],
+        y: c[1],
+        z: c[2],
+    };
     let f = c.map(f64::from);
     let cube = |g: f64| Aabb {
         min: [f[0] - g, f[1] - g, f[2] - g],
@@ -468,7 +523,10 @@ mod tests {
                 // whole cubes, the case filed by its faces
                 0 => aabb(c, c.map(|v| v + 1.0)),
                 // parts of cells, and across them
-                1 => aabb(c, [c[0] + r(0.0, 1.0), c[1] + r(0.0, 1.0), c[2] + r(0.0, 1.0)]),
+                1 => aabb(
+                    c,
+                    [c[0] + r(0.0, 1.0), c[1] + r(0.0, 1.0), c[2] + r(0.0, 1.0)],
+                ),
                 _ => {
                     let lo: [f64; 3] = std::array::from_fn(|i| c[i] + r(0.0, 1.0));
                     aabb(lo, std::array::from_fn(|i| lo[i] + r(0.0, 1.5)))
@@ -500,7 +558,11 @@ mod tests {
             let w = walls(vec![aabb(min, max)]);
             assert_eq!(w.filed.len(), 1, "{min:?}");
             let k = index(w.glo, w.dims, cell);
-            assert_eq!(w.filed[w.starts[k] as usize..w.starts[k + 1] as usize], [0], "{min:?}");
+            assert_eq!(
+                w.filed[w.starts[k] as usize..w.starts[k + 1] as usize],
+                [0],
+                "{min:?}"
+            );
         }
     }
 
@@ -518,10 +580,15 @@ mod tests {
         for k in 0..60 {
             let c: [f64; 3] = std::array::from_fn(|_| r(-5.0, 4.0).floor());
             // on a cell's edge in the flat axes, or off it
-            let min: [f64; 3] = std::array::from_fn(|i| c[i] + if k % 2 == 0 { 0.0 } else { r(0.0, 1.0) });
+            let min: [f64; 3] =
+                std::array::from_fn(|i| c[i] + if k % 2 == 0 { 0.0 } else { r(0.0, 1.0) });
             let flat = k % 7; // a nonzero mask of flat axes
             let max = std::array::from_fn(|i| {
-                if (flat + 1) >> i & 1 == 1 { min[i] } else { min[i] + r(0.0, 1.5) }
+                if (flat + 1) >> i & 1 == 1 {
+                    min[i]
+                } else {
+                    min[i] + r(0.0, 1.5)
+                }
             });
             boxes.push(aabb(min, max));
         }
@@ -537,7 +604,10 @@ mod tests {
     /// A plane on a cell's edge, from both sides: the cap exactly at `range`, seen just inside it.
     #[test]
     fn a_plane_at_the_cap_reads_the_cap() {
-        let (lo, hi) = ([-HALF_WIDTH, 0.0, -HALF_WIDTH], [HALF_WIDTH, HEIGHT, HALF_WIDTH]);
+        let (lo, hi) = (
+            [-HALF_WIDTH, 0.0, -HALF_WIDTH],
+            [HALF_WIDTH, HEIGHT, HALF_WIDTH],
+        );
         for i in 0..3 {
             let (mut min, mut max) = ([-3.0; 3], [3.0; 3]);
             (min[i], max[i]) = (1.0, 1.0);
@@ -576,10 +646,18 @@ mod tests {
 
     /// Culling answers as reading every box does, along random legs, in and out of solid, on real worlds.
     fn culling_keeps_the_answers(course: &str, lo: [i32; 3], hi: [i32; 3]) {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses").join(course);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses")
+            .join(course);
         let (_, world) = crate::course::Course::load(&dir).unwrap();
-        let (all, culled) = (Walls::read(&world, lo, hi, 1.0, false), Walls::read(&world, lo, hi, 1.0, true));
-        assert!(culled.boxes.len() < all.boxes.len(), "{course}: nothing culled");
+        let (all, culled) = (
+            Walls::read(&world, lo, hi, 1.0, false),
+            Walls::read(&world, lo, hi, 1.0, true),
+        );
+        assert!(
+            culled.boxes.len() < all.boxes.len(),
+            "{course}: nothing culled"
+        );
         let mut r = lcg();
         let mut solid = 0;
         for _ in 0..200_000 {
@@ -589,7 +667,11 @@ mod tests {
             let (want, (got, nearest)) = (all.clearance(p, q).0, culled.clearance(p, q));
             assert_eq!(got, want, "{course}: {p:?} to {q:?}");
             if let Some(n) = nearest {
-                assert_eq!(leg_sdf(p, q, &culled.obstacle(n)), got, "{course}: {p:?} to {q:?}");
+                assert_eq!(
+                    leg_sdf(p, q, &culled.obstacle(n)),
+                    got,
+                    "{course}: {p:?} to {q:?}"
+                );
             }
             solid += usize::from(got < 0.0);
         }
@@ -599,10 +681,17 @@ mod tests {
         for _ in 0..50_000 {
             let p: [f64; 3] = std::array::from_fn(|i| r(lo[i] as f64, hi[i] as f64 + 1.0));
             let q: [f64; 3] = std::array::from_fn(|i| p[i] + r(-3.0, 3.0));
-            let (want, (got, nearest)) = (all.segment_clearance(p, q).0, culled.segment_clearance(p, q));
+            let (want, (got, nearest)) = (
+                all.segment_clearance(p, q).0,
+                culled.segment_clearance(p, q),
+            );
             assert_eq!(got, want, "{course}: {p:?} to {q:?}");
             if let Some(n) = nearest {
-                assert_eq!(segment_sdf(p, q, &culled.obstacle(n)), got, "{course}: {p:?} to {q:?}");
+                assert_eq!(
+                    segment_sdf(p, q, &culled.obstacle(n)),
+                    got,
+                    "{course}: {p:?} to {q:?}"
+                );
             }
             solid += usize::from(got < 0.0);
         }
@@ -637,7 +726,10 @@ mod tests {
     /// Walking off the grid along each axis, through where the search box is on it and the sweep isn't.
     #[test]
     fn clearance_off_the_edge_of_the_grid_answers() {
-        let w = walls(vec![aabb([0.0; 3], [1.0; 3]), aabb([5.0, 5.0, 5.0], [6.0, 6.0, 6.0])]);
+        let w = walls(vec![
+            aabb([0.0; 3], [1.0; 3]),
+            aabb([5.0, 5.0, 5.0], [6.0, 6.0, 6.0]),
+        ]);
         for i in 0..3 {
             for k in -200..=200 {
                 let mut p = [0.5; 3];
@@ -657,7 +749,10 @@ mod tests {
             boxes.push(match k % 3 {
                 0 => aabb(c, c.map(|v| v + 1.0)),
                 1 => aabb(c, [c[0], c[1] + r(0.0, 1.0), c[2] + r(0.0, 1.0)]),
-                _ => aabb(c, [c[0] + r(0.0, 1.5), c[1] + r(0.0, 1.5), c[2] + r(0.0, 1.5)]),
+                _ => aabb(
+                    c,
+                    [c[0] + r(0.0, 1.5), c[1] + r(0.0, 1.5), c[2] + r(0.0, 1.5)],
+                ),
             });
         }
         let w = walls(boxes);
@@ -681,7 +776,12 @@ mod tests {
                 let mut p = [0.5; 3];
                 p[i] = k as f64 / 10.0;
                 let q = [p[0] + 0.25, p[1] + 0.25, p[2] + 0.25];
-                assert_eq!(w.segment_clearance(p, q), brute(p, q), "axis {i} at {}", p[i]);
+                assert_eq!(
+                    w.segment_clearance(p, q),
+                    brute(p, q),
+                    "axis {i} at {}",
+                    p[i]
+                );
             }
         }
     }
@@ -712,7 +812,10 @@ mod tests {
     fn clearance_at_the_cap_reads_the_cap() {
         let (min, max) = ([0.0; 3], [1.0; 3]);
         let w = walls(vec![aabb(min, max)]);
-        let (lo, hi) = ([-HALF_WIDTH, 0.0, -HALF_WIDTH], [HALF_WIDTH, HEIGHT, HALF_WIDTH]);
+        let (lo, hi) = (
+            [-HALF_WIDTH, 0.0, -HALF_WIDTH],
+            [HALF_WIDTH, HEIGHT, HALF_WIDTH],
+        );
         for i in 0..3 {
             for at in [max[i] + w.range - lo[i], min[i] - w.range - hi[i]] {
                 let mut p = [0.5, 0.5, 0.5];

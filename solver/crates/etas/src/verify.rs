@@ -222,7 +222,6 @@ impl Report {
         self.failures.is_empty()
     }
 
-
     pub fn timer_tick(&self) -> Option<usize> {
         self.timer.map(|c| c.tick)
     }
@@ -237,10 +236,7 @@ impl Report {
     }
 
     pub fn secant_seconds(&self) -> Option<f64> {
-        let (s, f) = (
-            self.timer?,
-            self.finish?,
-        );
+        let (s, f) = (self.timer?, self.finish?);
         Some((f.secant - s.secant) * 0.05)
     }
 }
@@ -446,7 +442,9 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
     let first = |rule: &Rule, from: usize, enter: bool| -> Option<Crossing> {
         let t = (from..=n).find(|&t| course.fires(rule, &obs[t - 1], &obs[t]))?;
         // the pose that fired it was over the face already; the crossing is on the way to it
-        let c = (from..t).find(|&c| course.eval(&rule.when, &obs[c])).unwrap_or(t);
+        let c = (from..t)
+            .find(|&c| course.eval(&rule.when, &obs[c]))
+            .unwrap_or(t);
         let s = region_of(&rule.when)
             .and_then(|r| course.regions.get(r))
             .and_then(|r| r.crossing(obs[c - 1].pos, obs[c].pos, enter))
@@ -517,10 +515,18 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
     // a gliding landing a grace spares, or inside a grace region, ends the glide but
     // doesn't kill; whether a plan may count on it is the grace's `plans`
     let in_grace_region = |pos: [f64; 3]| {
-        course.rules.kill.iter().filter_map(|r| r.grace.as_ref()).any(|g| course.regions[&g.region].contains(pos))
+        course
+            .rules
+            .kill
+            .iter()
+            .filter_map(|r| r.grace.as_ref())
+            .any(|g| course.regions[&g.region].contains(pos))
     };
     let landing_spared = |l: usize| {
-        graced.iter().any(|g| g.tick == l && (record || g.plans_may)) || in_grace_region(obs[l].pos)
+        graced
+            .iter()
+            .any(|g| g.tick == l && (record || g.plans_may))
+            || in_grace_region(obs[l].pos)
     };
 
     // ground touches, contacts
@@ -988,7 +994,11 @@ impl fmt::Display for Report {
         }
         let show = |f: &mut fmt::Formatter<'_>, what: &str, c: Option<Crossing>| -> fmt::Result {
             match c {
-                Some(c) => writeln!(f, "{what} fired at tick: {} (secant {:.3})", c.tick, c.secant),
+                Some(c) => writeln!(
+                    f,
+                    "{what} fired at tick: {} (secant {:.3})",
+                    c.tick, c.secant
+                ),
                 None => writeln!(f, "{what} fired at tick: -"),
             }
         };
@@ -1002,7 +1012,11 @@ impl fmt::Display for Report {
                 g.tick,
                 g.ticks,
                 g.region,
-                if g.sure { "every observed run survived" } else { "some observed runs were killed" }
+                if g.sure {
+                    "every observed run survived"
+                } else {
+                    "some observed runs were killed"
+                }
             )?;
         }
         if let (Some(s), Some(e)) = (self.timer_tick(), self.finish_tick()) {

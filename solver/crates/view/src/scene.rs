@@ -202,8 +202,13 @@ impl<'w> Scene<'w> {
         let tr = Tracer::new(self, style, 0.0, 0.0);
         let l = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
         let d = [dir[0] / l, dir[1] / l, dir[2] / l];
-        tr.first_hit(origin, d, max)
-            .map(|t| [origin[0] + d[0] * t, origin[1] + d[1] * t, origin[2] + d[2] * t])
+        tr.first_hit(origin, d, max).map(|t| {
+            [
+                origin[0] + d[0] * t,
+                origin[1] + d[1] * t,
+                origin[2] + d[2] * t,
+            ]
+        })
     }
 
     /// The cell at `p`, as the world file has it.
@@ -417,7 +422,13 @@ impl<'a> Tracer<'a> {
                 ]
             };
             bt = t + 1e-4;
-            best = Some(Hit { t, rgba, q: i, a, b });
+            best = Some(Hit {
+                t,
+                rgba,
+                q: i,
+                a,
+                b,
+            });
         }
         best
     }
@@ -434,7 +445,11 @@ impl<'a> Tracer<'a> {
         let s = if dir.is_multiple_of(2) { -1.0 } else { 1.0 };
         let mut c = p;
         c[k] += s * 1e-3;
-        let o = [c[0].floor() as i32, c[1].floor() as i32, c[2].floor() as i32];
+        let o = [
+            c[0].floor() as i32,
+            c[1].floor() as i32,
+            c[2].floor() as i32,
+        ];
         let (i, j) = ((k + 1) % 3, (k + 2) % 3);
         let at = |di: i32, dj: i32| {
             let mut q = o;
@@ -448,16 +463,8 @@ impl<'a> Tracer<'a> {
             let c = (a && b) || at(si, sj);
             (1.0 + light(a) + light(b) + light(c)) * 0.25
         };
-        let (fi, fj) = (
-            (c[i] - o[i] as f64) as f32,
-            (c[j] - o[j] as f64) as f32,
-        );
-        let (c00, c10, c01, c11) = (
-            corner(-1, -1),
-            corner(1, -1),
-            corner(-1, 1),
-            corner(1, 1),
-        );
+        let (fi, fj) = ((c[i] - o[i] as f64) as f32, (c[j] - o[j] as f64) as f32);
+        let (c00, c10, c01, c11) = (corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1));
         let a = c00 + (c10 - c00) * fi;
         let b = c01 + (c11 - c01) * fi;
         a + (b - a) * fj
@@ -500,7 +507,10 @@ impl<'a> Tracer<'a> {
                         return Some(t);
                     }
                 } else if self.kept(c[0], c[1], c[2], st) {
-                    if b.barrier && !self.collision && self.style.barriers.is_some_and(|col| col.a >= 0.995) {
+                    if b.barrier
+                        && !self.collision
+                        && self.style.barriers.is_some_and(|col| col.a >= 0.995)
+                    {
                         return Some(t);
                     }
                     let quads = if self.collision { &b.boxes } else { &b.quads };
@@ -595,11 +605,7 @@ impl<'a> Tracer<'a> {
             let n = [q.n[0] as f64, q.n[1] as f64, q.n[2] as f64];
             let lit = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2];
             if lit > 0.0 {
-                let from = [
-                    p[0] + n[0] * 2e-3,
-                    p[1] + n[1] * 2e-3,
-                    p[2] + n[2] * 2e-3,
-                ];
+                let from = [p[0] + n[0] * 2e-3, p[1] + n[1] * 2e-3, p[2] + n[2] * 2e-3];
                 if self.shadowed(from) {
                     l *= SHADOW;
                 }
@@ -674,12 +680,17 @@ impl<'a> Tracer<'a> {
                     // a clip plane cutting a solid block shows a hatched face
                     if first && clipped {
                         let p = [o[0] + d[0] * t0, o[1] + d[1] * t0, o[2] + d[2] * t0];
-                        let inside = self.s.world.boxes_at(st as u32, BlockPos {
-                            x: c[0],
-                            y: c[1],
-                            z: c[2],
-                        });
-                        if inside.iter().any(|bx| (0..3).all(|k| bx.min[k] - 1e-9 <= p[k] && p[k] <= bx.max[k] + 1e-9)) {
+                        let inside = self.s.world.boxes_at(
+                            st as u32,
+                            BlockPos {
+                                x: c[0],
+                                y: c[1],
+                                z: c[2],
+                            },
+                        );
+                        if inside.iter().any(|bx| {
+                            (0..3).all(|k| bx.min[k] - 1e-9 <= p[k] && p[k] <= bx.max[k] + 1e-9)
+                        }) {
                             let band = ((p[0] + p[1] + p[2]) * 2.5).rem_euclid(1.0) < 0.22;
                             let k = if band { 0.42 } else { 0.72 };
                             let col = b.avg.map(|v| v * k);
@@ -753,11 +764,7 @@ impl<'a> Tracer<'a> {
                                     depth = t as f32;
                                 }
                             }
-                        } else if !self.collision
-                            && b.cube.is_some()
-                            && axis < 3
-                            && !first
-                        {
+                        } else if !self.collision && b.cube.is_some() && axis < 3 && !first {
                             // plain opaque cube: the entry face is the hit
                             let dir = axis * 2 + (step[axis] < 0) as usize;
                             let q = &b.quads[b.cube.unwrap()[dir] as usize];
@@ -836,7 +843,8 @@ impl<'a> Tracer<'a> {
                                 && self.s.baked[stb as usize].tall
                                 && self.kept(c[0], c[1] - 1, c[2], stb)
                             {
-                                done = self.tall(o, d, t, tn, c, stb, &mut acc, &mut alpha, &mut depth);
+                                done = self
+                                    .tall(o, d, t, tn, c, stb, &mut acc, &mut alpha, &mut depth);
                             }
                         }
                     } else {
@@ -974,7 +982,11 @@ impl<'a> Tracer<'a> {
             (p[0], p[1])
         };
         let c = tex.sample(u, v, lod);
-        let a = if f == Fluid::Lava { 1.0 } else { c[3].max(0.05) };
+        let a = if f == Fluid::Lava {
+            1.0
+        } else {
+            c[3].max(0.05)
+        };
         let un = 1.0 / c[3].max(1e-3);
         (
             [

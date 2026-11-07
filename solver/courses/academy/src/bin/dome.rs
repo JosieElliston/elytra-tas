@@ -89,8 +89,8 @@
 //!
 //! `cargo run --release -p academy --bin dome -- PHASE`
 
-use std::io::Write;
 use std::f64::consts::PI;
+use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -137,7 +137,14 @@ pub fn flood(w: &World) -> Vec<[i32; 3]> {
             continue;
         }
         out.push(c);
-        for d in [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {
+        for d in [
+            [1, 0, 0],
+            [-1, 0, 0],
+            [0, 1, 0],
+            [0, -1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
+        ] {
             q.push([c[0] + d[0], c[1] + d[1], c[2] + d[2]]);
         }
     }
@@ -195,28 +202,51 @@ fn views(dir: &Path, course: &Course, w: &World) -> Result<(), String> {
         [lo[0] as f64 - 2.0, lo[1] as f64 - 2.0, lo[2] as f64 - 14.0],
         [hi[0] as f64 + 3.0, hi[1] as f64 + 3.0, hi[2] as f64 + 3.0],
     ];
-    let shot = |name: &str, cam: Camera, style: WorldStyle, (pw, ph): (u32, u32)| -> Result<(), String> {
-        let mut f = scene.frame(&cam, pw, ph);
-        f.style(style);
-        f.polyline(&path, Stroke::new(YELLOW, 2.5).occluded(0.5));
-        for b in [(*start).clone()] {
-            let m: [f64; 3] = std::array::from_fn(|i| b.min[i].unwrap_or(0.0));
-            let n: [f64; 3] = std::array::from_fn(|i| b.max[i].unwrap_or(0.0));
-            f.aabb(m, n, Stroke::new(RED, 1.5).occluded(0.6), None);
-        }
-        f.point(path[0], Marker::circle(WHITE, 8.0));
-        tools::rulers(&mut f);
-        tools::compass(&mut f, None);
-        tools::title(&mut f, name);
-        f.finish().save(out.join(format!("{name}.png")))
-    };
+    let shot =
+        |name: &str, cam: Camera, style: WorldStyle, (pw, ph): (u32, u32)| -> Result<(), String> {
+            let mut f = scene.frame(&cam, pw, ph);
+            f.style(style);
+            f.polyline(&path, Stroke::new(YELLOW, 2.5).occluded(0.5));
+            for b in [(*start).clone()] {
+                let m: [f64; 3] = std::array::from_fn(|i| b.min[i].unwrap_or(0.0));
+                let n: [f64; 3] = std::array::from_fn(|i| b.max[i].unwrap_or(0.0));
+                f.aabb(m, n, Stroke::new(RED, 1.5).occluded(0.6), None);
+            }
+            f.point(path[0], Marker::circle(WHITE, 8.0));
+            tools::rulers(&mut f);
+            tools::compass(&mut f, None);
+            tools::title(&mut f, name);
+            f.finish().save(out.join(format!("{name}.png")))
+        };
     let mid = (lo[0] + hi[0]) as f64 / 2.0 + 0.5;
-    shot("side_cut_x", Camera::side(&box_pts, 90.0), WorldStyle::new().slice(0, mid - 40.0, mid), (1100, 1200))?;
+    shot(
+        "side_cut_x",
+        Camera::side(&box_pts, 90.0),
+        WorldStyle::new().slice(0, mid - 40.0, mid),
+        (1100, 1200),
+    )?;
     let midz = (lo[2] + hi[2]) as f64 / 2.0 + 0.5;
-    shot("front_cut_z", Camera::side(&box_pts, 180.0), WorldStyle::new().slice(2, midz - 40.0, midz), (1100, 1200))?;
-    shot("top_cut", Camera::top(&box_pts), WorldStyle::new().below_y(hi[1] as f64 + 0.5), (1100, 900))?;
+    shot(
+        "front_cut_z",
+        Camera::side(&box_pts, 180.0),
+        WorldStyle::new().slice(2, midz - 40.0, midz),
+        (1100, 1200),
+    )?;
+    shot(
+        "top_cut",
+        Camera::top(&box_pts),
+        WorldStyle::new().below_y(hi[1] as f64 + 0.5),
+        (1100, 900),
+    )?;
     let eye = [mid + 60.0, 300.0, midz + 60.0];
-    shot("persp", Camera::look_at(eye, [mid, 240.0, midz]).fov(50.0), WorldStyle::new().slice(0, mid - 60.0, mid).below_y(hi[1] as f64 + 40.0), (1200, 900))?;
+    shot(
+        "persp",
+        Camera::look_at(eye, [mid, 240.0, midz]).fov(50.0),
+        WorldStyle::new()
+            .slice(0, mid - 60.0, mid)
+            .below_y(hi[1] as f64 + 40.0),
+        (1200, 900),
+    )?;
     Ok(())
 }
 
@@ -268,11 +298,21 @@ const CEM_POP: usize = 300;
 const CEM_ELITE: usize = 30;
 
 fn opts() -> Opts {
-    Opts { tol: 1e-6, margin: MARGIN, ..Opts::default() }
+    Opts {
+        tol: 1e-6,
+        margin: MARGIN,
+        ..Opts::default()
+    }
 }
 
 fn solved(pb: &Problem, plan: &Plan) -> bool {
-    let loose = Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() };
+    let loose = Problem {
+        opts: Opts {
+            margin: MARGIN - LOOSE,
+            ..pb.opts.clone()
+        },
+        ..pb.clone()
+    };
     loose.feasible(plan)
 }
 
@@ -290,7 +330,9 @@ fn reference(dir: &Path, course: &Course) -> Result<Reference, String> {
 
 fn reference_from(dir: &Path, course: &Course, path: &str) -> Result<Reference, String> {
     let rec = Trajectory::read(&dir.join(path))?;
-    let exit = (1..rec.rows.len()).find(|&t| state_at(&rec, t).position[2] < EXIT_Z).ok_or("no exit")?;
+    let exit = (1..rec.rows.len())
+        .find(|&t| state_at(&rec, t).position[2] < EXIT_Z)
+        .ok_or("no exit")?;
     let fin = course.region("finish")?.working.min[2].ok_or("no finish plane")?;
     let finish = (exit..rec.rows.len())
         .find(|&t| state_at(&rec, t - 1).position[2] <= fin && state_at(&rec, t).position[2] > fin)
@@ -308,15 +350,26 @@ fn reference_from(dir: &Path, course: &Course, path: &str) -> Result<Reference, 
 /// A first guess along `path` from `x0` that stays out of walls: per tick, the control that, held
 /// for `ahead` ticks, gets furthest along the path, less `cross` per block off it, and hits nothing
 /// for longest. As in `routes`.
-fn guided(walls: &Walls, x0: &X, path: &[[f64; 3]], ahead: usize, cross: f64, cap: usize) -> Vec<U> {
+fn guided(
+    walls: &Walls,
+    x0: &X,
+    path: &[[f64; 3]],
+    ahead: usize,
+    cross: f64,
+    cap: usize,
+) -> Vec<U> {
     let k = Generic::default();
-    let d = |a: &[f64; 3], b: &[f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let d = |a: &[f64; 3], b: &[f64; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
     let mut arc = vec![0.0];
     for w in path.windows(2) {
         arc.push(arc.last().unwrap() + d(&w[0], &w[1]));
     }
     let nearest = |p: &[f64; 3], from: usize, span: usize| -> usize {
-        (from..(from + span).min(path.len())).min_by(|&a, &b| d(&path[a], p).total_cmp(&d(&path[b], p))).unwrap_or(from)
+        (from..(from + span).min(path.len()))
+            .min_by(|&a, &b| d(&path[a], p).total_cmp(&d(&path[b], p)))
+            .unwrap_or(from)
     };
     let mut x = *x0;
     let mut at = 0usize;
@@ -332,7 +385,10 @@ fn guided(walls: &Walls, x0: &X, path: &[[f64; 3]], ahead: usize, cross: f64, ca
                 let mut clear = 0;
                 for t in 0..ahead {
                     let (n, corners) = step(&k, &s, c);
-                    if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < 0.05) {
+                    if corners
+                        .windows(2)
+                        .any(|l| walls.clearance(l[0], l[1]).0 < 0.05)
+                    {
                         break;
                     }
                     s = n;
@@ -360,7 +416,16 @@ fn guided(walls: &Walls, x0: &X, path: &[[f64; 3]], ahead: usize, cross: f64, ca
 
 /// The fewest ticks from `x0` to `target`, from `seed`'s length down, or up to `up` more if that fails.
 fn reach(walls: &Walls, x0: X, target: X, seed: &[U], up: usize) -> Option<Plan> {
-    let pb = Problem { kernel: Generic::default(), walls, x0, goal: Goal::Reach { target, scale: SCALE }, opts: opts() };
+    let pb = Problem {
+        kernel: Generic::default(),
+        walls,
+        x0,
+        goal: Goal::Reach {
+            target,
+            scale: SCALE,
+        },
+        opts: opts(),
+    };
     let n0 = seed.len();
     let mut best = None;
     let mut u = seed.to_vec();
@@ -431,7 +496,13 @@ fn exit_state(c: &[f64; 5]) -> X {
 }
 
 fn exit_gate() -> Gate {
-    Gate { axis: 2, sign: -1.0, at: -EXIT_Z, lo: [-34.0, 195.0], hi: [-18.0, 212.0] }
+    Gate {
+        axis: 2,
+        sign: -1.0,
+        at: -EXIT_Z,
+        lo: [-34.0, 195.0],
+        hi: [-18.0, 212.0],
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -446,30 +517,65 @@ struct Sample {
 /// `samples OUT LO.. HI.. N [FIRST]`: the value of exit states spread over a box, by merging.
 fn samples(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<(), String> {
     let r = reference(dir, course)?;
-    let v: Vec<f64> = args[1..].iter().map(|a| a.parse::<f64>().map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
-    let (lo, hi): ([f64; 5], [f64; 5]) = (std::array::from_fn(|i| v[i]), std::array::from_fn(|i| v[5 + i]));
+    let v: Vec<f64> = args[1..]
+        .iter()
+        .map(|a| a.parse::<f64>().map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+    let (lo, hi): ([f64; 5], [f64; 5]) = (
+        std::array::from_fn(|i| v[i]),
+        std::array::from_fn(|i| v[5 + i]),
+    );
     let (n, first) = (v[10] as usize, v.get(11).map_or(1, |f| *f as usize));
     let pts: Vec<[f64; 3]> = r.rec.rows.iter().map(|x| x.state.position).collect();
     let walls = Walls::around(w, &pts, 8.0, 1.0);
     let total = r.x.len() - 1;
     let file = dir.join("runs/dome").join(&args[0]);
-    let out = std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&file).map_err(|e| e.to_string())?);
+    let out = std::sync::Mutex::new(
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&file)
+            .map_err(|e| e.to_string())?,
+    );
     let t0 = Instant::now();
     let done = std::sync::atomic::AtomicUsize::new(0);
-    let got: usize = (first..first + n).into_par_iter().map(|i| {
-        let u = [halton(i, 2), halton(i, 3), halton(i, 5), halton(i, 7), halton(i, 11)];
-        let c: [f64; 5] = std::array::from_fn(|k| lo[k] + u[k] * (hi[k] - lo[k]));
-        let s = exit_state(&c);
-        let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if k % 50 == 0 { eprintln!("{k}/{n} ({:.0} s)", t0.elapsed().as_secs_f64()); }
-        if walls.clearance([s[0], s[1], s[2]], [s[0], s[1], s[2]]).0 < MARGIN { return 0; }
-        let Some(p) = merge(&walls, &r, &s, MERGE_T) else { return 0 };
-        let rec = Sample { c, n: p.u.len(), t: MERGE_T, value: (p.u.len() + total - MERGE_T) as f64 + TAU };
-        let mut f = out.lock().unwrap();
-        writeln!(f, "{}", serde_json::to_string(&rec).unwrap()).unwrap();
-        1
-    }).sum();
-    println!("{got} of {n} solved in {:.0} s, reference {total}", t0.elapsed().as_secs_f64());
+    let got: usize = (first..first + n)
+        .into_par_iter()
+        .map(|i| {
+            let u = [
+                halton(i, 2),
+                halton(i, 3),
+                halton(i, 5),
+                halton(i, 7),
+                halton(i, 11),
+            ];
+            let c: [f64; 5] = std::array::from_fn(|k| lo[k] + u[k] * (hi[k] - lo[k]));
+            let s = exit_state(&c);
+            let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if k % 50 == 0 {
+                eprintln!("{k}/{n} ({:.0} s)", t0.elapsed().as_secs_f64());
+            }
+            if walls.clearance([s[0], s[1], s[2]], [s[0], s[1], s[2]]).0 < MARGIN {
+                return 0;
+            }
+            let Some(p) = merge(&walls, &r, &s, MERGE_T) else {
+                return 0;
+            };
+            let rec = Sample {
+                c,
+                n: p.u.len(),
+                t: MERGE_T,
+                value: (p.u.len() + total - MERGE_T) as f64 + TAU,
+            };
+            let mut f = out.lock().unwrap();
+            writeln!(f, "{}", serde_json::to_string(&rec).unwrap()).unwrap();
+            1
+        })
+        .sum();
+    println!(
+        "{got} of {n} solved in {:.0} s, reference {total}",
+        t0.elapsed().as_secs_f64()
+    );
     Ok(())
 }
 
@@ -480,12 +586,21 @@ fn load_table(dir: &Path) -> Result<Arc<ValueTable>, String> {
         nodes: Vec<Vec<f64>>,
         values: Vec<f64>,
     }
-    let j: J = serde_json::from_str(&std::fs::read_to_string(dir.join("runs/dome/table.json")).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let j: J = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("runs/dome/table.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let n = j.nodes;
     Ok(Arc::new(ValueTable {
         gate: exit_gate(),
-        nodes: [n[0].clone(), n[1].clone(), n[2].clone(), n[3].clone(), n[4].clone(), vec![TAU]],
+        nodes: [
+            n[0].clone(),
+            n[1].clone(),
+            n[2].clone(),
+            n[3].clone(),
+            n[4].clone(),
+            vec![TAU],
+        ],
         values: j.values,
     }))
 }
@@ -508,7 +623,8 @@ fn roof_spots(w: &World, walls: &Walls) -> Vec<[f64; 3]> {
         let mut y = (t + 2) as f64;
         while y > t as f64 - 1.0 {
             let p = [px, y, pz];
-            if walls.clearance(p, p).0 >= ROOF_CLEAR && flood_has(&cells, [x, y.floor() as i32, z]) {
+            if walls.clearance(p, p).0 >= ROOF_CLEAR && flood_has(&cells, [x, y.floor() as i32, z])
+            {
                 out.push(p);
                 break;
             }
@@ -528,12 +644,18 @@ fn funnels(p: [f64; 3]) -> Vec<Vec<[f64; 3]>> {
     let line = |a: [f64; 3], b: [f64; 3]| -> Vec<[f64; 3]> {
         let d = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
         let n = (d.ceil() as usize).max(1);
-        (0..n).map(|i| std::array::from_fn(|k| a[k] + (b[k] - a[k]) * i as f64 / n as f64)).collect()
+        (0..n)
+            .map(|i| std::array::from_fn(|k| a[k] + (b[k] - a[k]) * i as f64 / n as f64))
+            .collect()
     };
     for door_y in [206.5, 203.0] {
         let door = [DOOR_X, door_y, 209.0];
         let past = [DOOR_X, door_y - 2.0, 198.0];
-        for via in [None, Some([DOOR_X, 232.0, 221.0]), Some([DOOR_X, 222.0, 216.0])] {
+        for via in [
+            None,
+            Some([DOOR_X, 232.0, 221.0]),
+            Some([DOOR_X, 222.0, 216.0]),
+        ] {
             let mut path = Vec::new();
             match via {
                 None => path.extend(line(p, door)),
@@ -568,7 +690,11 @@ fn from_start(walls: &Walls, table: &Arc<ValueTable>, x0: X, seeds: &[Vec<U>]) -
             kernel: Generic::default(),
             walls,
             x0,
-            goal: Goal::Table { table: table.clone(), cap: seed.len() + 60, time_weight: 0.0 },
+            goal: Goal::Table {
+                table: table.clone(),
+                cap: seed.len() + 60,
+                time_weight: 0.0,
+            },
             opts: opts(),
         };
         let sol = pb.solve(seed);
@@ -581,14 +707,22 @@ fn from_start(walls: &Walls, table: &Arc<ValueTable>, x0: X, seeds: &[Vec<U>]) -
         }
     }
     let (value, plan) = best?;
-    Some(Start { x: x0, value, ticks: plan.u.len(), exit: *plan.x.last().unwrap(), u: plan.u })
+    Some(Start {
+        x: x0,
+        value,
+        ticks: plan.u.len(),
+        exit: *plan.x.last().unwrap(),
+        u: plan.u,
+    })
 }
 
 /// Column-wise neighbor seeding for `Start`s: try each one's controls from the rest of `spots`.
 fn neighbor_seeds(found: &[Start], x0: &X, top: usize) -> Vec<Vec<U>> {
     let mut near: Vec<&Start> = found.iter().collect();
     near.sort_by(|a, b| {
-        let d = |s: &Start| (s.x[0] - x0[0]).powi(2) + (s.x[2] - x0[2]).powi(2) + (s.x[1] - x0[1]).powi(2);
+        let d = |s: &Start| {
+            (s.x[0] - x0[0]).powi(2) + (s.x[2] - x0[2]).powi(2) + (s.x[1] - x0[1]).powi(2)
+        };
         d(a).total_cmp(&d(b))
     });
     near.truncate(NEAR);
@@ -604,7 +738,8 @@ fn funnel_seeds(walls: &Walls, x0: &X) -> Vec<Vec<U>> {
     funnels([x0[0], x0[1], x0[2]])
         .iter()
         .flat_map(|path| {
-            [(10, 0.3), (16, 1.0)].map(|(ahead, cross)| guided(walls, x0, path, ahead, cross, HEAD_CAP))
+            [(10, 0.3), (16, 1.0)]
+                .map(|(ahead, cross)| guided(walls, x0, path, ahead, cross, HEAD_CAP))
         })
         .collect()
 }
@@ -627,7 +762,11 @@ fn starts(dir: &Path, w: &World) -> Result<(), String> {
             from_start(&walls, &table, x0, &seeds)
         })
         .collect();
-    println!("funnels: {} solved, {:.0} s", found.len(), t0.elapsed().as_secs_f64());
+    println!(
+        "funnels: {} solved, {:.0} s",
+        found.len(),
+        t0.elapsed().as_secs_f64()
+    );
     for sweep in 0..SWEEPS {
         let before = found.clone();
         let new: Vec<Start> = spots
@@ -635,7 +774,12 @@ fn starts(dir: &Path, w: &World) -> Result<(), String> {
             .filter_map(|p| {
                 let x0 = rest(p);
                 let mut seeds = neighbor_seeds(&before, &x0, 3);
-                seeds.extend(before.iter().find(|s| s.x[0] == x0[0] && s.x[2] == x0[2]).map(|s| s.u.clone()));
+                seeds.extend(
+                    before
+                        .iter()
+                        .find(|s| s.x[0] == x0[0] && s.x[2] == x0[2])
+                        .map(|s| s.u.clone()),
+                );
                 let got = from_start(&walls, &table, x0, &seeds);
                 let had = before.iter().find(|s| s.x[0] == x0[0] && s.x[2] == x0[2]);
                 match (got, had) {
@@ -646,21 +790,42 @@ fn starts(dir: &Path, w: &World) -> Result<(), String> {
             .collect();
         found = new;
         let best = found.iter().map(|s| s.value).fold(f64::INFINITY, f64::min);
-        println!("sweep {sweep}: {} solved, best {best:.2}, {:.0} s", found.len(), t0.elapsed().as_secs_f64());
+        println!(
+            "sweep {sweep}: {} solved, best {best:.2}, {:.0} s",
+            found.len(),
+            t0.elapsed().as_secs_f64()
+        );
     }
     found.sort_by(|a, b| a.value.total_cmp(&b.value));
     print_starts(&found, 40);
-    std::fs::write(dir.join("runs/dome/starts.json"), serde_json::to_string(&found).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    std::fs::write(
+        dir.join("runs/dome/starts.json"),
+        serde_json::to_string(&found).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn print_starts(found: &[Start], n: usize) {
-    println!("value   start x      y      z   | v0 x     y     z  | ticks | exit x      y      vx    vy    vz");
+    println!(
+        "value   start x      y      z   | v0 x     y     z  | ticks | exit x      y      vx    vy    vz"
+    );
     for s in found.iter().take(n) {
         let e = s.exit;
         println!(
             "{:7.2} {:6.1} {:6.1} {:6.1} | {:5.2} {:5.2} {:5.2} | {:3} | {:6.2} {:6.2} {:5.2} {:5.2} {:5.2}",
-            s.value, s.x[0], s.x[1], s.x[2], s.x[3], s.x[4], s.x[5], s.ticks, e[0], e[1], e[3], e[4], e[5]
+            s.value,
+            s.x[0],
+            s.x[1],
+            s.x[2],
+            s.x[3],
+            s.x[4],
+            s.x[5],
+            s.ticks,
+            e[0],
+            e[1],
+            e[3],
+            e[4],
+            e[5]
         );
     }
 }
@@ -708,7 +873,10 @@ fn pull_seeds(walls: &Walls, table: &ValueTable, x0: &X) -> Vec<Vec<U>> {
                             [aim(&x, [DOOR_X, 205.0]), pull.to_radians()]
                         };
                         let (n, corners) = step(&k, &x, c);
-                        if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < MARGIN) {
+                        if corners
+                            .windows(2)
+                            .any(|l| walls.clearance(l[0], l[1]).0 < MARGIN)
+                        {
                             clear = false;
                             break;
                         }
@@ -736,11 +904,17 @@ fn pull_seeds(walls: &Walls, table: &ValueTable, x0: &X) -> Vec<Vec<U>> {
 /// `flights N`: the best `N` spots at least [`APART`] apart.
 fn flights(dir: &Path, course: &Course, w: &World, n: usize) -> Result<(), String> {
     let r = reference(dir, course)?;
-    let found: Vec<Start> = serde_json::from_str(&std::fs::read_to_string(dir.join("runs/dome/starts.json")).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let found: Vec<Start> = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("runs/dome/starts.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let mut chosen: Vec<&Start> = Vec::new();
     for s in &found {
-        let far = |c: &&Start| ((c.x[0] - s.x[0]).powi(2) + (c.x[1] - s.x[1]).powi(2) + (c.x[2] - s.x[2]).powi(2)).sqrt() >= APART;
+        let far = |c: &&Start| {
+            ((c.x[0] - s.x[0]).powi(2) + (c.x[1] - s.x[1]).powi(2) + (c.x[2] - s.x[2]).powi(2))
+                .sqrt()
+                >= APART
+        };
         if chosen.iter().all(|c| far(c)) {
             chosen.push(s);
             if chosen.len() == n {
@@ -760,23 +934,42 @@ fn flights(dir: &Path, course: &Course, w: &World, n: usize) -> Result<(), Strin
         let mut initial = proto.initial.clone();
         initial.position = [st.x[0], st.x[1], st.x[2]];
         initial.delta_movement = [st.x[3], st.x[4], st.x[5]];
-        let plan = Problem { kernel: Generic::default(), walls: &walls, x0: st.x, goal: Goal::Plane { normal: [0.0, 0.0, -1.0], at: -EXIT_Z, cap: st.u.len() + 5 }, opts: opts() };
+        let plan = Problem {
+            kernel: Generic::default(),
+            walls: &walls,
+            x0: st.x,
+            goal: Goal::Plane {
+                normal: [0.0, 0.0, -1.0],
+                at: -EXIT_Z,
+                cap: st.u.len() + 5,
+            },
+            opts: opts(),
+        };
         let xs = plan.rollout(&st.u);
         let mut yaw = 180.0;
         let mut inputs = Vec::new();
         for (t, u) in st.u.iter().enumerate() {
             let (input, y) = input_at(&xs[t], u, yaw);
             yaw = y;
-            inputs.push(InputRow { yaw: input.yaw as f64, pitch: input.pitch as f64, keys: keys.clone() });
+            inputs.push(InputRow {
+                yaw: input.yaw as f64,
+                pitch: input.pitch as f64,
+                keys: keys.clone(),
+            });
         }
         let mut h = r.rec.header.clone();
-        h.source = format!("dome {k}: from {:.1} {:.1} {:.1}", st.x[0], st.x[1], st.x[2]);
+        h.source = format!(
+            "dome {k}: from {:.1} {:.1} {:.1}",
+            st.x[0], st.x[1], st.x[2]
+        );
         let (head, stopped) = fly(&initial, &inputs, &[], w, h.clone());
         if let Some((t, e)) = stopped {
             println!("dome_{k}: port stopped at {t}: {e:?}");
             continue;
         }
-        let exit = (1..=head.rows.len()).find(|&t| state_at(&head, t).position[2] < EXIT_Z).ok_or("the way down has no exit")?;
+        let exit = (1..=head.rows.len())
+            .find(|&t| state_at(&head, t).position[2] < EXIT_Z)
+            .ok_or("the way down has no exit")?;
         let s = flight(state_at(&head, exit));
         let Some(join) = merge(&walls, &r, &s, MERGE_T) else {
             println!("dome_{k}: no merge from {s:?}");
@@ -802,11 +995,25 @@ fn flights(dir: &Path, course: &Course, w: &World, n: usize) -> Result<(), Strin
             row.t = rows.len() + 1;
             rows.push(row);
         }
-        let traj = Trajectory { header: h, initial, arrivals: Vec::new(), rows };
+        let traj = Trajectory {
+            header: h,
+            initial,
+            arrivals: Vec::new(),
+            rows,
+        };
         traj.write(&out.join(format!("dome_{k}.traj.jsonl")))?;
         println!(
             "dome_{k}: from {:.1} {:.1} {:.1}, table {:.2}, exit y {:.2} v {:.2} {:.2} {:.2}, merges in {} for {} timed",
-            st.x[0], st.x[1], st.x[2], st.value, s[1], s[3], s[4], s[5], join.u.len(), join.u.len() + total - MERGE_T
+            st.x[0],
+            st.x[1],
+            st.x[2],
+            st.value,
+            s[1],
+            s[3],
+            s[4],
+            s[5],
+            join.u.len(),
+            join.u.len() + total - MERGE_T
         );
     }
     Ok(())
@@ -815,12 +1022,16 @@ fn flights(dir: &Path, course: &Course, w: &World, n: usize) -> Result<(), Strin
 /// The results in the room: the roof colored by what each spot under it is worth, and the best
 /// ways down, cut open from the side and the front.
 fn results(dir: &Path, w: &World) -> Result<(), String> {
-    let found: Vec<Start> = serde_json::from_str(&std::fs::read_to_string(dir.join("runs/dome/starts.json")).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let found: Vec<Start> = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("runs/dome/starts.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     let lo = found.iter().map(|s| s.value).fold(f64::INFINITY, f64::min);
     let hi = lo + VIEW_RANGE;
-    let by_column: std::collections::HashMap<(i32, i32), f64> =
-        found.iter().map(|s| ((s.x[0].floor() as i32, s.x[2].floor() as i32), s.value)).collect();
+    let by_column: std::collections::HashMap<(i32, i32), f64> = found
+        .iter()
+        .map(|s| ((s.x[0].floor() as i32, s.x[2].floor() as i32), s.value))
+        .collect();
     let ramp = Ramp::magnitude();
     let shade = |v: f64| ramp.at(1.0 - (v - lo) / (hi - lo));
     let scene = Scene::new(w)?;
@@ -831,15 +1042,34 @@ fn results(dir: &Path, w: &World) -> Result<(), String> {
         .take(TOP_DRAWN)
         .enumerate()
         .map(|(i, s)| {
-            let pb = Problem { kernel: Generic::default(), walls: &walls, x0: s.x, goal: Goal::Plane { normal: [0.0, 0.0, -1.0], at: -EXIT_Z, cap: s.u.len() + 5 }, opts: opts() };
-            (i, pb.rollout(&s.u).iter().map(|x| [x[0], x[1], x[2]]).collect())
+            let pb = Problem {
+                kernel: Generic::default(),
+                walls: &walls,
+                x0: s.x,
+                goal: Goal::Plane {
+                    normal: [0.0, 0.0, -1.0],
+                    at: -EXIT_Z,
+                    cap: s.u.len() + 5,
+                },
+                opts: opts(),
+            };
+            (
+                i,
+                pb.rollout(&s.u)
+                    .iter()
+                    .map(|x| [x[0], x[1], x[2]])
+                    .collect(),
+            )
         })
         .collect();
     let bounds = vec![[-40.0, 194.0, 196.0], [-14.0, 302.0, 233.0]];
     let draw = |f: &mut view::Frame| {
         for (i, path) in flown.iter().rev() {
             let c = if *i == 0 { WHITE } else { YELLOW };
-            f.polyline(path, Stroke::new(c, if *i == 0 { 3.0 } else { 1.5 }).occluded(0.7));
+            f.polyline(
+                path,
+                Stroke::new(c, if *i == 0 { 3.0 } else { 1.5 }).occluded(0.7),
+            );
             f.point(path[0], Marker::circle(c, if *i == 0 { 9.0 } else { 5.0 }));
         }
     };
@@ -848,17 +1078,37 @@ fn results(dir: &Path, w: &World) -> Result<(), String> {
         for ((x, z), v) in &by_column {
             let (x, z) = (*x as f64, *z as f64);
             let q = |dx: f64, dz: f64| [x + dx, MAP_Y, z + dz];
-            f.fill_quad(q(0.0, 0.0), q(1.0, 0.0), q(1.0, 1.0), q(0.0, 1.0), shade(*v));
+            f.fill_quad(
+                q(0.0, 0.0),
+                q(1.0, 0.0),
+                q(1.0, 1.0),
+                q(0.0, 1.0),
+                shade(*v),
+            );
         }
         tools::rulers(&mut f);
         tools::compass(&mut f, None);
         tools::title(&mut f, "roof: timed ticks a start under it reads");
-        tools::colorbar(&mut f, &Ramp(ramp.0.iter().rev().copied().collect()), lo, hi, "ticks");
+        tools::colorbar(
+            &mut f,
+            &Ramp(ramp.0.iter().rev().copied().collect()),
+            lo,
+            hi,
+            "ticks",
+        );
         f.finish().save(out.join("roof_value.png"))?;
     }
     for (name, cam, style) in [
-        ("best_side", Camera::side(&bounds, 90.0), WorldStyle::new().slice(0, -60.0, DOOR_X)),
-        ("best_front", Camera::side(&bounds, 180.0), WorldStyle::new().slice(2, 180.0, 219.5)),
+        (
+            "best_side",
+            Camera::side(&bounds, 90.0),
+            WorldStyle::new().slice(0, -60.0, DOOR_X),
+        ),
+        (
+            "best_front",
+            Camera::side(&bounds, 180.0),
+            WorldStyle::new().slice(2, 180.0, 219.5),
+        ),
     ] {
         let mut f = scene.frame(&cam, 1000, 1300);
         f.style(style);
@@ -898,9 +1148,13 @@ fn global(dir: &Path, w: &World) -> Result<(), String> {
             let have = (-x[3]).atan2(x[5]);
             let c: U = [(yaw - have + PI).rem_euclid(2.0 * PI) - PI, pitch];
             let (n, corners) = step(&k, &x, c);
-            if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < MARGIN) {
+            if corners
+                .windows(2)
+                .any(|l| walls.clearance(l[0], l[1]).0 < MARGIN)
+            {
                 // how far it got toward the door, so a crash still ranks
-                let d = ((n[0] - DOOR_X).powi(2) + (n[1] - 203.0).powi(2) + (n[2] - 205.0).powi(2)).sqrt();
+                let d = ((n[0] - DOOR_X).powi(2) + (n[1] - 203.0).powi(2) + (n[2] - 205.0).powi(2))
+                    .sqrt();
                 return (CRASH + d, u, x);
             }
             u.push(c);
@@ -987,7 +1241,18 @@ fn v0(x: X) -> f64 {
 fn frontier(dir: &Path, w: &World) -> Result<(), String> {
     let table = load_table(dir)?;
     let room = dome_walls(w);
-    let air = World::air(world::BlockPos { x: -44, y: 190, z: 150 }, world::BlockPos { x: -10, y: 303, z: 236 });
+    let air = World::air(
+        world::BlockPos {
+            x: -44,
+            y: 190,
+            z: 150,
+        },
+        world::BlockPos {
+            x: -10,
+            y: 303,
+            z: 236,
+        },
+    );
     let open = Walls::region(&air, [-44, 190, 192], [-10, 303, 236], 1.0);
     let k = Generic::default();
     let score = |obj: usize, x: &X, n: &X| -> Option<f64> {
@@ -1000,65 +1265,102 @@ fn frontier(dir: &Path, w: &World) -> Result<(), String> {
     };
     let x0: X = [-26.5, 299.9, 220.5, 0.0, 0.0, -REST];
     let cases: Vec<(&str, &Walls, usize)> = vec![
-        ("room, table", &room, 0), ("room, forward speed", &room, 1), ("room, speed", &room, 2),
-        ("no walls, table", &open, 0), ("no walls, forward speed", &open, 1), ("no walls, speed", &open, 2),
+        ("room, table", &room, 0),
+        ("room, forward speed", &room, 1),
+        ("room, speed", &room, 2),
+        ("no walls, table", &open, 0),
+        ("no walls, forward speed", &open, 1),
+        ("no walls, speed", &open, 2),
     ];
     for (name, walls, obj) in cases {
-        let runs: Vec<(f64, X, f64)> = (0..RESTARTS * 4).into_par_iter().map(|r| {
-            let mut rng = 0x9E3779B97F4A7C15u64 ^ ((obj as u64 + 1) << 40) ^ (r as u64 + 1);
-            let mut uni = move || {
-                rng ^= rng << 13;
-                rng ^= rng >> 7;
-                rng ^= rng << 17;
-                (rng >> 11) as f64 / (1u64 << 53) as f64
-            };
-            let dim = 2 * KNOTS;
-            let mut mean: Vec<f64> = (0..dim).map(|i| if i % 2 == 0 { PI } else { 0.8 }).collect();
-            let mut sd: Vec<f64> = (0..dim).map(|i| if i % 2 == 0 { 1.5 } else { 0.9 }).collect();
-            let mut best = (f64::INFINITY, x0);
-            for _ in 0..CEM_ROUNDS {
-                let mut pop: Vec<(f64, Vec<f64>)> = (0..CEM_POP).map(|_| {
-                    let g: Vec<f64> = (0..dim).map(|i| {
-                        let z = (-2.0 * uni().max(1e-12).ln()).sqrt() * (2.0 * PI * uni()).cos();
-                        mean[i] + sd[i] * z
-                    }).collect();
-                    let mut x = x0;
-                    let mut val = CRASH * 2.0;
-                    for t in 0..KNOTS * KNOT {
-                        let i = t / KNOT;
-                        let have = (-x[3]).atan2(x[5]);
-                        let c: U = [(g[2 * i] - have + PI).rem_euclid(2.0 * PI) - PI, g[2 * i + 1].clamp(-1.57, 1.57)];
-                        let (n, corners) = step(&k, &x, c);
-                        if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < MARGIN) {
-                            let d = ((n[0] - DOOR_X).powi(2) + (n[1] - 203.0).powi(2) + (n[2] - 205.0).powi(2)).sqrt();
-                            val = CRASH + d;
-                            break;
-                        }
-                        if let Some(v) = score(obj, &x, &n) {
-                            val = v;
-                            if v < best.0 { best = (v, n); }
-                            break;
-                        }
-                        x = n;
+        let runs: Vec<(f64, X, f64)> = (0..RESTARTS * 4)
+            .into_par_iter()
+            .map(|r| {
+                let mut rng = 0x9E3779B97F4A7C15u64 ^ ((obj as u64 + 1) << 40) ^ (r as u64 + 1);
+                let mut uni = move || {
+                    rng ^= rng << 13;
+                    rng ^= rng >> 7;
+                    rng ^= rng << 17;
+                    (rng >> 11) as f64 / (1u64 << 53) as f64
+                };
+                let dim = 2 * KNOTS;
+                let mut mean: Vec<f64> = (0..dim)
+                    .map(|i| if i % 2 == 0 { PI } else { 0.8 })
+                    .collect();
+                let mut sd: Vec<f64> = (0..dim)
+                    .map(|i| if i % 2 == 0 { 1.5 } else { 0.9 })
+                    .collect();
+                let mut best = (f64::INFINITY, x0);
+                for _ in 0..CEM_ROUNDS {
+                    let mut pop: Vec<(f64, Vec<f64>)> = (0..CEM_POP)
+                        .map(|_| {
+                            let g: Vec<f64> = (0..dim)
+                                .map(|i| {
+                                    let z = (-2.0 * uni().max(1e-12).ln()).sqrt()
+                                        * (2.0 * PI * uni()).cos();
+                                    mean[i] + sd[i] * z
+                                })
+                                .collect();
+                            let mut x = x0;
+                            let mut val = CRASH * 2.0;
+                            for t in 0..KNOTS * KNOT {
+                                let i = t / KNOT;
+                                let have = (-x[3]).atan2(x[5]);
+                                let c: U = [
+                                    (g[2 * i] - have + PI).rem_euclid(2.0 * PI) - PI,
+                                    g[2 * i + 1].clamp(-1.57, 1.57),
+                                ];
+                                let (n, corners) = step(&k, &x, c);
+                                if corners
+                                    .windows(2)
+                                    .any(|l| walls.clearance(l[0], l[1]).0 < MARGIN)
+                                {
+                                    let d = ((n[0] - DOOR_X).powi(2)
+                                        + (n[1] - 203.0).powi(2)
+                                        + (n[2] - 205.0).powi(2))
+                                    .sqrt();
+                                    val = CRASH + d;
+                                    break;
+                                }
+                                if let Some(v) = score(obj, &x, &n) {
+                                    val = v;
+                                    if v < best.0 {
+                                        best = (v, n);
+                                    }
+                                    break;
+                                }
+                                x = n;
+                            }
+                            (val, g)
+                        })
+                        .collect();
+                    pop.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    pop.truncate(CEM_ELITE);
+                    for i in 0..dim {
+                        let m = pop.iter().map(|e| e.1[i]).sum::<f64>() / CEM_ELITE as f64;
+                        let var = pop.iter().map(|e| (e.1[i] - m).powi(2)).sum::<f64>()
+                            / CEM_ELITE as f64;
+                        mean[i] = m;
+                        sd[i] = var.sqrt() + 0.003;
                     }
-                    (val, g)
-                }).collect();
-                pop.sort_by(|a, b| a.0.total_cmp(&b.0));
-                pop.truncate(CEM_ELITE);
-                for i in 0..dim {
-                    let m = pop.iter().map(|e| e.1[i]).sum::<f64>() / CEM_ELITE as f64;
-                    let var = pop.iter().map(|e| (e.1[i] - m).powi(2)).sum::<f64>() / CEM_ELITE as f64;
-                    mean[i] = m;
-                    sd[i] = var.sqrt() + 0.003;
                 }
-            }
-            let e = best.1;
-            let tau = (EXIT_Z - e[2]) / -e[5];
-            (best.0, e, table.read(&table.gate.coords(&e, tau)))
-        }).collect();
+                let e = best.1;
+                let tau = (EXIT_Z - e[2]) / -e[5];
+                (best.0, e, table.read(&table.gate.coords(&e, tau)))
+            })
+            .collect();
         let b = runs.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
         let e = b.1;
-        println!("{name:26} exit x{:.1} y{:.1} v {:.2} {:.2} {:.2} speed {:.2}, table reads {:.1}", e[0], e[1], e[3], e[4], e[5], (e[3]*e[3]+e[4]*e[4]+e[5]*e[5]).sqrt(), b.2);
+        println!(
+            "{name:26} exit x{:.1} y{:.1} v {:.2} {:.2} {:.2} speed {:.2}, table reads {:.1}",
+            e[0],
+            e[1],
+            e[3],
+            e[4],
+            e[5],
+            (e[3] * e[3] + e[4] * e[4] + e[5] * e[5]).sqrt(),
+            b.2
+        );
     }
     Ok(())
 }
@@ -1102,14 +1404,32 @@ struct OffMore {
     contact: bool,
 }
 
-fn off_inputs(yaw: f64, run: usize, coast: Option<usize>, deploy: usize, m: OffMore) -> Vec<InputRow> {
-    let row = |k: &str| InputRow { yaw, pitch: 0.0, keys: k.to_string() };
+fn off_inputs(
+    yaw: f64,
+    run: usize,
+    coast: Option<usize>,
+    deploy: usize,
+    m: OffMore,
+) -> Vec<InputRow> {
+    let row = |k: &str| InputRow {
+        yaw,
+        pitch: 0.0,
+        keys: k.to_string(),
+    };
     let mut v = vec![row("-"); SLAB_SETTLE];
     v.extend(vec![row("WR"); run]);
-    v.push(row(if coast == Some(0) || run > 0 || m.hold > 0 { "WRJ" } else { "J" }));
+    v.push(row(if coast == Some(0) || run > 0 || m.hold > 0 {
+        "WRJ"
+    } else {
+        "J"
+    }));
     for a in 1..deploy {
         let (y, k) = if coast.is_some_and(|c| a >= c) {
-            if m.fwd45 { (yaw + m.air_turn + 45.0, "WAR") } else { (yaw + m.air_turn, "WR") }
+            if m.fwd45 {
+                (yaw + m.air_turn + 45.0, "WAR")
+            } else {
+                (yaw + m.air_turn, "WR")
+            }
         } else if a <= m.hold {
             (yaw, "WR")
         } else if a <= m.hold + m.brake {
@@ -1121,15 +1441,37 @@ fn off_inputs(yaw: f64, run: usize, coast: Option<usize>, deploy: usize, m: OffM
         } else {
             (yaw, "-")
         };
-        v.push(InputRow { yaw: y, pitch: 0.0, keys: k.to_string() });
+        v.push(InputRow {
+            yaw: y,
+            pitch: 0.0,
+            keys: k.to_string(),
+        });
     }
-    v.push(InputRow { yaw: yaw + m.dep_turn, pitch: m.dep_pitch, keys: if coast.is_some_and(|c| deploy >= c) { "WRJ" } else { "J" }.to_string() });
+    v.push(InputRow {
+        yaw: yaw + m.dep_turn,
+        pitch: m.dep_pitch,
+        keys: if coast.is_some_and(|c| deploy >= c) {
+            "WRJ"
+        } else {
+            "J"
+        }
+        .to_string(),
+    });
     v
 }
 
 /// The state just after the deploy, flown under port from standing on `spot`: None if it hits anything
 /// or leaves the slab early.
-fn off_state(proto: &Trajectory, w: &World, spot: [f64; 3], yaw: f64, run: usize, coast: Option<usize>, deploy: usize, more: OffMore) -> Option<X> {
+fn off_state(
+    proto: &Trajectory,
+    w: &World,
+    spot: [f64; 3],
+    yaw: f64,
+    run: usize,
+    coast: Option<usize>,
+    deploy: usize,
+    more: OffMore,
+) -> Option<X> {
     let mut initial = proto.initial.clone();
     initial.position = spot;
     initial.delta_movement = [0.0, 0.0, 0.0];
@@ -1143,11 +1485,18 @@ fn off_state(proto: &Trajectory, w: &World, spot: [f64; 3], yaw: f64, run: usize
         return None;
     }
     let jump = SLAB_SETTLE + run;
-    if !t.rows[SLAB_SETTLE - 1..jump].iter().all(|r| r.state.on_ground) {
+    if !t.rows[SLAB_SETTLE - 1..jump]
+        .iter()
+        .all(|r| r.state.on_ground)
+    {
         return None;
     }
     let air = &t.rows[jump..];
-    if air.iter().any(|r| r.state.on_ground || r.state.vertical_collision) || air.iter().any(|r| r.state.horizontal_collision) != more.contact {
+    if air
+        .iter()
+        .any(|r| r.state.on_ground || r.state.vertical_collision)
+        || air.iter().any(|r| r.state.horizontal_collision) != more.contact
+    {
         return None;
     }
     let last = &air.last()?.state;
@@ -1167,9 +1516,16 @@ fn dive_seeds(walls: &Walls, table: &ValueTable, x0: &X, keep: usize) -> Vec<(f6
         for pull in [-10.0f64, -4.0, 0.0, 4.0, 8.0, 14.0, 22.0, 32.0] {
             let (mut x, mut u, mut read) = (*x0, Vec::new(), None);
             for t in 0..HEAD_CAP {
-                let c: U = if t < dive { [aim(&x, [DOOR_X, 209.0]), 85f64.to_radians()] } else { [aim(&x, [DOOR_X, 205.0]), pull.to_radians()] };
+                let c: U = if t < dive {
+                    [aim(&x, [DOOR_X, 209.0]), 85f64.to_radians()]
+                } else {
+                    [aim(&x, [DOOR_X, 205.0]), pull.to_radians()]
+                };
                 let (n, corners) = step(&k, &x, c);
-                if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < MARGIN) {
+                if corners
+                    .windows(2)
+                    .any(|l| walls.clearance(l[0], l[1]).0 < MARGIN)
+                {
                     break;
                 }
                 u.push(c);
@@ -1197,20 +1553,49 @@ fn slab(dir: &Path, w: &World) -> Result<(), String> {
     let t0 = Instant::now();
 
     // the current start, on the same footing: its own exit, and a solve from the top of its flight
-    let exit = (1..rec.rows.len()).find(|&t| state_at(&rec, t).position[2] < EXIT_Z).ok_or("no exit")?;
-    let (a, b) = (flight(state_at(&rec, exit - 1)), flight(state_at(&rec, exit)));
-    println!("current TAS: exit tick {exit}, y {:.2} v {:.3} {:.3} {:.3}, table reads {:.2}", b[1], b[3], b[4], b[5], exit_read(&table, &a, &b).unwrap_or(f64::NAN));
-    let apex = (1..exit).max_by(|&i, &j| state_at(&rec, i).position[1].total_cmp(&state_at(&rec, j).position[1])).unwrap();
+    let exit = (1..rec.rows.len())
+        .find(|&t| state_at(&rec, t).position[2] < EXIT_Z)
+        .ok_or("no exit")?;
+    let (a, b) = (
+        flight(state_at(&rec, exit - 1)),
+        flight(state_at(&rec, exit)),
+    );
+    println!(
+        "current TAS: exit tick {exit}, y {:.2} v {:.3} {:.3} {:.3}, table reads {:.2}",
+        b[1],
+        b[3],
+        b[4],
+        b[5],
+        exit_read(&table, &a, &b).unwrap_or(f64::NAN)
+    );
+    let apex = (1..exit)
+        .max_by(|&i, &j| state_at(&rec, i).position[1].total_cmp(&state_at(&rec, j).position[1]))
+        .unwrap();
     let x_apex = flight(state_at(&rec, apex));
-    let own: Vec<U> = (apex..exit).map(|t| { let i = &rec.rows[t].input; control(lead_of(&flight(state_at(&rec, t)), i.yaw), i.pitch) }).collect();
+    let own: Vec<U> = (apex..exit)
+        .map(|t| {
+            let i = &rec.rows[t].input;
+            control(lead_of(&flight(state_at(&rec, t)), i.yaw), i.pitch)
+        })
+        .collect();
     let mut seeds = vec![own];
     seeds.extend(pull_seeds(&walls, &table, &x_apex));
-    seeds.extend(dive_seeds(&walls, &table, &x_apex, 3).into_iter().map(|s| s.1));
+    seeds.extend(
+        dive_seeds(&walls, &table, &x_apex, 3)
+            .into_iter()
+            .map(|s| s.1),
+    );
     match from_start(&walls, &table, x_apex, &seeds) {
-        Some(s) => println!("current TAS re-solved from its apex (tick {apex}, y {:.2}): table {:.2}, exit y {:.2} v {:.3} {:.3} {:.3}", x_apex[1], s.value, s.exit[1], s.exit[3], s.exit[4], s.exit[5]),
+        Some(s) => println!(
+            "current TAS re-solved from its apex (tick {apex}, y {:.2}): table {:.2}, exit y {:.2} v {:.3} {:.3} {:.3}",
+            x_apex[1], s.value, s.exit[1], s.exit[3], s.exit[4], s.exit[5]
+        ),
         None => println!("current TAS: no solve from its apex"),
     }
-    let dome_best: Option<f64> = std::fs::read_to_string(dir.join("runs/dome/starts.json")).ok().and_then(|t| serde_json::from_str::<Vec<Start>>(&t).ok()).map(|f| f.iter().map(|s| s.value).fold(f64::INFINITY, f64::min));
+    let dome_best: Option<f64> = std::fs::read_to_string(dir.join("runs/dome/starts.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<Start>>(&t).ok())
+        .map(|f| f.iter().map(|s| s.value).fold(f64::INFINITY, f64::min));
     println!("under the roof, at rest (`starts`): best table {dome_best:?}");
 
     // a stage of rollouts scored by a dive family, then solves from the best
@@ -1220,7 +1605,23 @@ fn slab(dir: &Path, w: &World) -> Result<(), String> {
         for z in [227.1, 227.5, 227.9, 228.3, 228.68] {
             for yaw in [168.0, 170.0, 172.0, 174.0, 176.0, 178.0, 180.0, 182.0] {
                 for run in 0..=5usize {
-                    for coast in [None, Some(10), Some(14), Some(16), Some(18), Some(20), Some(22), Some(24), Some(26), Some(28), Some(30), Some(32), Some(34), Some(36), Some(40)] {
+                    for coast in [
+                        None,
+                        Some(10),
+                        Some(14),
+                        Some(16),
+                        Some(18),
+                        Some(20),
+                        Some(22),
+                        Some(24),
+                        Some(26),
+                        Some(28),
+                        Some(30),
+                        Some(32),
+                        Some(34),
+                        Some(36),
+                        Some(40),
+                    ] {
                         grid.push(([x, 283.7, z], yaw, run, coast));
                     }
                 }
@@ -1238,11 +1639,28 @@ fn slab(dir: &Path, w: &World) -> Result<(), String> {
                 let more = OffMore::default();
                 let x = off_state(proto, w, spot, yaw, run, coast, deploy, more)?;
                 let (value, u) = dive_seeds(walls, table, &x, 1).into_iter().next()?;
-                Some(Off { spot, yaw, run, coast, deploy, more, x, value, ticks: u.len(), exit: x, u })
+                Some(Off {
+                    spot,
+                    yaw,
+                    run,
+                    coast,
+                    deploy,
+                    more,
+                    x,
+                    value,
+                    ticks: u.len(),
+                    exit: x,
+                    u,
+                })
             })
         })
         .collect();
-    println!("{} rollouts reach the door out of {} tries, {:.0} s", scored.len(), grid.len() * deploys.len(), t0.elapsed().as_secs_f64());
+    println!(
+        "{} rollouts reach the door out of {} tries, {:.0} s",
+        scored.len(),
+        grid.len() * deploys.len(),
+        t0.elapsed().as_secs_f64()
+    );
     let mut scored = scored;
     scored.sort_by(|a, b| a.value.total_cmp(&b.value));
     let polish = 1500.min(scored.len());
@@ -1252,17 +1670,43 @@ fn slab(dir: &Path, w: &World) -> Result<(), String> {
             let mut seeds: Vec<Vec<U>> = vec![o.u.clone()];
             seeds.extend(dive_seeds(&walls, &table, &o.x, 3).into_iter().map(|s| s.1));
             let s = from_start(&walls, &table, o.x, &seeds)?;
-            Some(Off { value: s.value, ticks: s.ticks, exit: s.exit, u: s.u, ..o.clone() })
+            Some(Off {
+                value: s.value,
+                ticks: s.ticks,
+                exit: s.exit,
+                u: s.u,
+                ..o.clone()
+            })
         })
         .collect();
     solved.sort_by(|a, b| a.value.total_cmp(&b.value));
-    println!("{} solved, {:.0} s", solved.len(), t0.elapsed().as_secs_f64());
-    println!("table  spot x     z     yaw run coast deploy | deploy y  v y    v z  | ticks | exit y   vx    vy    vz");
+    println!(
+        "{} solved, {:.0} s",
+        solved.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    println!(
+        "table  spot x     z     yaw run coast deploy | deploy y  v y    v z  | ticks | exit y   vx    vy    vz"
+    );
     for o in solved.iter().take(30) {
         let e = o.exit;
         println!(
             "{:7.2} {:6.1} {:6.2} {:4.0} {:3} {:>5} {:3} | {:6.2} {:5.2} {:5.2} | {:3} | {:6.2} {:5.2} {:5.2} {:5.2}",
-            o.value, o.spot[0], o.spot[2], o.yaw, o.run, o.coast.map_or("-".to_string(), |c| c.to_string()), o.deploy, o.x[1], o.x[4], o.x[5], o.ticks, e[1], e[3], e[4], e[5]
+            o.value,
+            o.spot[0],
+            o.spot[2],
+            o.yaw,
+            o.run,
+            o.coast.map_or("-".to_string(), |c| c.to_string()),
+            o.deploy,
+            o.x[1],
+            o.x[4],
+            o.x[5],
+            o.ticks,
+            e[1],
+            e[3],
+            e[4],
+            e[5]
         );
     }
     let best_by = |name: &str, key: &dyn Fn(&Off) -> String| {
@@ -1278,11 +1722,17 @@ fn slab(dir: &Path, w: &World) -> Result<(), String> {
         println!();
     };
     best_by("deploy", &|o| format!("{:02}", o.deploy));
-    best_by("coast", &|o| o.coast.map_or("none".into(), |c| format!("{c:02}")));
+    best_by("coast", &|o| {
+        o.coast.map_or("none".into(), |c| format!("{c:02}"))
+    });
     best_by("run", &|o| format!("{:02}", o.run));
     best_by("z", &|o| format!("{:.1}", o.spot[2]));
     best_by("yaw", &|o| format!("{:.0}", o.yaw));
-    std::fs::write(dir.join("runs/dome/slab.json"), serde_json::to_string(&solved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(
+        dir.join("runs/dome/slab.json"),
+        serde_json::to_string(&solved).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// `slabtime`: the tick timings, then the rest around the best.
@@ -1295,7 +1745,13 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
         let mut seeds: Vec<Vec<U>> = vec![o.u.clone()];
         seeds.extend(dive_seeds(&walls, &table, &o.x, 3).into_iter().map(|s| s.1));
         let s = from_start(&walls, &table, o.x, &seeds)?;
-        Some(Off { value: s.value, ticks: s.ticks, exit: s.exit, u: s.u, ..o.clone() })
+        Some(Off {
+            value: s.value,
+            ticks: s.ticks,
+            exit: s.exit,
+            u: s.u,
+            ..o.clone()
+        })
     };
     let score = |jobs: &[([f64; 3], f64, usize, usize, usize, OffMore)]| -> Vec<Off> {
         let mut v: Vec<Off> = jobs
@@ -1303,7 +1759,19 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
             .filter_map(|&(spot, yaw, run, coast, deploy, more)| {
                 let x = off_state(&rec, w, spot, yaw, run, Some(coast), deploy, more)?;
                 let (value, u) = dive_seeds(&walls, &table, &x, 1).into_iter().next()?;
-                Some(Off { spot, yaw, run, coast: Some(coast), deploy, more, x, value, ticks: u.len(), exit: x, u })
+                Some(Off {
+                    spot,
+                    yaw,
+                    run,
+                    coast: Some(coast),
+                    deploy,
+                    more,
+                    x,
+                    value,
+                    ticks: u.len(),
+                    exit: x,
+                    u,
+                })
             })
             .collect();
         v.sort_by(|a, b| a.value.total_cmp(&b.value));
@@ -1313,7 +1781,28 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
         let e = o.exit;
         println!(
             "{:7.2} x{:6.1} z{:7.2} yaw{:4.0} run{:2} hold{:2} back{:2}x{:2} sprint{:3} 45:{} hit:{} deploy{:3} air{:3.0} | deploy y{:6.2} z{:6.2} v{:5.2} {:5.2} | {:2} | exit y{:6.2} v{:5.2} {:5.2} {:5.2}",
-            o.value, o.spot[0], o.spot[2], o.yaw, o.run, o.more.hold, o.more.back, o.more.brake, o.coast.unwrap_or(0), o.more.fwd45 as u8, o.more.contact as u8, o.deploy, o.more.air_turn, o.x[1], o.x[2], o.x[4], o.x[5], o.ticks, e[1], e[3], e[4], e[5]
+            o.value,
+            o.spot[0],
+            o.spot[2],
+            o.yaw,
+            o.run,
+            o.more.hold,
+            o.more.back,
+            o.more.brake,
+            o.coast.unwrap_or(0),
+            o.more.fwd45 as u8,
+            o.more.contact as u8,
+            o.deploy,
+            o.more.air_turn,
+            o.x[1],
+            o.x[2],
+            o.x[4],
+            o.x[5],
+            o.ticks,
+            e[1],
+            e[3],
+            e[4],
+            e[5]
         );
     };
     let best_by = |name: &str, of: &[Off], key: &dyn Fn(&Off) -> String| {
@@ -1341,7 +1830,21 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
                         }
                         for deploy in 47..=54usize {
                             for contact in [false, true] {
-                                jobs.push(([-25.5, 283.7, z], 177.0, run, coast, deploy, OffMore { hold, brake, back: 2, fwd45: true, contact, ..Default::default() }));
+                                jobs.push((
+                                    [-25.5, 283.7, z],
+                                    177.0,
+                                    run,
+                                    coast,
+                                    deploy,
+                                    OffMore {
+                                        hold,
+                                        brake,
+                                        back: 2,
+                                        fwd45: true,
+                                        contact,
+                                        ..Default::default()
+                                    },
+                                ));
                             }
                         }
                     }
@@ -1350,17 +1853,31 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
         }
     }
     let scored = score(&jobs);
-    println!("stage 1: {} of {} seeds reach the door, {:.0} s", scored.len(), jobs.len(), t0.elapsed().as_secs_f64());
+    println!(
+        "stage 1: {} of {} seeds reach the door, {:.0} s",
+        scored.len(),
+        jobs.len(),
+        t0.elapsed().as_secs_f64()
+    );
     // the polish is per spot, so the back wall's answer isn't crowded out by a coarse seed read
     let mut picked: Vec<&Off> = Vec::new();
     for z in [228.69, 227.9] {
         for contact in [false, true] {
-            picked.extend(scored.iter().filter(|o| o.spot[2] == z && o.more.contact == contact).take(1500));
+            picked.extend(
+                scored
+                    .iter()
+                    .filter(|o| o.spot[2] == z && o.more.contact == contact)
+                    .take(1500),
+            );
         }
     }
     let mut solved: Vec<Off> = picked.par_iter().filter_map(|o| solve(o)).collect();
     solved.sort_by(|a, b| a.value.total_cmp(&b.value));
-    println!("stage 1: {} solved, {:.0} s", solved.len(), t0.elapsed().as_secs_f64());
+    println!(
+        "stage 1: {} solved, {:.0} s",
+        solved.len(),
+        t0.elapsed().as_secs_f64()
+    );
     for o in solved.iter().take(25) {
         line(o);
     }
@@ -1368,7 +1885,9 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
     best_by("run", &solved, &|o| format!("{:02}", o.run));
     best_by("hold", &solved, &|o| format!("{:02}", o.more.hold));
     best_by("brake", &solved, &|o| format!("{:02}", o.more.brake));
-    best_by("sprint on", &solved, &|o| format!("{:02}", o.coast.unwrap_or(0)));
+    best_by("sprint on", &solved, &|o| {
+        format!("{:02}", o.coast.unwrap_or(0))
+    });
     best_by("deploy", &solved, &|o| format!("{:02}", o.deploy));
     best_by("deploy z", &solved, &|o| format!("{:.0}", o.x[2]));
     best_by("contact", &solved, &|o| o.more.contact.to_string());
@@ -1382,7 +1901,19 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
                 for air_turn in [-3.0, 0.0, 3.0] {
                     for back in [0u8, 1, 2] {
                         for fwd45 in [false, true] {
-                            jobs.push(([x, 283.7, o.spot[2]], yaw, o.run, o.coast.unwrap(), o.deploy, OffMore { air_turn, back, fwd45, ..o.more }));
+                            jobs.push((
+                                [x, 283.7, o.spot[2]],
+                                yaw,
+                                o.run,
+                                o.coast.unwrap(),
+                                o.deploy,
+                                OffMore {
+                                    air_turn,
+                                    back,
+                                    fwd45,
+                                    ..o.more
+                                },
+                            ));
                         }
                     }
                 }
@@ -1390,9 +1921,21 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
         }
     }
     let scored2 = score(&jobs);
-    println!("stage 2: {} of {} seeds reach the door, {:.0} s", scored2.len(), jobs.len(), t0.elapsed().as_secs_f64());
-    let mut solved2: Vec<Off> = scored2[..2500.min(scored2.len())].par_iter().filter_map(|o| solve(o)).collect();
-    println!("stage 2: {} solved, {:.0} s", solved2.len(), t0.elapsed().as_secs_f64());
+    println!(
+        "stage 2: {} of {} seeds reach the door, {:.0} s",
+        scored2.len(),
+        jobs.len(),
+        t0.elapsed().as_secs_f64()
+    );
+    let mut solved2: Vec<Off> = scored2[..2500.min(scored2.len())]
+        .par_iter()
+        .filter_map(|o| solve(o))
+        .collect();
+    println!(
+        "stage 2: {} solved, {:.0} s",
+        solved2.len(),
+        t0.elapsed().as_secs_f64()
+    );
     solved2.extend(solved);
     solved2.sort_by(|a, b| a.value.total_cmp(&b.value));
     for o in solved2.iter().take(25) {
@@ -1400,22 +1943,48 @@ fn slabtime(dir: &Path, w: &World) -> Result<(), String> {
     }
     best_by("spot x", &solved2, &|o| format!("{:.1}", o.spot[0]));
     best_by("yaw", &solved2, &|o| format!("{:.0}", o.yaw));
-    best_by("sprint turn", &solved2, &|o| format!("{:.0}", o.more.air_turn));
+    best_by("sprint turn", &solved2, &|o| {
+        format!("{:.0}", o.more.air_turn)
+    });
     best_by("back keys", &solved2, &|o| o.more.back.to_string());
     best_by("north on a 45", &solved2, &|o| o.more.fwd45.to_string());
     solved2.truncate(3000);
-    std::fs::write(dir.join("runs/dome/slabtime.json"), serde_json::to_string(&solved2).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(
+        dir.join("runs/dome/slabtime.json"),
+        serde_json::to_string(&solved2).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// `slabflights N [FILE PREFIX]`: the best `N` of `FILE`, each different in its timing, as
 /// `runs/hybrid/PREFIX_K` for `optimize --hybrid`: flown under port off the slab, then the merge into the
 /// 535 TAS and its states after.
-fn slabflights(dir: &Path, course: &Course, w: &World, n: usize, file: &str, prefix: &str) -> Result<(), String> {
+fn slabflights(
+    dir: &Path,
+    course: &Course,
+    w: &World,
+    n: usize,
+    file: &str,
+    prefix: &str,
+) -> Result<(), String> {
     let r = reference_from(dir, course, "runs/tas_gen1_34/academy.traj.jsonl")?;
-    let found: Vec<Off> = serde_json::from_str(&std::fs::read_to_string(dir.join(file)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let found: Vec<Off> =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(file)).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
     let mut chosen: Vec<&Off> = Vec::new();
     for o in &found {
-        let timing = |c: &Off| (c.deploy, c.coast, c.run, c.more.hold, c.more.brake, c.more.back, c.more.contact, c.spot[2].to_bits());
+        let timing = |c: &Off| {
+            (
+                c.deploy,
+                c.coast,
+                c.run,
+                c.more.hold,
+                c.more.brake,
+                c.more.back,
+                c.more.contact,
+                c.spot[2].to_bits(),
+            )
+        };
         if chosen.iter().all(|c| timing(c) != timing(o)) {
             chosen.push(o);
             if chosen.len() == n {
@@ -1496,13 +2065,29 @@ fn slabcheck(dir: &Path, course: &Course, w: &World, names: &[String]) -> Result
     for name in names {
         let t = Trajectory::read(&dir.join(format!("runs/relax/{name}.traj.jsonl")))?;
         let r = etas::verify::verify(course, w, etas::verify::Plan::Trajectory(&t));
-        let (start, end) = r.timer_tick().zip(r.finish_tick()).ok_or("no timer or finish")?;
+        let (start, end) = r
+            .timer_tick()
+            .zip(r.finish_tick())
+            .ok_or("no timer or finish")?;
         let pts: Vec<[f64; 3]> = t.rows.iter().map(|x| x.state.position).collect();
         let walls = Walls::around(w, &pts, 8.0, 1.0);
         let flown: Vec<X> = t.rows.iter().map(|x| flight(&x.state)).collect();
-        let deploy = t.rows.iter().position(|x| x.state.fall_flying).ok_or("no deploy")?;
-        let hits: Vec<_> = etas::solve::ddp::server_hits(&walls, &flown).into_iter().filter(|&(i, _)| i >= deploy && t.rows[i].t < end - 1).map(|(i, c)| (t.rows[i].t, c)).collect();
-        println!("{name}: {} timed {} (timer {start}, finish {end}), server hits {hits:?}, failures {:?}", if r.ok() { "PASS" } else { "FAIL" }, end - start, r.failures.first());
+        let deploy = t
+            .rows
+            .iter()
+            .position(|x| x.state.fall_flying)
+            .ok_or("no deploy")?;
+        let hits: Vec<_> = etas::solve::ddp::server_hits(&walls, &flown)
+            .into_iter()
+            .filter(|&(i, _)| i >= deploy && t.rows[i].t < end - 1)
+            .map(|(i, c)| (t.rows[i].t, c))
+            .collect();
+        println!(
+            "{name}: {} timed {} (timer {start}, finish {end}), server hits {hits:?}, failures {:?}",
+            if r.ok() { "PASS" } else { "FAIL" },
+            end - start,
+            r.failures.first()
+        );
     }
     Ok(())
 }
@@ -1514,41 +2099,88 @@ fn slabcheck(dir: &Path, course: &Course, w: &World, names: &[String]) -> Result
 fn slabphase(dir: &Path, w: &World, prefix: &str, names: &[String]) -> Result<(), String> {
     for (n, name) in names.iter().enumerate() {
         let t = Trajectory::read(&dir.join(format!("runs/relax/{name}.traj.jsonl")))?;
-        let d = t.rows.iter().position(|r| r.state.position[2] < EXIT_Z).ok_or("no door")?;
+        let d = t
+            .rows
+            .iter()
+            .position(|r| r.state.position[2] < EXIT_Z)
+            .ok_or("no door")?;
         let inputs: Vec<InputRow> = t.rows[..=d].iter().map(|r| r.input.clone()).collect();
         let at = t.rows[d].state.clone();
         let spot = t.initial.position;
-        let mut found: Vec<(f64, f64, f64, Trajectory)> = (-140..=120i32).flat_map(|i| (-8..=8i32).map(move |j| (i, j))).collect::<Vec<_>>().par_iter().filter_map(|&(i, j)| {
-            let mut initial = t.initial.clone();
-            initial.position = [spot[0] + j as f64 * 0.05, spot[1], spot[2] + i as f64 * 0.01];
-            let (f, stopped) = fly(&initial, &inputs, &[], w, t.header.clone());
-            if stopped.is_some() || f.rows.len() != d + 1 {
-                return None;
-            }
-            let air = f.rows.iter().position(|r| r.input.keys.contains('J'))?;
-            if f.rows[air..].iter().any(|r| r.state.on_ground || r.state.horizontal_collision != false || r.state.vertical_collision) {
-                return None;
-            }
-            let (a, b) = (&f.rows[d - 1].state, &f.rows[d].state);
-            // inside by a hair, then out: the most past the plane the first pose outside can be
-            if !(a.position[2] >= EXIT_Z && a.position[2] < EXIT_Z + 0.02 && b.position[2] < EXIT_Z && b.fall_flying) {
-                return None;
-            }
-            let dv = (0..3).map(|k| (b.delta_movement[k] - at.delta_movement[k]).powi(2)).sum::<f64>().sqrt();
-            let dy = b.position[1] - at.position[1];
-            if dv > 0.03 || dy.abs() > 0.15 {
-                return None;
-            }
-            Some((dv + dy.abs() * 0.1, initial.position[0], initial.position[2], f))
-        }).collect();
+        let mut found: Vec<(f64, f64, f64, Trajectory)> = (-140..=120i32)
+            .flat_map(|i| (-8..=8i32).map(move |j| (i, j)))
+            .collect::<Vec<_>>()
+            .par_iter()
+            .filter_map(|&(i, j)| {
+                let mut initial = t.initial.clone();
+                initial.position = [
+                    spot[0] + j as f64 * 0.05,
+                    spot[1],
+                    spot[2] + i as f64 * 0.01,
+                ];
+                let (f, stopped) = fly(&initial, &inputs, &[], w, t.header.clone());
+                if stopped.is_some() || f.rows.len() != d + 1 {
+                    return None;
+                }
+                let air = f.rows.iter().position(|r| r.input.keys.contains('J'))?;
+                if f.rows[air..].iter().any(|r| {
+                    r.state.on_ground
+                        || r.state.horizontal_collision != false
+                        || r.state.vertical_collision
+                }) {
+                    return None;
+                }
+                let (a, b) = (&f.rows[d - 1].state, &f.rows[d].state);
+                // inside by a hair, then out: the most past the plane the first pose outside can be
+                if !(a.position[2] >= EXIT_Z
+                    && a.position[2] < EXIT_Z + 0.02
+                    && b.position[2] < EXIT_Z
+                    && b.fall_flying)
+                {
+                    return None;
+                }
+                let dv = (0..3)
+                    .map(|k| (b.delta_movement[k] - at.delta_movement[k]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                let dy = b.position[1] - at.position[1];
+                if dv > 0.03 || dy.abs() > 0.15 {
+                    return None;
+                }
+                Some((
+                    dv + dy.abs() * 0.1,
+                    initial.position[0],
+                    initial.position[2],
+                    f,
+                ))
+            })
+            .collect();
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        println!("{name}: door pose z {:.3} y {:.3}, {} heads", at.position[2], at.position[1], found.len());
+        println!(
+            "{name}: door pose z {:.3} y {:.3}, {} heads",
+            at.position[2],
+            at.position[1],
+            found.len()
+        );
         for (k, (off, x, z, f)) in found.iter().take(3).enumerate() {
             let mut rows = f.rows.clone();
             rows.extend(t.rows[d + 1..].iter().cloned());
             let q = &f.rows[d].state;
-            println!("  {prefix}{n}_{k}: spot x {x:.2} z {z:.2}, off {off:.4}: before door z {:.4}, door z {:.3} y {:.3} v {:.3} {:.3} {:.3}", f.rows[d - 1].state.position[2], q.position[2], q.position[1], q.delta_movement[0], q.delta_movement[1], q.delta_movement[2]);
-            let out = Trajectory { header: t.header.clone(), initial: f.initial.clone(), arrivals: Vec::new(), rows };
+            println!(
+                "  {prefix}{n}_{k}: spot x {x:.2} z {z:.2}, off {off:.4}: before door z {:.4}, door z {:.3} y {:.3} v {:.3} {:.3} {:.3}",
+                f.rows[d - 1].state.position[2],
+                q.position[2],
+                q.position[1],
+                q.delta_movement[0],
+                q.delta_movement[1],
+                q.delta_movement[2]
+            );
+            let out = Trajectory {
+                header: t.header.clone(),
+                initial: f.initial.clone(),
+                arrivals: Vec::new(),
+                rows,
+            };
             out.write(&dir.join(format!("runs/hybrid/{prefix}{n}_{k}.traj.jsonl")))?;
         }
     }
@@ -1581,47 +2213,87 @@ fn slabdive(dir: &Path, w: &World) -> Result<(), String> {
             }
         }
     }
-    let mut scored: Vec<(f64, usize, Vec<U>)> = jobs.par_iter().filter_map(|&(from, turn, tilt, low, pull)| {
-        let mut x = flight(state_at(&rec, from));
-        let mut u = Vec::new();
-        for t in 0..HEAD_CAP {
-            let c: U = if t < turn {
-                [aim(&x, [DOOR_X, 205.0]), tilt.to_radians()]
-            } else if x[1] > low {
-                [aim(&x, [DOOR_X, 205.0]), 89f64.to_radians()]
-            } else {
-                [aim(&x, [DOOR_X, 205.0]), pull.to_radians()]
-            };
-            let (n, corners) = step(&k, &x, c);
-            if corners.windows(2).any(|l| walls.clearance(l[0], l[1]).0 < MARGIN) {
-                return None;
+    let mut scored: Vec<(f64, usize, Vec<U>)> = jobs
+        .par_iter()
+        .filter_map(|&(from, turn, tilt, low, pull)| {
+            let mut x = flight(state_at(&rec, from));
+            let mut u = Vec::new();
+            for t in 0..HEAD_CAP {
+                let c: U = if t < turn {
+                    [aim(&x, [DOOR_X, 205.0]), tilt.to_radians()]
+                } else if x[1] > low {
+                    [aim(&x, [DOOR_X, 205.0]), 89f64.to_radians()]
+                } else {
+                    [aim(&x, [DOOR_X, 205.0]), pull.to_radians()]
+                };
+                let (n, corners) = step(&k, &x, c);
+                if corners
+                    .windows(2)
+                    .any(|l| walls.clearance(l[0], l[1]).0 < MARGIN)
+                {
+                    return None;
+                }
+                u.push(c);
+                if let Some(v) = exit_read(&table, &x, &n) {
+                    return Some((v, from, u));
+                }
+                x = n;
             }
-            u.push(c);
-            if let Some(v) = exit_read(&table, &x, &n) {
-                return Some((v, from, u));
-            }
-            x = n;
-        }
-        None
-    }).collect();
+            None
+        })
+        .collect();
     println!("{} of {} seeds reach the door", scored.len(), jobs.len());
     scored.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (v, f, u) in scored.iter().take(5) {
         println!("seed reads {v:.2}, from tick {f}, {} ticks", u.len());
     }
-    let mut got: Vec<(f64, usize, Start)> = scored.iter().take(200).collect::<Vec<_>>().par_iter().filter_map(|(_, f, u)| {
-        let s = from_start(&walls, &table, flight(state_at(&rec, *f)), std::slice::from_ref(u))?;
-        Some((s.value, *f, s))
-    }).collect();
+    let mut got: Vec<(f64, usize, Start)> = scored
+        .iter()
+        .take(200)
+        .collect::<Vec<_>>()
+        .par_iter()
+        .filter_map(|(_, f, u)| {
+            let s = from_start(
+                &walls,
+                &table,
+                flight(state_at(&rec, *f)),
+                std::slice::from_ref(u),
+            )?;
+            Some((s.value, *f, s))
+        })
+        .collect();
     got.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (v, f, s) in got.iter().take(10) {
         let e = s.exit;
-        println!("solved {v:.2} from tick {f} in {}: exit y {:.2} v {:.3} {:.3} {:.3}", s.ticks, e[1], e[3], e[4], e[5]);
+        println!(
+            "solved {v:.2} from tick {f} in {}: exit y {:.2} v {:.3} {:.3} {:.3}",
+            s.ticks, e[1], e[3], e[4], e[5]
+        );
     }
     if let Some((_, f, s)) = got.first() {
-        let xs: Vec<X> = { let pb = Problem { kernel: k, walls: &walls, x0: s.x, goal: Goal::Plane { normal: [0.0, 0.0, -1.0], at: -EXIT_Z, cap: s.u.len() + 5 }, opts: opts() }; pb.rollout(&s.u) };
+        let xs: Vec<X> = {
+            let pb = Problem {
+                kernel: k,
+                walls: &walls,
+                x0: s.x,
+                goal: Goal::Plane {
+                    normal: [0.0, 0.0, -1.0],
+                    at: -EXIT_Z,
+                    cap: s.u.len() + 5,
+                },
+                opts: opts(),
+            };
+            pb.rollout(&s.u)
+        };
         let low = xs.iter().position(|x| x[1] < 225.0).unwrap_or(0);
-        println!("best from tick {f}: at y<225, z {:.2} v {:.3} {:.3} {:.3}, top y {:.2}", xs[low][2], xs[low][3], xs[low][4], xs[low][5], xs.iter().map(|x| x[1]).fold(f64::MIN, f64::max));
+        println!(
+            "best from tick {f}: at y<225, z {:.2} v {:.3} {:.3} {:.3}, top y {:.2}",
+            xs[low][2],
+            xs[low][3],
+            xs[low][4],
+            xs[low][5],
+            xs.iter().map(|x| x[1]).fold(f64::MIN, f64::max)
+        );
     }
     Ok(())
 }
@@ -1638,7 +2310,9 @@ fn main() -> Result<(), String> {
             dir,
             &course,
             &world,
-            args.get(1).map_or(Ok(6), |a| a.parse()).map_err(|e: std::num::ParseIntError| e.to_string())?,
+            args.get(1)
+                .map_or(Ok(6), |a| a.parse())
+                .map_err(|e: std::num::ParseIntError| e.to_string())?,
             args.get(2).map_or("runs/dome/slab.json", |a| a.as_str()),
             args.get(3).map_or("slab_", |a| a.as_str()),
         ),
@@ -1650,7 +2324,14 @@ fn main() -> Result<(), String> {
         Some("results") => results(dir, &world),
         Some("global") => global(dir, &world),
         Some("frontier") => frontier(dir, &world),
-        Some("flights") => flights(dir, &course, &world, args.get(1).map_or(Ok(3), |a| a.parse()).map_err(|e: std::num::ParseIntError| e.to_string())?),
+        Some("flights") => flights(
+            dir,
+            &course,
+            &world,
+            args.get(1)
+                .map_or(Ok(3), |a| a.parse())
+                .map_err(|e: std::num::ParseIntError| e.to_string())?,
+        ),
         p => Err(format!("{p:?}?")),
     }
 }

@@ -4,8 +4,8 @@
 use nalgebra::SVector;
 use num_dual::{Dual32, Dual64, HyperDual64};
 use proptest::prelude::*;
-use sim::generic::ghost::{HALF_WIDTH, HEIGHT, box_sdf, l_move, sdf};
 use sim::faithful::Faithful;
+use sim::generic::ghost::{HALF_WIDTH, HEIGHT, box_sdf, l_move, sdf};
 use sim::generic::{GRAVITY, Generic, Hooks, LiftShape, PITCH_MAX, PITCH_MIN, Scalar};
 use sim::state::{FlightState, Input};
 use world::Aabb;
@@ -278,7 +278,10 @@ fn pitch_range_is_live_and_tight() {
     for yaw in [10.0, 100.0, -170.0, 1234.5] {
         assert!(moved(PITCH_MIN as f32, yaw), "PITCH_MIN dead at yaw {yaw}");
         assert!(moved(PITCH_MAX as f32, yaw), "PITCH_MAX dead at yaw {yaw}");
-        assert!(!moved((PITCH_MIN - 2e-5) as f32, yaw), "the band ends lower");
+        assert!(
+            !moved((PITCH_MIN - 2e-5) as f32, yaw),
+            "the band ends lower"
+        );
         assert!(!moved(-90.0, yaw), "-90 is live");
     }
     let g = Generic::default();
@@ -353,7 +356,10 @@ mod relaxed {
     use world::Aabb;
 
     fn cube() -> Aabb {
-        Aabb { min: [0.0, 0.0, 0.0], max: [1.0, 1.0, 1.0] }
+        Aabb {
+            min: [0.0, 0.0, 0.0],
+            max: [1.0, 1.0, 1.0],
+        }
     }
 
     /// Off the axes, the least distance over many points along the segment.
@@ -373,7 +379,10 @@ mod relaxed {
                 .fold(f64::INFINITY, f64::min);
             // the grid can only sit above the least, by up to a step's worth at a kink inside
             let d = segment_sdf::<f64>(p, q, &cube());
-            assert!(d <= brute + 1e-9 && brute - d < 1e-3, "{p:?} {q:?}: {d} {brute}");
+            assert!(
+                d <= brute + 1e-9 && brute - d < 1e-3,
+                "{p:?} {q:?}: {d} {brute}"
+            );
         }
     }
 
@@ -405,7 +414,9 @@ mod relaxed {
     fn segment_sdf_derivative_matches_inside() {
         use sim::generic::num_dual::DualSVec64;
         let (p, q) = ([-1.0, 0.1, 0.4], [1.3, 0.35, 0.9]);
-        let z: [DualSVec64<6>; 6] = std::array::from_fn(|i| DualSVec64::<6>::from_re(if i < 3 { p[i] } else { q[i - 3] }).derivative(i));
+        let z: [DualSVec64<6>; 6] = std::array::from_fn(|i| {
+            DualSVec64::<6>::from_re(if i < 3 { p[i] } else { q[i - 3] }).derivative(i)
+        });
         let d = segment_sdf([z[0], z[1], z[2]], [z[3], z[4], z[5]], &cube());
         let g = d.eps.0.unwrap();
         for i in 0..6 {
@@ -415,14 +426,25 @@ mod relaxed {
             let up = segment_sdf::<f64>(a[0], a[1], &cube());
             a[i / 3][i % 3] -= 2.0 * h;
             let dn = segment_sdf::<f64>(a[0], a[1], &cube());
-            assert!(((up - dn) / (2.0 * h) - g[i]).abs() < 1e-5, "{i}: {} {}", (up - dn) / (2.0 * h), g[i]);
+            assert!(
+                ((up - dn) / (2.0 * h) - g[i]).abs() < 1e-5,
+                "{i}: {} {}",
+                (up - dn) / (2.0 * h),
+                g[i]
+            );
         }
     }
 
     #[test]
     fn segment_sdf_on_an_axis_is_the_leg() {
-        let (p, q) = ([-2.0, 0.2, 1.0 + HALF_WIDTH + 0.1], [3.0, 0.2, 1.0 + HALF_WIDTH + 0.1]);
-        assert_eq!(segment_sdf::<f64>(p, q, &cube()), leg_sdf::<f64>(p, q, &cube()));
+        let (p, q) = (
+            [-2.0, 0.2, 1.0 + HALF_WIDTH + 0.1],
+            [3.0, 0.2, 1.0 + HALF_WIDTH + 0.1],
+        );
+        assert_eq!(
+            segment_sdf::<f64>(p, q, &cube()),
+            leg_sdf::<f64>(p, q, &cube())
+        );
     }
 
     #[test]
@@ -437,6 +459,10 @@ mod relaxed {
         }
         let [a, b, e] = relaxed_move::<f64>(p, v, [1.0, 0.0]);
         assert_eq!(a, [p[0], p[1] + v[1], p[2]]);
-        assert!(b[1] == a[1] && (b[0] - (a[0] + e[0]) / 2.0).abs() < 1e-12 && (b[2] - (a[2] + e[2]) / 2.0).abs() < 1e-12);
+        assert!(
+            b[1] == a[1]
+                && (b[0] - (a[0] + e[0]) / 2.0).abs() < 1e-12
+                && (b[2] - (a[2] + e[2]) / 2.0).abs() < 1e-12
+        );
     }
 }

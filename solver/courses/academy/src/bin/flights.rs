@@ -45,9 +45,14 @@ fn run() -> Result<(), String> {
             f.from_tick,
             f.traj.rows.len(),
             ticks.map_or("-".into(), |t| format!("{t} ({:.2} s)", t as f64 * 0.05)),
-            f.parted.map_or("never".into(), |(t, m)| format!("at tape tick {t} by {m:.1e}")),
+            f.parted.map_or("never".into(), |(t, m)| format!(
+                "at tape tick {t} by {m:.1e}"
+            )),
             if report.ok() { "PASS" } else { "FAIL" },
-            report.failures.first().map_or(String::new(), |e| format!(": {e}")),
+            report
+                .failures
+                .first()
+                .map_or(String::new(), |e| format!(": {e}")),
         );
     }
     Ok(())

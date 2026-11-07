@@ -201,9 +201,18 @@ impl NearMask {
         let mut bits = vec![0u64; n.div_ceil(64)];
         let gap = |c: i32, v: f64| (c as f64 - v).max(v - (c as f64 + 1.0)).max(0.0);
         for p in points {
-            let (x0, x1) = ((p[0] - radius).floor() as i32, (p[0] + radius).floor() as i32);
-            let (y0, y1) = ((p[1] - radius).floor() as i32, (p[1] + radius).floor() as i32);
-            let (z0, z1) = ((p[2] - radius).floor() as i32, (p[2] + radius).floor() as i32);
+            let (x0, x1) = (
+                (p[0] - radius).floor() as i32,
+                (p[0] + radius).floor() as i32,
+            );
+            let (y0, y1) = (
+                (p[1] - radius).floor() as i32,
+                (p[1] + radius).floor() as i32,
+            );
+            let (z0, z1) = (
+                (p[2] - radius).floor() as i32,
+                (p[2] + radius).floor() as i32,
+            );
             for z in z0..=z1 {
                 let dz = gap(z, p[2]);
                 for y in y0..=y1 {
@@ -219,11 +228,7 @@ impl NearMask {
                 }
             }
         }
-        NearMask {
-            min: lo,
-            dim,
-            bits,
-        }
+        NearMask { min: lo, dim, bits }
     }
 
     pub fn contains(&self, p: BlockPos) -> bool {
@@ -287,14 +292,20 @@ impl TubeCut {
         ];
         let mut far = vec![f64::NEG_INFINITY; (size[0] * size[1]) as usize];
         for p in points {
-            let Some([x, y, z]) = view.project(*p) else { continue };
+            let Some([x, y, z]) = view.project(*p) else {
+                continue;
+            };
             let k = view.px_per_block(z);
             let r = radius * k;
-            let bx = (((x - r) / TUBE_BIN).floor() as i64).max(0)..=(((x + r) / TUBE_BIN) as i64).min(size[0] - 1);
-            let by = (((y - r) / TUBE_BIN).floor() as i64).max(0)..=(((y + r) / TUBE_BIN) as i64).min(size[1] - 1);
+            let bx = (((x - r) / TUBE_BIN).floor() as i64).max(0)
+                ..=(((x + r) / TUBE_BIN) as i64).min(size[0] - 1);
+            let by = (((y - r) / TUBE_BIN).floor() as i64).max(0)
+                ..=(((y + r) / TUBE_BIN) as i64).min(size[1] - 1);
             for j in by {
                 for i in bx.clone() {
-                    let off = ((i as f64 + 0.5) * TUBE_BIN - x).hypot((j as f64 + 0.5) * TUBE_BIN - y) / k;
+                    let off = ((i as f64 + 0.5) * TUBE_BIN - x)
+                        .hypot((j as f64 + 0.5) * TUBE_BIN - y)
+                        / k;
                     if off <= radius {
                         let e = &mut far[(j * size[0] + i) as usize];
                         *e = e.max(z - TUBE_SLOPE * off);
@@ -302,7 +313,11 @@ impl TubeCut {
                 }
             }
         }
-        let mut levels = vec![TubeLevel { bin: TUBE_BIN, size, far }];
+        let mut levels = vec![TubeLevel {
+            bin: TUBE_BIN,
+            size,
+            far,
+        }];
         while let Some(l) = levels.last().filter(|l| l.size[0] > 1 || l.size[1] > 1) {
             let size = [(l.size[0] + 1) / 2, (l.size[1] + 1) / 2];
             let mut far = vec![f64::NEG_INFINITY; (size[0] * size[1]) as usize];
@@ -312,7 +327,11 @@ impl TubeCut {
                     *e = e.max(l.at(i, j));
                 }
             }
-            levels.push(TubeLevel { bin: l.bin * 2.0, size, far });
+            levels.push(TubeLevel {
+                bin: l.bin * 2.0,
+                size,
+                far,
+            });
         }
         TubeCut {
             view: view.clone(),
@@ -331,11 +350,20 @@ impl TubeCut {
         };
         // a cell closer than its own reach could hold the eye, so it counts as that close
         let reach = CELL_REACH * self.view.px_per_block(z - CELL_REACH);
-        if x + reach < 0.0 || y + reach < 0.0 || x - reach > self.view.w as f64 || y - reach > self.view.h as f64 {
+        if x + reach < 0.0
+            || y + reach < 0.0
+            || x - reach > self.view.w as f64
+            || y - reach > self.view.h as f64
+        {
             return true;
         }
         // the first level whose bins are as big as the footprint: at most 3 x 3 to look at
-        let l = self.levels.iter().find(|l| l.bin >= reach).or(self.levels.last()).expect("levels");
+        let l = self
+            .levels
+            .iter()
+            .find(|l| l.bin >= reach)
+            .or(self.levels.last())
+            .expect("levels");
         let clamp = |v: f64, size: i64| ((v / l.bin).floor() as i64).clamp(0, size - 1);
         for j in clamp(y - reach, l.size[1])..=clamp(y + reach, l.size[1]) {
             for i in clamp(x - reach, l.size[0])..=clamp(x + reach, l.size[0]) {

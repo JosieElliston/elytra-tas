@@ -78,15 +78,20 @@
         - facing a wall, jumping and pitching, max height
 - something for hits?
 - emc maps
-    - academy
-        - consider the three wall hits
     - canyon
-    - monster
     - classic evergreen
+    - monster
     - classic ravine
     - speedchecker
         - is luna's 6.28 wr real or lagged?
     - super classic downtown
     - swashbuckle
+        - my route
     - firewatch
+    - pyramid
     - mexico
+    - monument
+    - absent abyss
+    - absent abyss uncut
+    - shivering holes
+    - sewers

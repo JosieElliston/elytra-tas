@@ -12,14 +12,19 @@ fn small() -> World {
 }
 
 fn down(s: &Scene, style: &WorldStyle, x: f64, z: f64) -> Option<f64> {
-    s.raycast(style, [x, 20.0, z], [0.0, -1.0, 0.0], 40.0).map(|h| h[1])
+    s.raycast(style, [x, 20.0, z], [0.0, -1.0, 0.0], 40.0)
+        .map(|h| h[1])
 }
 
 #[test]
 fn top_view_is_a_map() {
     let w = small();
     let s = Scene::with_jar(&w, None).unwrap();
-    let f = s.frame(&Camera::top(&[[-4.0, 0.0, -4.0], [4.0, 0.0, 4.0]]), 200, 200);
+    let f = s.frame(
+        &Camera::top(&[[-4.0, 0.0, -4.0], [4.0, 0.0, 4.0]]),
+        200,
+        200,
+    );
     let o = f.project([0.0, 0.0, 0.0]).unwrap();
     let east = f.project([1.0, 0.0, 0.0]).unwrap();
     let south = f.project([0.0, 0.0, 1.0]).unwrap();
@@ -31,10 +36,17 @@ fn top_view_is_a_map() {
 fn side_view_has_y_up() {
     let w = small();
     let s = Scene::with_jar(&w, None).unwrap();
-    let f = s.frame(&Camera::side(&[[-4.0, 0.0, 0.0], [4.0, 4.0, 0.0]], 180.0), 200, 200);
+    let f = s.frame(
+        &Camera::side(&[[-4.0, 0.0, 0.0], [4.0, 4.0, 0.0]], 180.0),
+        200,
+        200,
+    );
     let o = f.project([0.0, 0.0, 0.0]).unwrap();
     assert!(f.project([0.0, 1.0, 0.0]).unwrap()[1] < o[1]);
-    assert!(f.project([1.0, 0.0, 0.0]).unwrap()[0] > o[0], "looking north, +x is right");
+    assert!(
+        f.project([1.0, 0.0, 0.0]).unwrap()[0] > o[0],
+        "looking north, +x is right"
+    );
 }
 
 #[test]
@@ -62,7 +74,11 @@ fn fit_keeps_points_inside_the_margins() {
     let w = small();
     let s = Scene::with_jar(&w, None).unwrap();
     let pts = [[-40.0, 0.0, 3.0], [40.0, 30.0, -7.0], [5.0, 60.0, 20.0]];
-    for cam in [Camera::fit(&pts).from(120.0, 30.0), Camera::top(&pts), Camera::side(&pts, 90.0)] {
+    for cam in [
+        Camera::fit(&pts).from(120.0, 30.0),
+        Camera::top(&pts),
+        Camera::side(&pts, 90.0),
+    ] {
         let f = s.frame(&cam.margin(20.0), 400, 300);
         for q in pts {
             let px = f.project(q).unwrap();
@@ -83,11 +99,18 @@ fn collision_geometry_is_what_the_physics_sees() {
     let top = down(&s, &col, 0.5, 0.5).unwrap();
     assert!((top - 1.5).abs() < 1e-6, "{top}");
     // from the side too, at a height above the fence's own cell
-    let side = s.raycast(&col, [-3.0, 1.4, 0.5], [1.0, 0.0, 0.0], 10.0).unwrap();
+    let side = s
+        .raycast(&col, [-3.0, 1.4, 0.5], [1.0, 0.0, 0.0], 10.0)
+        .unwrap();
     assert!((side[0] - 0.375).abs() < 1e-6, "{side:?}");
-    assert!(s.raycast(&col, [-3.0, 1.6, 0.5], [1.0, 0.0, 0.0], 10.0).is_none());
+    assert!(
+        s.raycast(&col, [-3.0, 1.6, 0.5], [1.0, 0.0, 0.0], 10.0)
+            .is_none()
+    );
     // from below, a top slab's underside
-    let under = s.raycast(&col, [3.5, -3.0, 0.5], [0.0, 1.0, 0.0], 10.0).unwrap();
+    let under = s
+        .raycast(&col, [3.5, -3.0, 0.5], [0.0, 1.0, 0.0], 10.0)
+        .unwrap();
     assert!((under[1] - 0.5).abs() < 1e-6, "{under:?}");
 }
 
@@ -170,19 +193,35 @@ const BOUNDS: ([f64; 3], [f64; 3]) = ([-200.0, -200.0, -200.0], [200.0, 200.0, 2
 
 /// The block holding a position.
 fn at(v: [f64; 3]) -> BlockPos {
-    p(v[0].floor() as i32, v[1].floor() as i32, v[2].floor() as i32)
+    p(
+        v[0].floor() as i32,
+        v[1].floor() as i32,
+        v[2].floor() as i32,
+    )
 }
 
 fn along(from: [f64; 3], dir: [f64; 3], k: f64) -> [f64; 3] {
-    [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k]
+    [
+        from[0] + dir[0] * k,
+        from[1] + dir[1] * k,
+        from[2] + dir[2] * k,
+    ]
 }
 
 #[test]
 fn tube_cut_from_above_digs_to_the_lowest_pass() {
-    let pts = [[0.5, 50.0, 0.5], [1.5, 10.0, 0.5], [-30.5, 10.0, 0.5], [30.5, 10.0, 0.5]];
+    let pts = [
+        [0.5, 50.0, 0.5],
+        [1.5, 10.0, 0.5],
+        [-30.5, 10.0, 0.5],
+        [30.5, 10.0, 0.5],
+    ];
     let view = Camera::top(&pts).resolve(400, 400, BOUNDS);
     let m = TubeCut::new(&view, &pts, 3.0, 2.0);
-    assert!(m.keeps(p(0, 11, 0)), "within the headroom of the lower pass");
+    assert!(
+        m.keeps(p(0, 11, 0)),
+        "within the headroom of the lower pass"
+    );
     assert!(!m.keeps(p(0, 13, 0)), "above the lower pass");
     assert!(m.keeps(p(15, 200, 0)), "away from the path, untouched");
 }
@@ -191,13 +230,25 @@ fn tube_cut_from_above_digs_to_the_lowest_pass() {
 fn tube_cut_follows_a_tilted_camera() {
     let at_p = [0.5, 50.5, 0.5];
     let pts = [at_p, [20.5, 50.5, 0.5], [-20.5, 50.5, 0.5]];
-    let view = Camera::fit(&pts).from(30.0, 40.0).ortho().resolve(800, 600, BOUNDS);
+    let view = Camera::fit(&pts)
+        .from(30.0, 40.0)
+        .ortho()
+        .resolve(800, 600, BOUNDS);
     let m = TubeCut::new(&view, &pts, 3.0, 2.0);
     let (fwd, right) = (view.fwd, view.right);
-    assert!(!m.keeps(at(along(at_p, fwd, -8.0))), "between the camera and the path");
+    assert!(
+        !m.keeps(at(along(at_p, fwd, -8.0))),
+        "between the camera and the path"
+    );
     assert!(m.keeps(at(along(at_p, fwd, 8.0))), "behind the path");
-    assert!(m.keeps(at(along(along(at_p, fwd, -8.0), view.up, 8.0))), "in front, off to the side");
-    assert!(m.keeps(at(along(at_p, right, 2.0))), "beside the path, not in front of it");
+    assert!(
+        m.keeps(at(along(along(at_p, fwd, -8.0), view.up, 8.0))),
+        "in front, off to the side"
+    );
+    assert!(
+        m.keeps(at(along(at_p, right, 2.0))),
+        "beside the path, not in front of it"
+    );
 }
 
 #[test]
@@ -207,7 +258,10 @@ fn tube_cut_narrows_toward_a_perspective_eye() {
     let m = TubeCut::new(&view, &[pt], 8.0, 2.0);
     // halfway to the eye, the sight lines to the tube span half its radius
     assert!(!m.keeps(p(2, 0, 20)), "in the cone");
-    assert!(m.keeps(p(8, 0, 20)), "outside the cone, though within the radius of the path's axis");
+    assert!(
+        m.keeps(p(8, 0, 20)),
+        "outside the cone, though within the radius of the path's axis"
+    );
 }
 
 #[test]
@@ -215,12 +269,18 @@ fn tube_cut_spares_a_floor_beside_the_path() {
     // flying a block above a floor, seen from 55 degrees: a floor block toward the camera
     // is nearer than the path, but in front of nothing
     let pts: Vec<[f64; 3]> = (-20..=20).map(|x| [x as f64 + 0.5, 51.5, 0.5]).collect();
-    let view = Camera::fit(&pts).from(0.0, 55.0).ortho().resolve(800, 600, BOUNDS);
+    let view = Camera::fit(&pts)
+        .from(0.0, 55.0)
+        .ortho()
+        .resolve(800, 600, BOUNDS);
     let m = TubeCut::new(&view, &pts, 10.0, 1.0);
     for z in -8..=8 {
         assert!(m.keeps(p(0, 49, z)), "floor at z = {z}");
     }
-    assert!(!m.keeps(at(along(pts[20], view.fwd, -8.0))), "over the path");
+    assert!(
+        !m.keeps(at(along(pts[20], view.fwd, -8.0))),
+        "over the path"
+    );
 }
 
 #[test]
@@ -229,7 +289,10 @@ fn tube_cut_clears_blocks_around_a_buried_eye() {
     let view = Camera::look_at([0.5, 0.5, 0.5], pt).resolve(800, 600, BOUNDS);
     let m = TubeCut::new(&view, &[pt], 2.0, 1.0);
     assert!(!m.keeps(p(0, 0, 0)), "the block holding the eye");
-    assert!(!m.keeps(p(1, 1, 1)), "off the sight line at its center, but it covers it");
+    assert!(
+        !m.keeps(p(1, 1, 1)),
+        "off the sight line at its center, but it covers it"
+    );
     assert!(m.keeps(p(0, 0, -5)), "behind the eye");
     assert!(m.keeps(p(0, 0, 45)), "behind the path");
 }
@@ -237,7 +300,9 @@ fn tube_cut_clears_blocks_around_a_buried_eye() {
 #[test]
 fn readable_view_never_looks_along_a_world_axis() {
     // a straight descent along x, whose best view would otherwise be straight from the side
-    let path: Vec<[f64; 3]> = (0..100).map(|i| [i as f64, -(i as f64) * 2.0, 0.0]).collect();
+    let path: Vec<[f64; 3]> = (0..100)
+        .map(|i| [i as f64, -(i as f64) * 2.0, 0.0])
+        .collect();
     let w = small();
     let s = Scene::with_jar(&w, None).unwrap();
     let cam = tools::readable_view(&s, &[path], 800, 600, 50.0);
@@ -250,8 +315,13 @@ fn readability_avoids_flying_at_the_camera() {
     let path: Vec<[f64; 3]> = (0..100).map(|i| [i as f64, 0.0, 0.0]).collect();
     let paths = [path.clone()];
     let across = Camera::fit(&path).from(0.0, 30.0).resolve(800, 600, BOUNDS);
-    let along = Camera::fit(&path).from(-90.0, 30.0).resolve(800, 600, BOUNDS);
-    let (a, b) = (tools::readability(&across, &paths), tools::readability(&along, &paths));
+    let along = Camera::fit(&path)
+        .from(-90.0, 30.0)
+        .resolve(800, 600, BOUNDS);
+    let (a, b) = (
+        tools::readability(&across, &paths),
+        tools::readability(&along, &paths),
+    );
     assert!(a.worst_stretch > 0.8, "{a:?}");
     assert!(b.worst_stretch < 0.7, "{b:?}");
     assert!(a.score() > b.score());
@@ -295,13 +365,20 @@ fn strokes_respect_depth() {
     plain.samples(1);
     let base = center(&plain.finish());
     assert_eq!(center(&draw(-2.0, 0.0)), base, "hidden");
-    let red = [(RED.r * 255.0) as u8, (RED.g * 255.0) as u8, (RED.b * 255.0) as u8];
+    let red = [
+        (RED.r * 255.0) as u8,
+        (RED.g * 255.0) as u8,
+        (RED.b * 255.0) as u8,
+    ];
     let xray = center(&draw(-2.0, 1.0));
     assert!((xray[0] as i32 - red[0] as i32).abs() <= 1, "{xray:?}");
     let half = center(&draw(-2.0, 0.5));
     assert!(half != base && half != xray, "{half:?}");
     let front = center(&draw(3.0, 0.0));
-    assert!((front[0] as i32 - red[0] as i32).abs() <= 1, "in front is unaffected");
+    assert!(
+        (front[0] as i32 - red[0] as i32).abs() <= 1,
+        "in front is unaffected"
+    );
 }
 
 /// Variant rotations against what each model must do, from the client jar. Skipped if
@@ -339,7 +416,11 @@ fn renders_without_a_jar() {
     let mut w = small();
     w.set(p(0, 0, 0), "minecraft:stone");
     let s = Scene::with_jar(&w, None).unwrap();
-    let mut f = s.frame(&Camera::look_at([0.5, 3.0, 0.5], [0.5, 0.0, 0.5001]), 32, 32);
+    let mut f = s.frame(
+        &Camera::look_at([0.5, 3.0, 0.5], [0.5, 0.0, 0.5001]),
+        32,
+        32,
+    );
     f.text([1.0, 1.0], "x", crate::TextStyle::default().color(WHITE));
     let img = f.finish();
     assert_eq!(img.rgba.len(), 32 * 32 * 4);

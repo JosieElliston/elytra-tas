@@ -12,7 +12,9 @@ use std::path::Path;
 
 use serde::Deserialize;
 use view::color::{INK, series};
-use view::{Camera, Color, Image, Marker, Scene, Stroke, TextStyle, TubeCut, V3, WorldStyle, tools};
+use view::{
+    Camera, Color, Image, Marker, Scene, Stroke, TextStyle, TubeCut, V3, WorldStyle, tools,
+};
 use world::World;
 
 const DIR: &str = env!("CARGO_MANIFEST_DIR");
@@ -34,7 +36,12 @@ impl Run {
         &self.xyz[..=self.end_i]
     }
     fn color(&self) -> Color {
-        series(PLAYERS.iter().position(|p| *p == self.player).expect("a player without a color"))
+        series(
+            PLAYERS
+                .iter()
+                .position(|p| *p == self.player)
+                .expect("a player without a color"),
+        )
     }
 }
 
@@ -47,7 +54,8 @@ fn load() -> Vec<Run> {
         .collect();
     // most runs first, so the biggest pile doesn't bury the rest
     let count = |p: &str| runs.iter().filter(|r| r.player == p).count();
-    let counts: BTreeMap<String, usize> = PLAYERS.iter().map(|p| (p.to_string(), count(p))).collect();
+    let counts: BTreeMap<String, usize> =
+        PLAYERS.iter().map(|p| (p.to_string(), count(p))).collect();
     runs.sort_by_key(|r| std::cmp::Reverse(counts[&r.player]));
     runs
 }
@@ -61,10 +69,21 @@ fn legend_lines(runs: &[&Run]) -> Vec<(String, Color)> {
             if of.is_empty() {
                 return None;
             }
-            let done: Vec<f64> = of.iter().filter(|r| r.outcome == "finish").filter_map(|r| r.time).collect();
+            let done: Vec<f64> = of
+                .iter()
+                .filter(|r| r.outcome == "finish")
+                .filter_map(|r| r.time)
+                .collect();
             let best = done.iter().cloned().fold(f64::MAX, f64::min);
-            let best = if done.is_empty() { String::new() } else { format!(", best {best:.2}") };
-            Some((format!("{p}: {} runs, {} finished{best}", of.len(), done.len()), series(i)))
+            let best = if done.is_empty() {
+                String::new()
+            } else {
+                format!(", best {best:.2}")
+            };
+            Some((
+                format!("{p}: {} runs, {} finished{best}", of.len(), done.len()),
+                series(i),
+            ))
         })
         .collect()
 }
@@ -80,16 +99,29 @@ fn draw(scene: &Scene, p: &Panel, cut: &[V3]) -> Image {
     let view_only = scene.frame(&p.camera, WIDTH, p.height).view().clone();
     let tube = TubeCut::new(&view_only, cut, 5.0, 4.0);
     let mut f = scene.frame(&p.camera, WIDTH, p.height);
-    f.style(WorldStyle::new().desaturate(0.75).keep(|b, _| tube.keeps(b)));
+    f.style(
+        WorldStyle::new()
+            .desaturate(0.75)
+            .keep(|b, _| tube.keeps(b)),
+    );
     let many = p.runs.len() > 100;
     for r in &p.runs {
         let finished = r.outcome == "finish";
-        let a = if finished { if many { 0.4 } else { 0.6 } } else if many { 0.22 } else { 0.4 };
+        let a = if finished {
+            if many { 0.4 } else { 0.6 }
+        } else if many {
+            0.22
+        } else {
+            0.4
+        };
         f.polyline(r.path(), Stroke::new(r.color().alpha(a), 1.2).occluded(0.7));
     }
     for r in &p.runs {
         if r.outcome != "finish" {
-            f.point(*r.path().last().unwrap(), Marker::circle(r.color().alpha(0.85), 3.0).occluded(0.7));
+            f.point(
+                *r.path().last().unwrap(),
+                Marker::circle(r.color().alpha(0.85), 3.0).occluded(0.7),
+            );
         }
     }
     tools::rulers(&mut f);
@@ -106,7 +138,11 @@ fn header(scene: &Scene, text: &str) -> Image {
     let mut f = scene.frame(&Camera::look_at([0.0; 3], [0.0, 0.0, 1.0]), WIDTH, height);
     f.style(WorldStyle::new().hidden().background(INK));
     f.samples(1);
-    f.text([6.0, 6.0], text, TextStyle::default().size(13.0).background(None));
+    f.text(
+        [6.0, 6.0],
+        text,
+        TextStyle::default().size(13.0).background(None),
+    );
     f.finish()
 }
 
@@ -138,8 +174,18 @@ fn main() {
         &scene,
         &note,
         vec![
-            Panel { name: "top".into(), camera: Camera::top(&points), runs: all.clone(), height: 620 },
-            Panel { name: "side, looking toward +z".into(), camera: Camera::side(&points, 0.0), runs: all.clone(), height: 620 },
+            Panel {
+                name: "top".into(),
+                camera: Camera::top(&points),
+                runs: all.clone(),
+                height: 620,
+            },
+            Panel {
+                name: "side, looking toward +z".into(),
+                camera: Camera::side(&points, 0.0),
+                runs: all.clone(),
+                height: 620,
+            },
             Panel {
                 name: "perspective".into(),
                 camera: Camera::fit(&points).from(25.0, 30.0).fov(40.0),
@@ -153,22 +199,45 @@ fn main() {
 
     let mut by: BTreeMap<usize, Vec<&Run>> = BTreeMap::new();
     for r in &runs {
-        by.entry(PLAYERS.iter().position(|p| *p == r.player).unwrap()).or_default().push(r);
+        by.entry(PLAYERS.iter().position(|p| *p == r.player).unwrap())
+            .or_default()
+            .push(r);
     }
     let mut panels = vec![];
     for (i, of) in &by {
-        panels.push(Panel { name: format!("{}, top", PLAYERS[*i]), camera: Camera::top(&points), runs: of.clone(), height: 500 });
-        panels.push(Panel { name: format!("{}, side", PLAYERS[*i]), camera: Camera::side(&points, 0.0), runs: of.clone(), height: 500 });
+        panels.push(Panel {
+            name: format!("{}, top", PLAYERS[*i]),
+            camera: Camera::top(&points),
+            runs: of.clone(),
+            height: 500,
+        });
+        panels.push(Panel {
+            name: format!("{}, side", PLAYERS[*i]),
+            camera: Camera::side(&points, 0.0),
+            runs: of.clone(),
+            height: 500,
+        });
     }
     sheet(&scene, &note, panels, &cut, &out.join("by_player.png"));
 
-    let near = |f: &dyn Fn(&V3) -> bool| -> Vec<V3> { points.iter().filter(|p| f(p)).copied().collect() };
+    let near =
+        |f: &dyn Fn(&V3) -> bool| -> Vec<V3> { points.iter().filter(|p| f(p)).copied().collect() };
     let start = near(&|p| p[0] < -225.0);
     let finish = near(&|p| p[0] > 420.0);
     let start_panels = |name: &str, frame: &[V3]| {
         vec![
-            Panel { name: format!("{name}, top"), camera: Camera::top(frame), runs: all.clone(), height: 800 },
-            Panel { name: format!("{name}, side"), camera: Camera::side(frame, 0.0), runs: all.clone(), height: 700 },
+            Panel {
+                name: format!("{name}, top"),
+                camera: Camera::top(frame),
+                runs: all.clone(),
+                height: 800,
+            },
+            Panel {
+                name: format!("{name}, side"),
+                camera: Camera::side(frame, 0.0),
+                runs: all.clone(),
+                height: 700,
+            },
         ]
     };
     let mut panels = start_panels("start", &start);

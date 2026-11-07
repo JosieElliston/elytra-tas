@@ -301,7 +301,10 @@ pub fn flight_from_tape(
         }
     };
     if from < 2 || from > tape.rows.len() {
-        return Err(format!("from {from}: the tape has rows 1..={}", tape.rows.len()));
+        return Err(format!(
+            "from {from}: the tape has rows 1..={}",
+            tape.rows.len()
+        ));
     }
     let row = |t: usize| &tape.rows[t - 1];
     let (a, b) = (row(from - 1).pos, row(from).pos);
@@ -341,7 +344,9 @@ pub fn flight_from_tape(
         }
         server::end_tick(&mut p, &arrivals, t);
         let pos = [p.position.x, p.position.y, p.position.z];
-        let miss = (0..3).map(|k| (pos[k] - r.pos[k]).abs()).fold(0.0, f64::max);
+        let miss = (0..3)
+            .map(|k| (pos[k] - r.pos[k]).abs())
+            .fold(0.0, f64::max);
         if parted.is_none() && miss > crate::verify::RECORD_TOL {
             parted = Some((r.t, miss));
         }

@@ -59,8 +59,8 @@
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::OnceLock;
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -386,7 +386,14 @@ fn pass(walls: &Walls, gate: &Problem, plan: &DPlan, w: usize, off: usize) -> Ve
 /// where the plan is at `at + w + gain`, for the most gain it solves. A plan's state between ticks is the line
 /// between them. What's gained is carried into the next window, so the plan's fractions add up, and the last
 /// window is the gate's. If a window can't hold what's carried, the gate takes over from there.
-fn carry(walls: &Walls, gate: &Problem, plan: &DPlan, w: usize, off: usize, log: &mut Vec<String>) -> Vec<U> {
+fn carry(
+    walls: &Walls,
+    gate: &Problem,
+    plan: &DPlan,
+    w: usize,
+    off: usize,
+    log: &mut Vec<String>,
+) -> Vec<U> {
     let n = plan.u.len();
     let state = |t: f64| -> X {
         let i = (t.floor() as usize).min(n - 1);
@@ -419,7 +426,10 @@ fn carry(walls: &Walls, gate: &Problem, plan: &DPlan, w: usize, off: usize, log:
             let s = p.solve(&resample(seed, ticks));
             // why loose? the next window starts where this one ended, so a near miss costs nothing
             let judge = Problem {
-                opts: Opts { tol: CARRY_MISS, ..p.opts.clone() },
+                opts: Opts {
+                    tol: CARRY_MISS,
+                    ..p.opts.clone()
+                },
                 ..p.clone()
             };
             solved(&judge, &s.plan).then_some(s.plan)
@@ -455,8 +465,16 @@ fn carry(walls: &Walls, gate: &Problem, plan: &DPlan, w: usize, off: usize, log:
     };
     let s = pb.solve(&plan.u[from..]);
     let ok = solved(&pb, &s.plan);
-    log.push(format!("\n  carry {w}: {:.2} over {} windows", at - u.len() as f64, gains.len()));
-    u.extend(if ok { s.plan.u } else { plan.u[from..].to_vec() });
+    log.push(format!(
+        "\n  carry {w}: {:.2} over {} windows",
+        at - u.len() as f64,
+        gains.len()
+    ));
+    u.extend(if ok {
+        s.plan.u
+    } else {
+        plan.u[from..].to_vec()
+    });
     u
 }
 
@@ -503,7 +521,13 @@ fn smooth(walls: &Walls, gate: &Problem, plan: &mut DPlan, weight: f64, log: &mu
 }
 
 /// [`ROUNDS`] of window passes and a whole solve, stopping at a round short of [`MIN_GAIN`]. `each` sees every round's plan.
-fn rounds(walls: &Walls, gate: &Problem, best: &mut DPlan, log: &mut Vec<String>, mut each: impl FnMut(usize, &DPlan)) {
+fn rounds(
+    walls: &Walls,
+    gate: &Problem,
+    best: &mut DPlan,
+    log: &mut Vec<String>,
+    mut each: impl FnMut(usize, &DPlan),
+) {
     let stiff = Problem {
         opts: Opts {
             c0: 1e3,
@@ -556,11 +580,22 @@ fn rebuilt(plan: &DPlan, walls: &Walls, gate: &Problem) -> Result<DPlan, String>
 }
 
 /// One solve's reading, on stdout and to `runs/secant/triple/`.
-fn row(dir: &Path, walls: &Walls, gate: &Problem, tag: &str, phase: &str, p: &DPlan, secs: f64) -> Result<(), String> {
+fn row(
+    dir: &Path,
+    walls: &Walls,
+    gate: &Problem,
+    tag: &str,
+    phase: &str,
+    p: &DPlan,
+    secs: f64,
+) -> Result<(), String> {
     let covered = p.x.iter().all(|x| walls.covers([x[0], x[1], x[2]]));
     let own = solved(gate, p) && covered;
     let m = MODEL.swap(0, Ordering::Relaxed);
-    let l = Problem { opts: opts(), ..gate.clone() };
+    let l = Problem {
+        opts: opts(),
+        ..gate.clone()
+    };
     let (lw, lok) = (l.worst(&p.x, &p.u), solved(&l, p) && covered);
     MODEL.store(m, Ordering::Relaxed);
     println!(
@@ -576,12 +611,29 @@ fn row(dir: &Path, walls: &Walls, gate: &Problem, tag: &str, phase: &str, p: &DP
 fn dump(dir: &Path, tag: &str, what: &str, p: &DPlan) -> Result<(), String> {
     let out = dir.join("runs/secant/triple");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    let rows: Vec<String> = p.u.iter().zip(&p.x).map(|(u, x)| format!("{}\t{}\t{}\t{}\t{}", u[0], u[1], x[0], x[1], x[2])).collect();
-    std::fs::write(out.join(format!("{}_{what}.tsv", tag.replace('\t', "_"))), rows.join("\n")).map_err(|e| e.to_string())
+    let rows: Vec<String> =
+        p.u.iter()
+            .zip(&p.x)
+            .map(|(u, x)| format!("{}\t{}\t{}\t{}\t{}", u[0], u[1], x[0], x[1], x[2]))
+            .collect();
+    std::fs::write(
+        out.join(format!("{}_{what}.tsv", tag.replace('\t', "_"))),
+        rows.join("\n"),
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// One arm of a triple: `start` (None: the recording) under the current model, then under L.
-fn arm(dir: &Path, course: &Course, world: &World, walls: &Walls, run: &Run, tag: &str, start: Option<&DPlan>, mut each: impl FnMut(usize, &DPlan)) -> Result<(), String> {
+fn arm(
+    dir: &Path,
+    course: &Course,
+    world: &World,
+    walls: &Walls,
+    run: &Run,
+    tag: &str,
+    start: Option<&DPlan>,
+    mut each: impl FnMut(usize, &DPlan),
+) -> Result<(), String> {
     let a = run.timer - 1;
     let problem = || -> Result<Problem, String> {
         Ok(Problem {
@@ -598,18 +650,42 @@ fn arm(dir: &Path, course: &Course, world: &World, walls: &Walls, run: &Run, tag
         Some(p) => rebuilt(p, walls, &gate)?,
         None => first_plan(run, walls, &gate)?,
     };
-    row(dir, walls, &gate, tag, "rebuilt", &best, t0.elapsed().as_secs_f64())?;
+    row(
+        dir,
+        walls,
+        &gate,
+        tag,
+        "rebuilt",
+        &best,
+        t0.elapsed().as_secs_f64(),
+    )?;
     let t0 = Instant::now();
     let mut log = Vec::new();
     rounds(walls, &gate, &mut best, &mut log, &mut each);
-    row(dir, walls, &gate, tag, "explored", &best, t0.elapsed().as_secs_f64())?;
+    row(
+        dir,
+        walls,
+        &gate,
+        tag,
+        "explored",
+        &best,
+        t0.elapsed().as_secs_f64(),
+    )?;
     // the same again under L, for every arm
     let m = MODEL.swap(0, Ordering::Relaxed);
     let l = problem()?;
     let t0 = Instant::now();
     let back = rebuilt(&best, walls, &l);
     let done = back.and_then(|mut b| {
-        row(dir, walls, &l, tag, "back_rebuilt", &b, t0.elapsed().as_secs_f64())?;
+        row(
+            dir,
+            walls,
+            &l,
+            tag,
+            "back_rebuilt",
+            &b,
+            t0.elapsed().as_secs_f64(),
+        )?;
         let t0 = Instant::now();
         let mname = MODELS[m].0;
         rounds(walls, &l, &mut b, &mut log, |r, p| {
@@ -621,12 +697,19 @@ fn arm(dir: &Path, course: &Course, world: &World, walls: &Walls, run: &Run, tag
         println!(
             "FLY\t{tag}\t{}\t{}\t{}\tcontacts {}\tsecant {}",
             MODELS[m].0,
-            r.timer_tick().zip(r.finish_tick()).map_or("-".into(), |(s, e)| (e - s).to_string()),
+            r.timer_tick()
+                .zip(r.finish_tick())
+                .map_or("-".into(), |(s, e)| (e - s).to_string()),
             if r.ok() { "PASS" } else { "FAIL" },
             rep.contacts.len(),
-            r.secant_seconds().map_or("-".into(), |s| format!("{:.2}", s / 0.05)),
+            r.secant_seconds()
+                .map_or("-".into(), |s| format!("{:.2}", s / 0.05)),
         );
-        traj.write(&dir.join(format!("runs/secant/triple/{}_{}.traj.jsonl", tag.replace('\t', "_"), MODELS[m].0)))
+        traj.write(&dir.join(format!(
+            "runs/secant/triple/{}_{}.traj.jsonl",
+            tag.replace('\t', "_"),
+            MODELS[m].0
+        )))
     });
     MODEL.store(m, Ordering::Relaxed);
     done
@@ -634,7 +717,9 @@ fn arm(dir: &Path, course: &Course, world: &World, walls: &Walls, run: &Run, tag
 
 fn triple(dir: &Path, course: &Course, world: &World, walls: &Walls, run: &Run) {
     use std::io::Write;
-    println!("HEAD\trun\tcheckpoint\tmodel\tphase\tvalue\tclear\tvalid\tl_clear\tl_valid\tticks\tsecs");
+    println!(
+        "HEAD\trun\tcheckpoint\tmodel\tphase\tvalue\tclear\tvalid\tl_clear\tl_valid\tticks\tsecs"
+    );
     let branch = |tag: &str, start: Option<&DPlan>, first: usize| {
         for m in first..MODELS.len() {
             MODEL.store(m, Ordering::Relaxed);
@@ -743,7 +828,13 @@ fn one(
 }
 
 /// A plan tracked under the faithful kernel and flown with port from the recording's prefix.
-fn fly_plan(course: &Course, world: &World, gate: &Problem, best: &DPlan, run: &Run) -> Result<(Repaired, Trajectory, Option<(usize, port::Unsupported)>), String> {
+fn fly_plan(
+    course: &Course,
+    world: &World,
+    gate: &Problem,
+    best: &DPlan,
+    run: &Run,
+) -> Result<(Repaired, Trajectory, Option<(usize, port::Unsupported)>), String> {
     let a = run.timer - 1;
     let yaw_from = state_at(&run.rec, a).y_rot;
     let tracker = Problem {
@@ -801,7 +892,10 @@ fn scan_ticks(course: &Course, rec: &Trajectory) -> Result<Option<(usize, usize)
 
 /// `--help` prints the module doc above. why not a separate usage string? that doc is the usage, and a copy would drift.
 fn print_help() {
-    for line in include_str!("optimize.rs").lines().take_while(|l| l.starts_with("//!")) {
+    for line in include_str!("optimize.rs")
+        .lines()
+        .take_while(|l| l.starts_with("//!"))
+    {
         println!("{}", line.trim_start_matches("//!").trim_start());
     }
 }
@@ -818,14 +912,23 @@ fn run() -> Result<(), String> {
     SERVER.store(only.iter().any(|a| a == "--server"), Ordering::Relaxed);
     PLAIN.store(only.iter().any(|a| a == "--plain"), Ordering::Relaxed);
     if let Some(k) = only.iter().position(|a| a == "--margin") {
-        let m: f64 = only.get(k + 1).and_then(|a| a.parse().ok()).expect("--margin BLOCKS");
+        let m: f64 = only
+            .get(k + 1)
+            .and_then(|a| a.parse().ok())
+            .expect("--margin BLOCKS");
         WALL_MARGIN.set(m).unwrap();
         only.drain(k..=k + 1);
     }
     let mut forbid = Vec::new();
     while let Some(k) = only.iter().position(|a| a == "--forbid") {
-        let v: Vec<f64> = only[k + 1..k + 7].iter().map(|a| a.parse().expect("--forbid X0 Y0 Z0 X1 Y1 Z1")).collect();
-        forbid.push(Aabb { min: [v[0], v[1], v[2]], max: [v[3], v[4], v[5]] });
+        let v: Vec<f64> = only[k + 1..k + 7]
+            .iter()
+            .map(|a| a.parse().expect("--forbid X0 Y0 Z0 X1 Y1 Z1"))
+            .collect();
+        forbid.push(Aabb {
+            min: [v[0], v[1], v[2]],
+            max: [v[3], v[4], v[5]],
+        });
         only.drain(k..k + 7);
     }
     let relaxing = hybrids || only.iter().any(|a| a == "--relax");
@@ -836,10 +939,20 @@ fn run() -> Result<(), String> {
         MODELS.iter().position(|x| x.0 == m).expect("--chain MODEL")
     });
     if only.iter().any(|a| a == "--open-top") {
-        let start = course.regions.get_mut("start_area").ok_or("no start area")?;
+        let start = course
+            .regions
+            .get_mut("start_area")
+            .ok_or("no start area")?;
         start.working.max[1] = None;
     }
-    only.retain(|a| a != "--relax" && a != "--hybrid" && a != "--open-top" && a != "--plain" && a != "--triple" && a != "--server");
+    only.retain(|a| {
+        a != "--relax"
+            && a != "--hybrid"
+            && a != "--open-top"
+            && a != "--plain"
+            && a != "--triple"
+            && a != "--server"
+    });
     // why? what's left is name filters, so a mistyped flag would match no run and exit quietly
     if let Some(a) = only.iter().find(|a| a.starts_with('-')) {
         return Err(format!("unknown flag {a}; see --help"));
@@ -887,7 +1000,9 @@ fn run() -> Result<(), String> {
         }
     }
     if runs.is_empty() {
-        return Err(format!("no usable runs in {seeds} (name filters: {only:?})"));
+        return Err(format!(
+            "no usable runs in {seeds} (name filters: {only:?})"
+        ));
     }
     let pts: Vec<[f64; 3]> = runs
         .iter()

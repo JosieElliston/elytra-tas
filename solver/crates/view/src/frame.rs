@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use rayon::prelude::*;
 
-use crate::camera::{Camera, NEAR, V3, View, cross, norm, scale, sub, add};
+use crate::camera::{Camera, NEAR, V3, View, add, cross, norm, scale, sub};
 use crate::color::{Color, INK, WHITE};
 use crate::image::Image;
 use crate::scene::{Scene, Tracer};
@@ -342,9 +342,27 @@ impl<'a> Frame<'a> {
         if let Some(col) = fill {
             for k in 0..2 {
                 let s = k == 1;
-                self.fill_quad(c(s, false, false), c(s, true, false), c(s, true, true), c(s, false, true), col);
-                self.fill_quad(c(false, s, false), c(true, s, false), c(true, s, true), c(false, s, true), col);
-                self.fill_quad(c(false, false, s), c(true, false, s), c(true, true, s), c(false, true, s), col);
+                self.fill_quad(
+                    c(s, false, false),
+                    c(s, true, false),
+                    c(s, true, true),
+                    c(s, false, true),
+                    col,
+                );
+                self.fill_quad(
+                    c(false, s, false),
+                    c(true, s, false),
+                    c(true, s, true),
+                    c(false, s, true),
+                    col,
+                );
+                self.fill_quad(
+                    c(false, false, s),
+                    c(true, false, s),
+                    c(true, true, s),
+                    c(false, true, s),
+                    col,
+                );
             }
         }
         self.polyline(
@@ -382,7 +400,10 @@ impl<'a> Frame<'a> {
         let side = norm(cross(dir, to_eye));
         let back = sub(b, scale(dir, head));
         let w = head * 0.5;
-        self.polyline(&[add(back, scale(side, w)), b, add(back, scale(side, -w))], stroke);
+        self.polyline(
+            &[add(back, scale(side, w)), b, add(back, scale(side, -w))],
+            stroke,
+        );
     }
 
     /// A world-space text box with a leader line to `p`.
@@ -408,8 +429,19 @@ impl<'a> Frame<'a> {
         self.screen.push(ScreenOp::Line { a, b, color, width });
     }
 
-    pub fn rect2d(&mut self, min: [f32; 2], max: [f32; 2], fill: Option<Color>, border: Option<Color>) {
-        self.screen.push(ScreenOp::Rect { min, max, fill, border });
+    pub fn rect2d(
+        &mut self,
+        min: [f32; 2],
+        max: [f32; 2],
+        fill: Option<Color>,
+        border: Option<Color>,
+    ) {
+        self.screen.push(ScreenOp::Rect {
+            min,
+            max,
+            fill,
+            border,
+        });
     }
 
     pub fn disc2d(&mut self, c: [f32; 2], r: f32, color: Color) {
@@ -461,7 +493,11 @@ impl<'a> Frame<'a> {
         let fs = s as f32;
         for op in &self.world_ops {
             match op {
-                WorldOp::Line { pts, colors, stroke } => {
+                WorldOp::Line {
+                    pts,
+                    colors,
+                    stroke,
+                } => {
                     if stroke.halo > 0.0 {
                         let halo = Stroke {
                             color: INK.alpha(stroke.color.a * 0.7),
@@ -481,11 +517,24 @@ impl<'a> Frame<'a> {
         let occupied = canvas.occupied.clone();
         let mut img = canvas.downsample(w, h, s);
         // labels, then screen space
-        draw_labels(&mut img, &self.view, &self.labels, &canvas.depth, s, &occupied, canvas.occ_w);
+        draw_labels(
+            &mut img,
+            &self.view,
+            &self.labels,
+            &canvas.depth,
+            s,
+            &occupied,
+            canvas.occ_w,
+        );
         for op in &self.screen {
             match op {
                 ScreenOp::Line { a, b, color, width } => line2d(&mut img, *a, *b, *color, *width),
-                ScreenOp::Rect { min, max, fill, border } => {
+                ScreenOp::Rect {
+                    min,
+                    max,
+                    fill,
+                    border,
+                } => {
                     if let Some(c) = fill {
                         rect(&mut img, *min, *max, *c);
                     }
@@ -550,7 +599,11 @@ impl Canvas {
         if a <= prev {
             return;
         }
-        let d = if prev > 0.0 { (a - prev) / (1.0 - prev) } else { a };
+        let d = if prev > 0.0 {
+            (a - prev) / (1.0 - prev)
+        } else {
+            a
+        };
         self.stamp[i] = self.id;
         self.cover[i] = a;
         let p = &mut self.color[i];
@@ -624,7 +677,10 @@ impl Canvas {
             (y0.min(y1) - r, y0.max(y1) + r)
         };
         let limit = if horizontal { w_i } else { h_i };
-        let (lo, hi) = (lo.floor().max(0.0) as i32, hi.ceil().min(limit as f32 - 1.0) as i32);
+        let (lo, hi) = (
+            lo.floor().max(0.0) as i32,
+            hi.ceil().min(limit as f32 - 1.0) as i32,
+        );
         let slope = if horizontal {
             if dx.abs() > 1e-6 { dy / dx } else { 0.0 }
         } else if dy.abs() > 1e-6 {
@@ -695,10 +751,15 @@ impl Canvas {
             match shape {
                 Shape::Circle => (dx * dx + dy * dy).sqrt() - r,
                 Shape::Square => (dx.abs().max(dy.abs())) - r * 0.88,
-                Shape::Diamond => (dx.abs() + dy.abs()) * std::f32::consts::FRAC_1_SQRT_2 - r * 0.85,
+                Shape::Diamond => {
+                    (dx.abs() + dy.abs()) * std::f32::consts::FRAC_1_SQRT_2 - r * 0.85
+                }
                 Shape::Cross => {
                     let (a, b) = ((dx + dy).abs(), (dx - dy).abs());
-                    let (a, b) = (a * std::f32::consts::FRAC_1_SQRT_2, b * std::f32::consts::FRAC_1_SQRT_2);
+                    let (a, b) = (
+                        a * std::f32::consts::FRAC_1_SQRT_2,
+                        b * std::f32::consts::FRAC_1_SQRT_2,
+                    );
                     let arm = r * 0.3;
                     let along = r * 1.05;
                     let d1 = (a - arm).max(b - along);
@@ -1022,7 +1083,9 @@ fn draw_labels(
             }
             // other anchors
             for (j, a) in anchors.iter().enumerate() {
-                if j != li && let Some(a) = a {
+                if j != li
+                    && let Some(a) = a
+                {
                     let (px, py) = (a[0] as f32, a[1] as f32);
                     if px > x - 3.0 && px < x + bw + 3.0 && py > y - 3.0 && py < y + bh + 3.0 {
                         cost += 300.0;

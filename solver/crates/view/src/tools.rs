@@ -30,7 +30,11 @@ pub fn hitbox(f: &mut Frame, feet: V3, stroke: Stroke) {
 /// The look direction from a gliding player's eye, `length` blocks long.
 pub fn look(f: &mut Frame, feet: V3, yaw: f64, pitch: f64, length: f64, stroke: Stroke) {
     let eye = [feet[0], feet[1] + 0.4, feet[2]];
-    f.arrow(eye, add(eye, scale(look_vector(yaw, pitch), length)), stroke);
+    f.arrow(
+        eye,
+        add(eye, scale(look_vector(yaw, pitch), length)),
+        stroke,
+    );
 }
 
 /// A velocity arrow from a feet position, reaching where the player would be in `ticks`.
@@ -40,7 +44,15 @@ pub fn velocity(f: &mut Frame, feet: V3, v: V3, ticks: f64, stroke: Stroke) {
 
 /// A polyline colored by a value per vertex over `lo..hi`. Add [`colorbar`] to say what
 /// the colors mean.
-pub fn gradient(f: &mut Frame, pts: &[V3], values: &[f64], lo: f64, hi: f64, ramp: &Ramp, stroke: Stroke) {
+pub fn gradient(
+    f: &mut Frame,
+    pts: &[V3],
+    values: &[f64],
+    lo: f64,
+    hi: f64,
+    ramp: &Ramp,
+    stroke: Stroke,
+) {
     let span = (hi - lo).abs().max(1e-12);
     let colors: Vec<Color> = values.iter().map(|v| ramp.at((v - lo) / span)).collect();
     f.polyline_colored(pts, &colors, stroke);
@@ -109,7 +121,8 @@ pub fn rulers(f: &mut Frame) {
             f.text(
                 [x, h - 9.0],
                 format!("{hname}={}", fmt_coord(val)),
-                tag.align(Align::BottomLeft).background(Some(INK.alpha(0.6))),
+                tag.align(Align::BottomLeft)
+                    .background(Some(INK.alpha(0.6))),
             );
         }
         r += step;
@@ -185,7 +198,12 @@ pub fn legend(f: &mut Frame, entries: &[(&str, Color)]) {
     f.rect2d([x, y], [x + bw, y + bh], Some(INK.alpha(0.78)), None);
     for (i, (name, col)) in entries.iter().enumerate() {
         let ly = y + 5.0 + i as f32 * line;
-        f.rect2d([x + 7.0, ly + 3.0], [x + 25.0, ly + 13.0], Some(col.alpha(1.0)), Some(WHITE.alpha(0.5)));
+        f.rect2d(
+            [x + 7.0, ly + 3.0],
+            [x + 25.0, ly + 13.0],
+            Some(col.alpha(1.0)),
+            Some(WHITE.alpha(0.5)),
+        );
         f.text(
             [x + 30.0, ly],
             *name,
@@ -199,13 +217,26 @@ pub fn colorbar(f: &mut Frame, ramp: &Ramp, lo: f64, hi: f64, label: &str) {
     let [w, h] = f.size();
     let (bh, bw) = (h * 0.32, 14.0);
     let (x, y) = (w - bw - 12.0, h * 0.34);
-    f.rect2d([x - 62.0, y - 28.0], [w - 4.0, y + bh + 12.0], Some(INK.alpha(0.72)), None);
+    f.rect2d(
+        [x - 62.0, y - 28.0],
+        [w - 4.0, y + bh + 12.0],
+        Some(INK.alpha(0.72)),
+        None,
+    );
     let n = bh as i32;
     for i in 0..n {
         let t = 1.0 - i as f64 / (n - 1).max(1) as f64;
-        f.rect2d([x, y + i as f32], [x + bw, y + i as f32 + 1.0], Some(ramp.at(t).alpha(1.0)), None);
+        f.rect2d(
+            [x, y + i as f32],
+            [x + bw, y + i as f32 + 1.0],
+            Some(ramp.at(t).alpha(1.0)),
+            None,
+        );
     }
-    let tag = TextStyle::default().size(12.0).background(None).align(Align::TopRight);
+    let tag = TextStyle::default()
+        .size(12.0)
+        .background(None)
+        .align(Align::TopRight);
     f.text([x - 4.0, y - 2.0], format!("{hi:.2}"), tag);
     f.text([x - 4.0, y + bh - 14.0], format!("{lo:.2}"), tag);
     f.text([w - 8.0, y - 24.0], label, tag);
@@ -276,7 +307,12 @@ fn worst_stretch(view: &View, path: &[V3]) -> f64 {
 
 /// How many ticks land on a tick from much earlier or later.
 fn overlapped(shown: &[ShownTick]) -> usize {
-    let bin = |q: &[f64; 3]| ((q[0] / OVERLAP_PX).floor() as i64, (q[1] / OVERLAP_PX).floor() as i64);
+    let bin = |q: &[f64; 3]| {
+        (
+            (q[0] / OVERLAP_PX).floor() as i64,
+            (q[1] / OVERLAP_PX).floor() as i64,
+        )
+    };
     let mut bins: HashMap<(i64, i64), Vec<ShownTick>> = HashMap::new();
     for s in shown {
         bins.entry(bin(&s.1)).or_default().push(*s);
