@@ -1,4 +1,4 @@
-//! Renders of what `partition.py` rejected, to catch a real run wrongly thrown out.
+//! Renders of `partition.py`'s probes, to catch a real run wrongly thrown out.
 //!
 //! usage: cargo run --release -p canyon --bin plot_partition
 //!
@@ -17,9 +17,10 @@ use world::World;
 const DIR: &str = env!("CARGO_MANIFEST_DIR");
 const WIDTH: u32 = 1800;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Run {
     id: String,
+    probe: Option<String>,
     player: String,
     outcome: String,
     time: Option<f64>,
@@ -39,6 +40,11 @@ impl Run {
         let time = self.time.map_or("no time".to_string(), |t| format!("{t:.2} s"));
         format!("{} {source} @{tick}\n{} {time}", self.player, self.outcome)
     }
+}
+
+/// The probes of one sort (partition.py's "probe" field).
+fn probes(all: &[Run], probe: &str) -> Vec<Run> {
+    all.iter().filter(|r| r.probe.as_deref() == Some(probe)).cloned().collect()
 }
 
 fn load(kind: &str) -> Vec<Run> {
@@ -148,27 +154,29 @@ fn main() {
     let points: Vec<V3> = kept.iter().flat_map(|r| r.path().iter().copied()).step_by(3).collect();
     let out = Path::new(DIR).join("runs/plots");
 
-    let (probes, false_starts, failed) = (load("start_probes"), load("false_starts"), load("failed_deploys"));
-    let rejected: Vec<V3> = probes.iter().chain(&false_starts).chain(&failed).flat_map(|r| r.path().iter().copied()).collect();
+    let all_probes = load("probes");
+    let (start_probes, false_starts, failed) =
+        (probes(&all_probes, "start_probe"), probes(&all_probes, "false_start"), probes(&all_probes, "failed_deploy"));
+    let rejected: Vec<V3> = start_probes.iter().chain(&false_starts).chain(&failed).flat_map(|r| r.path().iter().copied()).collect();
     let tube: Vec<V3> = points.iter().chain(&rejected).copied().collect();
     let a = Area { scene: &scene, kept: &kept, tube, bounds: region("start_area") };
     let frame: Vec<V3> = rejected.iter().copied().filter(|p| p[1] > 150.0).collect();
     let text = format!(
         "canyon, rejected at the start: {} start probes (blue, flown to find the faces), {} false starts (red, the timer started near the room), \
          {} failed deploys (purple). {} kept runs behind in gray.\nWhite box: the start area. Dot: the move that fired the timer. A line from the reset to the attempt's end.",
-        probes.len(),
+        start_probes.len(),
         false_starts.len(),
         failed.len(),
         kept.len()
     );
     let groups = [
-        ("start probe", probes.iter().collect(), series(1)),
+        ("start probe", start_probes.iter().collect(), series(1)),
         ("false start", false_starts.iter().collect(), series(0)),
         ("failed deploy", failed.iter().collect(), series(3)),
     ];
     sheet(&a, &text, &groups, &frame, false, 6, &out.join("rejected_start.png"));
 
-    let ends = load("end_probes");
+    let ends = probes(&all_probes, "end_probe");
     let rejected: Vec<V3> = ends.iter().flat_map(|r| r.path().iter().copied()).collect();
     let tube: Vec<V3> = points.iter().chain(&rejected).copied().collect();
     let a = Area { scene: &scene, kept: &kept, tube, bounds: region("finish") };
