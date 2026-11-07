@@ -55,7 +55,7 @@
 //!
 //! `--chain MODEL` is one arm from the recording with every round's plan kept, for where the models' lines come apart.
 //!
-//! `cargo run --release -p academy --bin optimize [--relax | --hybrid] [--plain] [--open-top] [--server] [--margin BLOCKS] [--forbid X0 Y0 Z0 X1 Y1 Z1]... [NAME_SUBSTRING ...]`
+//! `cargo run --release -p academy --bin optimize [--relax | --hybrid] [--triple | --chain MODEL] [--plain] [--open-top] [--server] [--margin BLOCKS] [--forbid X0 Y0 Z0 X1 Y1 Z1]... [NAME_SUBSTRING ...]`
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -799,10 +799,21 @@ fn scan_ticks(course: &Course, rec: &Trajectory) -> Result<Option<(usize, usize)
     Ok(timer.zip(gate))
 }
 
+/// `--help` prints the module doc above. why not a separate usage string? that doc is the usage, and a copy would drift.
+fn print_help() {
+    for line in include_str!("optimize.rs").lines().take_while(|l| l.starts_with("//!")) {
+        println!("{}", line.trim_start_matches("//!").trim_start());
+    }
+}
+
 fn run() -> Result<(), String> {
+    let mut only: Vec<String> = std::env::args().skip(1).collect();
+    if only.iter().any(|a| a == "--help" || a == "-h") {
+        print_help();
+        return Ok(());
+    }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (mut course, world) = Course::load(dir)?;
-    let mut only: Vec<String> = std::env::args().skip(1).collect();
     let hybrids = only.iter().any(|a| a == "--hybrid");
     SERVER.store(only.iter().any(|a| a == "--server"), Ordering::Relaxed);
     PLAIN.store(only.iter().any(|a| a == "--plain"), Ordering::Relaxed);
@@ -828,7 +839,11 @@ fn run() -> Result<(), String> {
         let start = course.regions.get_mut("start_area").ok_or("no start area")?;
         start.working.max[1] = start.outer.max[1];
     }
-    only.retain(|a| a != "--relax" && a != "--hybrid" && a != "--open-top" && a != "--plain" && a != "--triple");
+    only.retain(|a| a != "--relax" && a != "--hybrid" && a != "--open-top" && a != "--plain" && a != "--triple" && a != "--server");
+    // why? what's left is name filters, so a mistyped flag would match no run and exit quietly
+    if let Some(a) = only.iter().find(|a| a.starts_with('-')) {
+        return Err(format!("unknown flag {a}; see --help"));
+    }
     let mut runs = Vec::new();
     let seeds = if hybrids {
         "runs/hybrid"
@@ -870,6 +885,9 @@ fn run() -> Result<(), String> {
             }),
             None => println!("{name}: no timer or finish in the seed: {:?}", r.failures),
         }
+    }
+    if runs.is_empty() {
+        return Err(format!("no usable runs in {seeds} (name filters: {only:?})"));
     }
     let pts: Vec<[f64; 3]> = runs
         .iter()
