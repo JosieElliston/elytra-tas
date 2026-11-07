@@ -1736,13 +1736,24 @@
        "not": {
         "in": "start_area"
        }
+      },
+      {
+       "not": {
+        "in": "finish"
+       }
       }
      ]
     },
     "after": "timer_start",
     "until": "finish",
     "status": "provisional",
-    "note": "Conservative: any observed ground touch outside the start area kills. Logged touches with the timer running: 76 killed (reset with no item use, arriving with the glide-off), 47 survived; which touches kill isn't pinned down (single-tick bounces survived in some places and killed in others; a kill may need the server to have ended the glide). Touches before the timer start (start area) never killed or started the timer.",
+    "grace": {
+     "region": "finish",
+     "always": 1,
+     "max": 4,
+     "plans": "none"
+    },
+    "note": "Any ground touch outside the start area and the finish kills, unless a pose reaches the finish within the grace's ticks (see GRACE in fit_course.py). Logged touches with the timer running: 76 killed (reset with no item use, arriving with the glide-off), 47 survived; which touches kill isn't pinned down (single-tick bounces survived in some places and killed in others; a kill may need the server to have ended the glide). Touches before the timer start (start area) never killed or started the timer.",
     "evidence": {
      "killed": [
       {

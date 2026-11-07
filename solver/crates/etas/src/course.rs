@@ -120,6 +120,40 @@ pub struct Rule {
     pub status: String,
     #[serde(default)]
     pub note: String,
+    /// A kill rule's hit doesn't kill if a pose reaches `grace.region` soon enough.
+    #[serde(default)]
+    pub grace: Option<Grace>,
+}
+
+/// The server kills a few ticks after the hit, not on it, and a run already in the region by
+/// then is spared (canyon's finish, docs/emc-course-rules.md). Counted in client ticks from
+/// the hit to the first pose inside the region.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Grace {
+    pub region: String,
+    /// At most this many ticks, every observed run survived.
+    pub always: usize,
+    /// More than this, none did; in between, some did and some didn't.
+    pub max: usize,
+    /// What a plan may rely on: "none", "always" or "max". Records are judged by `max`.
+    /// why a separate setting? whether our TASes should use it at all is undecided.
+    #[serde(default = "no_grace")]
+    pub plans: String,
+}
+
+fn no_grace() -> String {
+    "none".into()
+}
+
+impl Grace {
+    /// Whether a plan may count on reaching the region `ticks` after the hit.
+    pub fn plans_may(&self, ticks: usize) -> bool {
+        match self.plans.as_str() {
+            "always" => ticks <= self.always,
+            "max" => ticks <= self.max,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -233,6 +267,15 @@ impl Course {
             c.check_pred(&r.when)?;
             if r.event != "moved" && r.event != "any" {
                 return Err(format!("{}: unknown rule event {}", file.display(), r.event));
+            }
+            if let Some(g) = &r.grace {
+                c.region(&g.region)?;
+                if !["none", "always", "max"].contains(&g.plans.as_str()) || g.always > g.max {
+                    return Err(format!(
+                        "{}: grace needs plans none/always/max and always <= max",
+                        file.display()
+                    ));
+                }
             }
         }
         for g in &c.ground_allowed {

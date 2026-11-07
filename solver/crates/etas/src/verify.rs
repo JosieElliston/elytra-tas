@@ -11,7 +11,9 @@
 //! before the tick's physics. For each tick of the window verify replays that branch
 //! (glide flag off and the server's pose before the tick, jump held for it) and
 //! requires it to fly the plan's poses. A gliding landing anywhere else fails: the
-//! glide ends there.
+//! glide ends there. Unless a kill rule's `grace` spares it (a pose reaches the grace's
+//! region in time, as at canyon's finish): a record is judged by the grace's `max`, a
+//! plan only by what its `plans` allows, which is "none" until we decide TASes may.
 //!
 //! **Server events.** A trajectory or tape may carry arrivals (`server::Arrival`):
 //! glide-offs and velocities the client handled, each applied before its tick's
@@ -141,6 +143,20 @@ pub struct KillHit {
     pub pos: [f64; 3],
 }
 
+/// A kill rule's hit its grace spared: a pose reached the grace region `ticks` after it.
+#[derive(Debug, Clone, Serialize)]
+pub struct GraceHit {
+    pub rule: String,
+    pub tick: usize,
+    pub pos: [f64; 3],
+    pub region: String,
+    pub ticks: usize,
+    /// Within the ticks every observed run survived.
+    pub sure: bool,
+    /// Within what the course lets a plan rely on.
+    pub plans_may: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Clearance {
     /// Smallest gap between the player's box and a collision box, over airborne ticks
@@ -185,6 +201,7 @@ pub struct Report {
     pub arrivals: Vec<Arrival>,
     pub reactions: Vec<(usize, String)>,
     pub kills: Vec<KillHit>,
+    pub graced: Vec<GraceHit>,
     pub clearance: Option<Clearance>,
     pub roughness: Roughness,
     pub provisional: Vec<String>,
@@ -451,24 +468,60 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         _ => default,
     };
     let mut kills = Vec::new();
+    let mut graced = Vec::new();
     for rule in &course.rules.kill {
         let (a, b) = (
             bound(&rule.after, 1),
             rule.until.as_deref().map_or(n + 1, |u| bound(u, n + 1)),
         );
-        for t in a..b.min(n + 1) {
-            if course.fires(rule, &obs[t - 1], &obs[t]) {
-                kills.push(KillHit {
-                    rule: rule.name.clone().unwrap_or_else(|| "kill".into()),
-                    tick: t,
-                    pos: obs[t].pos,
-                });
-                // a kill ends the attempt, so later hits say nothing ("any" and
-                // "first" differ only for rules that don't kill)
-                break;
+        let name = rule.name.clone().unwrap_or_else(|| "kill".into());
+        let mut t = a;
+        while t < b.min(n + 1) {
+            if !course.fires(rule, &obs[t - 1], &obs[t]) {
+                t += 1;
+                continue;
+            }
+            let spared = rule.grace.as_ref().and_then(|g| {
+                let r = &course.regions[&g.region].working;
+                (t..=(t + g.max).min(n))
+                    .find(|&u| r.contains(obs[u].pos))
+                    .map(|u| (g, u - t))
+            });
+            match spared {
+                Some((g, d)) => {
+                    graced.push(GraceHit {
+                        rule: name.clone(),
+                        tick: t,
+                        pos: obs[t].pos,
+                        region: g.region.clone(),
+                        ticks: d,
+                        sure: d <= g.always,
+                        plans_may: g.plans_may(d),
+                    });
+                    // the region's own poses don't fire a rule that leaves it out
+                    t += d.max(1);
+                }
+                None => {
+                    kills.push(KillHit {
+                        rule: name.clone(),
+                        tick: t,
+                        pos: obs[t].pos,
+                    });
+                    // a kill ends the attempt, so later hits say nothing ("any" and
+                    // "first" differ only for rules that don't kill)
+                    break;
+                }
             }
         }
     }
+    // a gliding landing a grace spares, or inside a grace region, ends the glide but
+    // doesn't kill; whether a plan may count on it is the grace's `plans`
+    let in_grace_region = |pos: [f64; 3]| {
+        course.rules.kill.iter().filter_map(|r| r.grace.as_ref()).any(|g| course.regions[&g.region].working.contains(pos))
+    };
+    let landing_spared = |l: usize| {
+        graced.iter().any(|g| g.tick == l && (record || g.plans_may)) || in_grace_region(obs[l].pos)
+    };
 
     // ground touches, contacts
     let mut ground = Vec::new();
@@ -528,7 +581,9 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         .collect();
     for (i, &l) in landings.iter().enumerate() {
         if !course.ground_allowed(obs[l].pos) {
-            bad_landings.push(l);
+            if !landing_spared(l) {
+                bad_landings.push(l);
+            }
             continue;
         }
         let next = landings.get(i + 1).copied();
@@ -750,6 +805,17 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
             k.tick, k.rule, k.pos
         ));
     }
+    for g in graced.iter().filter(|g| !record && !g.plans_may) {
+        failures.push(format!(
+            "tick {}: kill rule {} at {:?}, {} ticks before the {} region ({}); the course doesn't let plans count on that",
+            g.tick,
+            g.rule,
+            g.pos,
+            g.ticks,
+            g.region,
+            if g.sure { "every observed run survived" } else { "some observed runs were killed" }
+        ));
+    }
     // a record's damage already happened, and its echo is one of its recorded velocities
     // (damage is computed on the server and isn't modeled); a plan can't plan on it yet
     for c in contacts
@@ -777,6 +843,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         arrivals,
         reactions,
         kills,
+        graced,
         clearance,
         roughness,
         provisional,
@@ -885,6 +952,7 @@ fn early(course: &Course, why: String) -> Report {
         arrivals: vec![],
         reactions: vec![],
         kills: vec![],
+        graced: vec![],
         clearance: None,
         roughness: Roughness::default(),
         provisional: vec![],
@@ -926,6 +994,17 @@ impl fmt::Display for Report {
         };
         show(f, "timer start", self.timer)?;
         show(f, "finish", self.finish)?;
+        for g in &self.graced {
+            writeln!(
+                f,
+                "kill rule {} at tick {} spared: {} ticks to the {} region ({})",
+                g.rule,
+                g.tick,
+                g.ticks,
+                g.region,
+                if g.sure { "every observed run survived" } else { "some observed runs were killed" }
+            )?;
+        }
         if let (Some(s), Some(e)) = (self.timer_tick(), self.finish_tick()) {
             writeln!(
                 f,

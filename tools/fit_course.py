@@ -268,6 +268,11 @@ COURSES = {
 
 START_RADIUS = 2.0  # a pose within this of the start pose, after a jump, is a reset
 REPLAY_LAG = (2, 5)  # ticks; for replays without a log (logged sessions, one tick wider)
+# The ground kill lands a few ticks after the touch, and a run that has a pose in the finish by then
+# is spared. Ticks from the touch to the first pose inside, canyon 2026-11-07 (80 touches, three accounts,
+# normal ping to 8-10 ticks spoofed): 1 survived 29 of 29, 2-4 some of each, 5 or more none.
+# why `plans: none`? records need it to be faithful; whether our TASes should lean on it is undecided.
+GRACE = {"region": "finish", "always": 1, "max": 4, "plans": "none"}
 DEFAULT_D = (66e6, 160e6)  # ns, when a log has no use_item round trips
 GROW_STEP = 0.01  # blocks
 GROW_MAX = 64.0  # blocks; a face that grows this far stops there, marked "limit"
@@ -920,9 +925,11 @@ def main(argv=None):
     kills = [t for t in run_touch if t["outcome"] == "killed"]
     survived = [t for t in run_touch if t["outcome"] == "survived"]
     ground = dict(
-        event="any", when={"and": [{"field": "on_ground"}, {"not": {"in": "start_area"}}]},
-        after="timer_start", until="finish", status="provisional",
-        note=("Conservative: any observed ground touch outside the start area kills. Logged touches with the "
+        event="any",
+        when={"and": [{"field": "on_ground"}, {"not": {"in": "start_area"}}, {"not": {"in": "finish"}}]},
+        after="timer_start", until="finish", status="provisional", grace=GRACE,
+        note=("Any ground touch outside the start area and the finish kills, unless a pose reaches the finish "
+              "within the grace's ticks (see GRACE in fit_course.py). Logged touches with the "
               f"timer running: {len(kills)} killed (reset with no item use, arriving with the glide-off), "
               f"{len(survived)} survived; which touches kill isn't pinned down (single-tick bounces survived "
               "in some places and killed in others; a kill may need the server to have ended the glide). "
