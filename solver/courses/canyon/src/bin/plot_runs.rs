@@ -131,7 +131,7 @@ fn main() {
     let finished = runs.iter().filter(|r| r.outcome == "finish").count();
     let note = format!(
         "canyon: all {} recorded runs that started the timer, {finished} finished; lines from the reset to the finish or the attempt's end\n\
-         dots: where a run that didn't finish ended. Remote flights held in the player's own replay are drawn once. Blocks hiding the paths are cut away.",
+         dots: where a run that didn't finish ended. Blocks hiding the paths are cut away.",
         runs.len()
     );
     sheet(

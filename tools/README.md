@@ -51,7 +51,7 @@ python3 tools/extract_run.py REPLAY.zip -o NAME.tas         # last completed run
 - `timer_runs.py OUTDIR --dimension D --start-box ...`: every attempt on a course that started the
   timer, from every replay, local and remote, each flight once; its docstring has the format.
   Needs no course file. In `solver/courses/canyon`, `plot_runs` draws them, and `partition.py` sorts them
-  into completed runs, serious attempts and probes (`plot_partition` renders what it rejects).
+  into completed runs, incomplete attempts and probes (`plot_partition` renders what it rejects).
 
 ## Course fitting and checks
 

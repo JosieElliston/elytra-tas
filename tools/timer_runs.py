@@ -1,7 +1,7 @@
 """Every attempt on a course that started the timer, from every replay that saw one.
 
 usage: python3 tools/timer_runs.py OUTDIR --dimension minecraft:ecanyon
-                                   --start-box X0 Y0 Z0 X1 Y1 Z1 [--exclude-player NAME] [REPLAY...]
+                                   --start-box X0 Y0 Z0 X1 Y1 Z1 [--local-only] [REPLAY...]
 
 With no REPLAY, reads every replay in the profile and data/foreign. Writes
 OUTDIR/timer_runs.jsonl.gz (one run per line) and prints the census. Logger logs add nothing
@@ -214,7 +214,7 @@ def main(argv=None):
     ap.add_argument("replays", nargs="*", type=Path)
     ap.add_argument("--dimension", required=True)
     ap.add_argument("--start-box", nargs=6, type=float, required=True, metavar="N")
-    ap.add_argument("--exclude-player", action="append", default=[], help="leave this player's runs out")
+    ap.add_argument("--local-only", action="store_true", help="leave out flights no replay holds locally")
     args = ap.parse_args(argv)
     box = (args.start_box[:3], args.start_box[3:])
     files = args.replays or sorted(fit_course.REPLAYS.glob("*.zip")) + sorted((ROOT / "data/foreign").glob("*/*.zip"))
@@ -225,7 +225,10 @@ def main(argv=None):
     for name, got, c in results:
         census.update(c)
         runs += got
-    runs = [x for x in dedupe(runs, census) if x["player"] not in args.exclude_player]
+    runs = dedupe(runs, census)
+    census["remote flights no replay holds locally"] = sum(not x["local"] for x in runs)
+    if args.local_only:
+        runs = [x for x in runs if x["local"]]
     # a remote flight seen from the start, kept, still may have been cut by range
     runs.sort(key=lambda x: (x["wall_ms"] or 0))
     args.outdir.mkdir(parents=True, exist_ok=True)

@@ -143,25 +143,29 @@ fn sheet(a: &Area, title: &str, groups: &[(&str, Vec<&Run>, Color)], frame: &[V3
 fn main() {
     let world = World::load(&Path::new(DIR).join("canyon.world.gz")).unwrap();
     let scene = Scene::new(&world).unwrap();
-    let (completed, serious) = (load("completed"), load("serious"));
-    let kept: Vec<&Run> = completed.iter().chain(&serious).collect();
+    let (completed, incomplete) = (load("completed"), load("incomplete"));
+    let kept: Vec<&Run> = completed.iter().chain(&incomplete).collect();
     let points: Vec<V3> = kept.iter().flat_map(|r| r.path().iter().copied()).step_by(3).collect();
     let out = Path::new(DIR).join("runs/plots");
 
-    let (probes, false_starts) = (load("start_probes"), load("false_starts"));
-    let rejected: Vec<V3> = probes.iter().chain(&false_starts).flat_map(|r| r.path().iter().copied()).collect();
+    let (probes, false_starts, failed) = (load("start_probes"), load("false_starts"), load("failed_deploys"));
+    let rejected: Vec<V3> = probes.iter().chain(&false_starts).chain(&failed).flat_map(|r| r.path().iter().copied()).collect();
     let tube: Vec<V3> = points.iter().chain(&rejected).copied().collect();
     let a = Area { scene: &scene, kept: &kept, tube, bounds: region("start_area") };
     let frame: Vec<V3> = rejected.iter().copied().filter(|p| p[1] > 150.0).collect();
-    let (cp, cf) = (series(1), series(0));
     let text = format!(
-        "canyon, rejected at the start: {} start probes (blue, flown to find the faces), {} false starts (red, the timer started near the room). \
-         {} kept runs behind in gray.\nWhite box: the start area. Dot: the move that fired the timer. A line from the reset to the attempt's end.",
+        "canyon, rejected at the start: {} start probes (blue, flown to find the faces), {} false starts (red, the timer started near the room), \
+         {} failed deploys (purple). {} kept runs behind in gray.\nWhite box: the start area. Dot: the move that fired the timer. A line from the reset to the attempt's end.",
         probes.len(),
         false_starts.len(),
+        failed.len(),
         kept.len()
     );
-    let groups = [("start probe", probes.iter().collect(), cp), ("false start", false_starts.iter().collect(), cf)];
+    let groups = [
+        ("start probe", probes.iter().collect(), series(1)),
+        ("false start", false_starts.iter().collect(), series(0)),
+        ("failed deploy", failed.iter().collect(), series(3)),
+    ];
     sheet(&a, &text, &groups, &frame, false, 6, &out.join("rejected_start.png"));
 
     let ends = load("end_probes");
@@ -170,7 +174,7 @@ fn main() {
     let a = Area { scene: &scene, kept: &kept, tube, bounds: region("finish") };
     let frame: Vec<V3> = rejected.iter().copied().filter(|p| p[0] > 420.0).collect();
     let text = format!(
-        "canyon, rejected at the finish: {} end probes, 20 blocks or more off the line past x = 440. {} kept runs behind in gray.\nWhite box: the finish. \
+        "canyon, rejected at the finish: {} end probes, 60 ticks or more past x = 440, or 20 blocks off the line there. {} kept runs behind in gray.\nWhite box: the finish. \
          Each panel: top above, side below.",
         ends.len(),
         kept.len()

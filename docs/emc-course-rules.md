@@ -148,7 +148,10 @@ gives false contradictions.
   notes here called these not one box, which came from assuming the first pose outside fires.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
-- **A kill can beat the finish.** 20 canyon attempts made a block-changing move from inside the finish
-  box and got "Your attempt lasted" instead, each with that message sooner after the move than the
-  session's usual lag, so the kill was already sent. Not every touch kills: the 16.38 s run touched at x 490.67,
-  y -9 two ticks before finishing, which `etas verify` fails on its provisional ground rule.
+- **A ground touch outside the finish box doesn't stop a finish if the finish move beats the kill, and
+  ping doesn't seem to buy more time.** Canyon's final stretch, 2026-11-07, staying on the ground from the touch to the
+  block-changing move out of the box, by ticks between them (finished/killed), normal ping, Luna, ping spoofed
+  with messages 8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more
+  0/0, 0/2, 0/9. Ticks from a touch to the move a kill answers have median 1, 2 and 1 in those groups. Lifting off
+  saves it: 5 of 6 that bounced first finished, up to 11 ticks after the touch and with up to 4 ticks on the ground. Spoofing
+  delays the kill's arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.

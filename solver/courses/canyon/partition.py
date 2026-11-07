@@ -4,17 +4,17 @@ usage: python3 solver/courses/canyon/partition.py    (after tools/timer_runs.py 
 
 Writes runs/partition/KIND.jsonl.gz, each line a run from timer_runs.py with "kind", "why",
 "fire_i" (index of the move that fired the timer), "exit_v", "progress" (route ticks of the course's tape
-reached) and "left_line" (the most blocks off that route at x >= 440), and partition.tsv, one row per run.
+reached), "left_line" (the most blocks off that route at x >= 440) and "dwell", and partition.tsv, one row per run.
 
-    completed     finished; seeds for optimizing the whole course
-    serious       a real try that didn't finish; prefixes, a library of ebounce routes
-    start_probes  flown to find the start faces (STARTS_PROBED below)
-    false_starts  the timer started near the start room, with no flight toward the course
-    end_probes    flew around near the finish to try its faces, off the line
-    partial       a remote flight seen only near its end, no use as a prefix
+    completed       finished; seeds for optimizing the whole course
+    incomplete      a real try that didn't finish; prefixes, a library of ebounce routes
+    start_probes    flown to find the start faces (STARTS_PROBED below)
+    false_starts    the timer started near the start room, with no flight toward the course
+    failed_deploys  not gliding when the timer started, and dead within DIED ticks
+    end_probes      slow or off the line near the finish, flown to find its faces
 
-Leaning toward serious: an attempt is rejected at the start only if it stayed near the room AND left
-slowly. The thresholds sit under the slowest clear attempts, and plot_partition renders all rejects.
+Leaning toward incomplete: an attempt is rejected at the start only if it stayed near the room AND left
+slowly, or never deployed and died at once. plot_partition renders all rejects.
 """
 
 import gzip
@@ -29,10 +29,10 @@ import numpy as np
 DIR = Path(__file__).resolve().parent
 NEAR_ROOM = 10  # route ticks; reached by anything that really set off
 FORWARD_GLIDING = 0.5  # blocks/tick of +x at the exit. why? clear attempts start at 0.6 or more
-FORWARD_FALLING = 0.3  # the same, not gliding. why? failed deploys off the ledge carry 0.33-0.57
 END_X = 440
-LEFT_LINE = 20  # blocks from the tape's route past END_X. why? a slow run that stays on the line reaches 17 and
-# enters the finish where clean runs do, while those flying around to try other faces reach 25-75
+LEFT_LINE = 20  # blocks from the tape's route past END_X. why? a run that stays on the line reaches 17
+DWELL = 60  # ticks from first passing END_X to the end. why? clean finishes take 21-34, botched landings up to 50
+DIED = 15  # ticks after the timer. why? failed deploys end by then, while 2 that deployed a tick or two late flew on
 
 # (source prefix, first timer tick, last timer tick): sessions of flying out through every face
 STARTS_PROBED = [
@@ -65,7 +65,7 @@ def main():
     out = defaultdict(list)
     for r in runs:
         e = r["end_i"]
-        fire = (fire_i(r) if r["local"] else r["timer_i"]) or 0
+        fire = fire_i(r) or 0
         i = min(fire, e)
         a = np.array(r["xyz"][:e + 1])
         progress = int(np.linalg.norm(a[i:, None] - route[None], axis=2).argmin(1).max())
@@ -73,23 +73,26 @@ def main():
         v = (a[j] - a[h]) / max(j - h, 1)
         past = a[a[:, 0] >= END_X]
         left_line = float(np.linalg.norm(past[:, None] - route[None], axis=2).min(1).max()) if len(past) else 0.0
+        ticks_past = [t for t, p in zip(r["t"], r["xyz"][:e + 1]) if p[0] >= END_X]
+        dwell = ticks_past[-1] - ticks_past[0] if ticks_past else 0
         gliding = r["glide"][i]
-        fast = v[0] >= (FORWARD_GLIDING if gliding else FORWARD_FALLING)
+        fast = v[0] >= FORWARD_GLIDING
 
-        if not r["head_seen"]:
-            kind, why = "partial", "remote, seen only from x = %.0f" % r["xyz"][0][0]
-        elif left_line >= LEFT_LINE:
-            kind, why = "end_probes", f"{left_line:.0f} blocks off the line past x = {END_X}"
+        tick = r["timer_tick"]
+        probed = any(r["source"].startswith(s) and a0 <= tick <= b0 for s, a0, b0 in STARTS_PROBED)
+        if left_line >= LEFT_LINE or dwell >= DWELL:
+            kind, why = "end_probes", f"{dwell} ticks past x = {END_X}, {left_line:.0f} blocks off the line"
         elif r["outcome"] == "finish":
             kind, why = "completed", ""
+        elif not gliding and e - i <= DIED:
+            kind = "start_probes" if probed else "failed_deploys"
+            why = f"not gliding at the timer, over {e - i} ticks later"
         elif progress <= NEAR_ROOM and not fast:
-            tick = r["timer_tick"]
-            probed = any(r["source"].startswith(s) and a0 <= tick <= b0 for s, a0, b0 in STARTS_PROBED)
             kind = "start_probes" if probed else "false_starts"
-            why = f"progress {progress}, +x speed {v[0]:.2f}, {'gliding' if gliding else 'not gliding'}"
+            why = f"progress {progress}, +x speed {v[0]:.2f}"
         else:
-            kind, why = "serious", ""
-        r.update(kind=kind, why=why, fire_i=fire, exit_v=[round(c, 4) for c in v.tolist()], progress=progress, left_line=round(left_line, 2))
+            kind, why = "incomplete", ""
+        r.update(kind=kind, why=why, fire_i=fire, exit_v=[round(c, 4) for c in v.tolist()], progress=progress, left_line=round(left_line, 2), dwell=dwell)
         out[kind].append(r)
 
     d = DIR / "runs/partition"
