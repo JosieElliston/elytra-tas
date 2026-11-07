@@ -153,5 +153,8 @@ gives false contradictions.
   block-changing move out of the box, by ticks between them (finished/killed), normal ping, Luna, ping spoofed
   with messages 8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more
   0/0, 0/2, 0/9. Ticks from a touch to the move a kill answers have median 1, 2 and 1 in those groups. Lifting off
-  saves it: 5 of 6 that bounced first finished, up to 11 ticks after the touch and with up to 4 ticks on the ground. Spoofing
+  doesn't seem to save it: of 3 real bounces (airborne and still gliding after the touch) only 1 finished, 2 ticks
+  later. Runs that look like they lift off late are a recording artifact: `ground` reads 0 for the one tick the
+  server's glide-off lands, with y still on the floor. The late finishes (up to 11 ticks after the touch) had
+  reached the box on the ground first; one walked 7 ticks in it without its glide and wasn't killed. Spoofing
   delays the kill's arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
