@@ -21,7 +21,7 @@
 
 use serde::Deserialize;
 
-use crate::course::Region;
+use crate::course::{Bounds, Region};
 use crate::server::{Arrival, ServerEvent};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -31,6 +31,8 @@ pub struct Booster {
     pub speed: f64,
     /// Over the position of the move whose rotation a boost carries.
     pub region: Region,
+    /// Where every move boosted: the first boost's timing and the sure ticks count from it.
+    pub inner: Bounds,
     /// Ticks from a triggering move's tick to the tick whose physics the velocity acts on.
     pub delays: Vec<usize>,
     pub entry: usize,
@@ -209,7 +211,7 @@ impl Case {
 /// case per delay. A visit is a run of consecutive ticks whose moves are inside the
 /// working region; a tick without a move ends it.
 pub fn predict(b: &Booster, moves: &[SentMove]) -> Vec<Case> {
-    let (working, inner) = (&b.region.working, &b.region.inner);
+    let (working, inner) = (&b.region.working, &b.inner);
     let mut runs: Vec<Vec<&SentMove>> = vec![];
     for m in moves.iter().filter(|m| working.contains(m.pos)) {
         match runs.last_mut() {

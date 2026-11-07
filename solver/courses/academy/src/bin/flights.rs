@@ -37,8 +37,8 @@ fn run() -> Result<(), String> {
         let file = out.join(format!("{name}.traj.jsonl"));
         f.traj.write(&file)?;
         let report = verify(&course, &world, Plan::Trajectory(&Trajectory::read(&file)?));
-        let timer = report.timer.first().and_then(|(_, c)| c.as_ref().map(|c| c.tick));
-        let finish = report.finish.first().and_then(|(_, c)| c.as_ref().map(|c| c.tick));
+        let timer = report.timer.map(|c| c.tick);
+        let finish = report.finish.map(|c| c.tick);
         let ticks = timer.zip(finish).map(|(a, b)| b - a);
         println!(
             "{name}: from tape tick {}, {} ticks; timed {}; parts {}; {}{}",

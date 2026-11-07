@@ -268,8 +268,8 @@ fn clamp_bounds(b: &Bounds, limit: (V3, V3)) -> (V3, V3) {
     (lo, hi)
 }
 
-/// A region's working box, with its inner and outer boxes if `bracket`.
-pub fn region(f: &mut Frame, limit: (V3, V3), r: &crate::course::Region, name: &str, color: Color, bracket: bool) {
+/// A region's box.
+pub fn region(f: &mut Frame, limit: (V3, V3), r: &crate::course::Region, name: &str, color: Color) {
     let (lo, hi) = clamp_bounds(&r.working, limit);
     f.aabb(
         lo,
@@ -279,12 +279,6 @@ pub fn region(f: &mut Frame, limit: (V3, V3), r: &crate::course::Region, name: &
     );
     let top = [(lo[0] + hi[0]) * 0.5, hi[1], (lo[2] + hi[2]) * 0.5];
     f.label(top, name, LabelStyle::default().accent(color));
-    if bracket {
-        for (b, a) in [(&r.inner, 0.9), (&r.outer, 0.4)] {
-            let (l, h) = clamp_bounds(b, limit);
-            f.aabb(l, h, Stroke::new(color.alpha(a), 1.0).halo(0.0).occluded(0.3), None);
-        }
-    }
 }
 
 /// The start area, finish and boosters.
@@ -295,11 +289,11 @@ pub fn course(f: &mut Frame, limit: (V3, V3), c: &Course) {
             "start_area" => GREEN,
             _ => Color::hex(0xC0C0C0),
         };
-        region(f, limit, r, name, color, false);
+        region(f, limit, r, name, color);
     }
     for b in &c.boosters {
         let label = format!("{} {:.1} b/t", b.name, b.speed);
-        region(f, limit, &b.region, &label, Color::hex(0xFF9D00), false);
+        region(f, limit, &b.region, &label, Color::hex(0xFF9D00));
     }
 }
 

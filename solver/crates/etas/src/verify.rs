@@ -31,7 +31,7 @@ use port::{LocalPlayer, TickInput, Unsupported, tick};
 use serde::Serialize;
 use world::{Aabb, World};
 
-use crate::course::{Course, Observed, Rule, Variant};
+use crate::course::{Course, Observed, Rule};
 use crate::plan::{Action, Event, React};
 use crate::server::{self, Arrival, ServerEvent};
 use crate::state::FullState;
@@ -175,9 +175,8 @@ pub struct Report {
     pub inexact: Option<(usize, f64)>,
     /// A tick port stopped at (unknown space, killing block, unsupported block).
     pub stopped: Option<(usize, String)>,
-    /// Per variant (working, inner, outer).
-    pub timer: Vec<(String, Option<Crossing>)>,
-    pub finish: Vec<(String, Option<Crossing>)>,
+    pub timer: Option<Crossing>,
+    pub finish: Option<Crossing>,
     pub chat_lag: [usize; 2],
     pub contacts: Vec<Contact>,
     pub ground: Vec<GroundTouch>,
@@ -206,16 +205,13 @@ impl Report {
         self.failures.is_empty()
     }
 
-    fn get(v: &[(String, Option<Crossing>)], name: &str) -> Option<Crossing> {
-        v.iter().find(|(n, _)| n == name).and_then(|(_, c)| *c)
-    }
 
     pub fn timer_tick(&self) -> Option<usize> {
-        Self::get(&self.timer, "working").map(|c| c.tick)
+        self.timer.map(|c| c.tick)
     }
 
     pub fn finish_tick(&self) -> Option<usize> {
-        Self::get(&self.finish, "working").map(|c| c.tick)
+        self.finish.map(|c| c.tick)
     }
 
     /// EMC's timer as predicted: whole ticks between the two moves that fire it.
@@ -225,8 +221,8 @@ impl Report {
 
     pub fn secant_seconds(&self) -> Option<f64> {
         let (s, f) = (
-            Self::get(&self.timer, "working")?,
-            Self::get(&self.finish, "working")?,
+            self.timer?,
+            self.finish?,
         );
         Some((f.secant - s.secant) * 0.05)
     }
@@ -430,29 +426,23 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         .collect();
 
     // rules
-    let first = |rule: &Rule, from: usize, v: Variant, enter: bool| -> Option<Crossing> {
-        let t = (from..=n).find(|&t| course.fires(rule, &obs[t - 1], &obs[t], v))?;
+    let first = |rule: &Rule, from: usize, enter: bool| -> Option<Crossing> {
+        let t = (from..=n).find(|&t| course.fires(rule, &obs[t - 1], &obs[t]))?;
         // the pose that fired it was over the face already; the crossing is on the way to it
-        let c = (from..t).find(|&c| course.eval(&rule.when, &obs[c], v)).unwrap_or(t);
+        let c = (from..t).find(|&c| course.eval(&rule.when, &obs[c])).unwrap_or(t);
         let s = region_of(&rule.when)
             .and_then(|r| course.regions.get(r))
-            .and_then(|r| r.bounds(v).crossing(obs[c - 1].pos, obs[c].pos, enter))
+            .and_then(|r| r.working.crossing(obs[c - 1].pos, obs[c].pos, enter))
             .unwrap_or(1.0);
         Some(Crossing {
             tick: t,
             secant: (c - 1) as f64 + s,
         })
     };
-    let mut timer = Vec::new();
-    let mut finish = Vec::new();
-    for v in Variant::ALL {
-        let ts = first(&course.rules.timer_start, 1, v, false);
-        let tf = ts.and_then(|ts| first(&course.rules.finish, ts.tick + 1, v, true));
-        timer.push((v.name().to_string(), ts));
-        finish.push((v.name().to_string(), tf));
-    }
-    let ts = timer[0].1.map(|c| c.tick);
-    let tf = finish[0].1.map(|c| c.tick);
+    let timer = first(&course.rules.timer_start, 1, false);
+    let finish = timer.and_then(|c| first(&course.rules.finish, c.tick + 1, true));
+    let ts = timer.map(|c| c.tick);
+    let tf = finish.map(|c| c.tick);
     let running = |t: usize| ts.is_some_and(|s| t >= s) && tf.is_none_or(|f| t < f);
     let bound = |name: &str, default: usize| match name {
         "start" => 1,
@@ -467,7 +457,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
             rule.until.as_deref().map_or(n + 1, |u| bound(u, n + 1)),
         );
         for t in a..b.min(n + 1) {
-            if course.fires(rule, &obs[t - 1], &obs[t], Variant::Working) {
+            if course.fires(rule, &obs[t - 1], &obs[t]) {
                 kills.push(KillHit {
                     rule: rule.name.clone().unwrap_or_else(|| "kill".into()),
                     tick: t,
@@ -494,7 +484,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
                 ticks: t - a,
                 pos: obs[a].pos,
                 timer_running: running(a),
-                allowed: !running(a) || course.ground_allowed(obs[a].pos, Variant::Working),
+                allowed: !running(a) || course.ground_allowed(obs[a].pos),
             });
         } else {
             t += 1;
@@ -537,7 +527,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         })
         .collect();
     for (i, &l) in landings.iter().enumerate() {
-        if !course.ground_allowed(obs[l].pos, Variant::Working) {
+        if !course.ground_allowed(obs[l].pos) {
             bad_landings.push(l);
             continue;
         }
@@ -886,8 +876,8 @@ fn early(course: &Course, why: String) -> Report {
         mismatch: None,
         inexact: None,
         stopped: None,
-        timer: vec![],
-        finish: vec![],
+        timer: None,
+        finish: None,
         chat_lag: course.observation.tick_chat_lag,
         contacts: vec![],
         ground: vec![],
@@ -928,21 +918,14 @@ impl fmt::Display for Report {
         if let Some((t, m)) = &self.stopped {
             writeln!(f, "stopped at tick {t}: {m}")?;
         }
-        let show = |f: &mut fmt::Formatter<'_>,
-                    what: &str,
-                    v: &[(String, Option<Crossing>)]|
-         -> fmt::Result {
-            let parts: Vec<String> = v
-                .iter()
-                .map(|(n, c)| match c {
-                    Some(c) => format!("{n} {} (secant {:.3})", c.tick, c.secant),
-                    None => format!("{n} -"),
-                })
-                .collect();
-            writeln!(f, "{what} fired at tick: {}", parts.join(", "))
+        let show = |f: &mut fmt::Formatter<'_>, what: &str, c: Option<Crossing>| -> fmt::Result {
+            match c {
+                Some(c) => writeln!(f, "{what} fired at tick: {} (secant {:.3})", c.tick, c.secant),
+                None => writeln!(f, "{what} fired at tick: -"),
+            }
         };
-        show(f, "timer start", &self.timer)?;
-        show(f, "finish", &self.finish)?;
+        show(f, "timer start", self.timer)?;
+        show(f, "finish", self.finish)?;
         if let (Some(s), Some(e)) = (self.timer_tick(), self.finish_tick()) {
             writeln!(
                 f,

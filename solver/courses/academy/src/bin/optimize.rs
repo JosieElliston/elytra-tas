@@ -33,7 +33,7 @@
 //!
 //! With `--plain`, those without any price on rotation, for what a seed is worth on time alone.
 //!
-//! With `--open-top`, the start area's top is its outer bound, not the highest anyone was seen
+//! With `--open-top`, the start area has no top, not the highest anyone was seen
 //! inside it, for `dome`'s flights from under the roof, above any recording.
 //!
 //! `--margin BLOCKS` sets the clearance from walls, `MARGIN` otherwise. It's the active constraint along a
@@ -837,7 +837,7 @@ fn run() -> Result<(), String> {
     });
     if only.iter().any(|a| a == "--open-top") {
         let start = course.regions.get_mut("start_area").ok_or("no start area")?;
-        start.working.max[1] = start.outer.max[1];
+        start.working.max[1] = None;
     }
     only.retain(|a| a != "--relax" && a != "--hybrid" && a != "--open-top" && a != "--plain" && a != "--triple" && a != "--server");
     // why? what's left is name filters, so a mistyped flag would match no run and exit quietly

@@ -13,9 +13,9 @@ use crate::booster::Booster;
 use crate::state::keys_of;
 
 const FORMAT: &str = "etas-course";
-/// why reject older ones? their regions were fitted to "the first pose over the face fires",
-/// so they'd be read with faces that were never true of this rule. Refit with `fit_course.py`.
-const VERSION: u32 = 3;
+/// why reject older ones? before 3, regions were fitted to "the first pose over the face fires",
+/// so their faces were never true of this rule; before 4, a booster's inner box sat in its region.
+const VERSION: u32 = 4;
 
 /// A box over the observed position, `min <= p <= max`; `None` is unbounded.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -79,45 +79,13 @@ pub fn block_of(p: [f64; 3]) -> [i64; 3] {
     p.map(|v| v.floor() as i64)
 }
 
-/// Which box of a region's bracket a rule is evaluated with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Variant {
-    Working,
-    Inner,
-    Outer,
-}
-
-impl Variant {
-    pub const ALL: [Variant; 3] = [Variant::Working, Variant::Inner, Variant::Outer];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Variant::Working => "working",
-            Variant::Inner => "inner",
-            Variant::Outer => "outer",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct Region {
     pub working: Bounds,
-    pub inner: Bounds,
-    pub outer: Bounds,
     pub faces: BTreeMap<String, String>,
     pub status: String,
     #[serde(default)]
     pub note: String,
-}
-
-impl Region {
-    pub fn bounds(&self, v: Variant) -> &Bounds {
-        match v {
-            Variant::Working => &self.working,
-            Variant::Inner => &self.inner,
-            Variant::Outer => &self.outer,
-        }
-    }
 }
 
 /// A predicate over a server-observed state.
@@ -302,12 +270,12 @@ impl Course {
         }
     }
 
-    pub fn eval(&self, p: &Pred, o: &Observed, v: Variant) -> bool {
+    pub fn eval(&self, p: &Pred, o: &Observed) -> bool {
         match p {
-            Pred::In(r) => self.regions[r].bounds(v).contains(o.pos),
-            Pred::Not(q) => !self.eval(q, o, v),
-            Pred::And(qs) => qs.iter().all(|q| self.eval(q, o, v)),
-            Pred::Or(qs) => qs.iter().any(|q| self.eval(q, o, v)),
+            Pred::In(r) => self.regions[r].working.contains(o.pos),
+            Pred::Not(q) => !self.eval(q, o),
+            Pred::And(qs) => qs.iter().all(|q| self.eval(q, o)),
+            Pred::Or(qs) => qs.iter().any(|q| self.eval(q, o)),
             Pred::Field(f) => match f.as_str() {
                 "on_ground" => o.on_ground,
                 _ => o.fall_flying,
@@ -319,17 +287,17 @@ impl Course {
     /// block and `when` holds at `prev`. `any`: `when` holds at `cur`. why `prev` for
     /// `moved`? EMC's timer runs on block-changing moves and judges the position before the
     /// move, so a slow exit runs on past the face (docs/emc-course-rules.md).
-    pub fn fires(&self, rule: &Rule, prev: &Observed, cur: &Observed, v: Variant) -> bool {
+    pub fn fires(&self, rule: &Rule, prev: &Observed, cur: &Observed) -> bool {
         match rule.event.as_str() {
-            "moved" => block_of(prev.pos) != block_of(cur.pos) && self.eval(&rule.when, prev, v),
-            _ => self.eval(&rule.when, cur, v),
+            "moved" => block_of(prev.pos) != block_of(cur.pos) && self.eval(&rule.when, prev),
+            _ => self.eval(&rule.when, cur),
         }
     }
 
-    pub fn ground_allowed(&self, pos: [f64; 3], v: Variant) -> bool {
+    pub fn ground_allowed(&self, pos: [f64; 3]) -> bool {
         self.ground_allowed
             .iter()
-            .any(|g| self.regions[g].bounds(v).contains(pos))
+            .any(|g| self.regions[g].working.contains(pos))
     }
 
     /// The pose after the reset teleport, at rest: what a tape's tick 0 is.

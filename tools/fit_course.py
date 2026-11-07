@@ -9,12 +9,12 @@ fit's evidence and brackets go to stdout. `solver/crates/etas` reads the file.
 and `booster_replays`) and writes them into an existing course file; for courses fitted
 by other means (the hand-written alpine test course).
 
-Course file format, version 3. This docstring is the spec; `etas::course` reads it and
+Course file format, version 4. This docstring is the spec; `etas::course` reads it and
 rejects older versions, whose regions assume the first pose over a face fires.
 One JSON object:
 
     format          "etas-course"
-    version         3; a reader rejects versions it doesn't know
+    version         4; a reader rejects versions it doesn't know
     name            course name
     dimension       dimension key the sources were matched on
     world           {"path": world file, relative to the course file,
@@ -52,19 +52,14 @@ Start:
     glide_tick, timer_tick, finish_tick, finish_text: the tape's header values
 
 Region: an axis-aligned box over the observed position (feet), min <= p <= max on each
-axis (a reader takes a null bound as unbounded; the fit writes none). Every region
-carries its bracket:
+axis (a reader takes a null bound as unbounded; the fit writes none).
     working         {"min": [x, y, z], "max": [x, y, z]}: the box rules use
-    inner           the hull of points the data puts inside (may be degenerate)
-    outer           the largest box around inner holding no point the data puts
-                    outside, grown on all faces at once and each face stopped at the
-                    first such point, or 64 blocks out; not unique (another growth
-                    order differs)
     faces           {"x_min": "fitted" | "assumed" | "override", ...}: override is set by the
                     course's `face_overrides` entry, with why in `note`; fitted is the whole number
-                    between inner and outer if there is just one, else their midpoint;
-                    assumed is inner moved 1 block out, where outer stopped at 64 blocks
-                    (the data says nothing about that face). why whole? most faces are
+                    between the points the data puts inside and outside if there is just one,
+                    else their midpoint; assumed is the inside points' hull moved 1 block out,
+                    where no outside point stops it within 64 blocks (the data says nothing
+                    about that face). why whole? most faces are
                     whole numbers of the feet position (docs/emc-course-rules.md).
     status          "fitted" if every face is, else "provisional"
     evidence        counts and source points
@@ -92,6 +87,8 @@ measurements; docs/emc-course-rules.md, the summary).
                     `etas::booster::payload` is the reference.
     region          a region (as above) over the position of the move whose rotation
                     the boost carries
+    inner           {"min", "max"}: the hull of the moves a boost carried; `entry` and
+                    `settle` count from and within it
     delays          [d, ...]: the velocity acts on the physics of tick n + d, n the tick
                     of that move (tape numbering). One case per delay: the server's tick
                     phase against the client's picks one, and it holds within a visit
@@ -569,25 +566,23 @@ def in_box(p, box) -> bool:
 def timed_finishes(ev: Evidence, start_area: dict):
     """Finish evidence from completed runs, anchored on the timer: the rule picks the move
     that started it, and the finish fired that many ticks (`timed`) later, one move per tick
-    in a steady session. Runs where the inner and outer start boxes disagree on that move,
-    or the anchored move falls outside the finish chat's lag band or doesn't change the
+    in a steady session. Runs where the start evidence leaves that move open (the inside points' hull
+    and the box grown from it disagree), or the anchored move falls outside the finish chat's lag band or doesn't change the
     block, fall back to the band (the pose before its latest block-changing move inside)."""
     for s, ia, timer, end, eband in ev.runs:
         obs, src = s.obs, s.name
         band, _ = s.band(timer)
-        exits = []
-        for which in ("inner", "outer"):
-            i = next((i for i in range(ia + 1, band[-1] + 1)
-                      if moved(obs, i) and not in_box(obs[i - 1].pos, start_area[which])), None)
-            exits.append(i)
+        exits = [next((i for i in range(ia + 1, band[-1] + 1)
+                       if moved(obs, i) and not in_box(obs[i - 1].pos, box)), None) for box in start_area["_grown"]]
+        exit_ = exits[0]
         ns = timed(end.text)
-        anchored = exits[0] is not None and exits[0] == exits[1] and all(exits[0] + n in eband for n in ns)
+        anchored = exit_ is not None and exit_ == exits[1] and all(exit_ + n in eband for n in ns)
         if anchored:
-            firing = [exits[0] + n for n in ns if moved(obs, exits[0] + n)]
+            firing = [exit_ + n for n in ns if moved(obs, exit_ + n)]
             anchored = bool(firing)
         if anchored:
             p = obs[firing[-1] - 1]
-            ev.finish_in.append((p.pos, f"{src}@{p.tick} (timer move @{obs[exits[0]].tick} + {firing[-1] - exits[0]})"))
+            ev.finish_in.append((p.pos, f"{src}@{p.tick} (timer move @{obs[exit_].tick} + {firing[-1] - exit_})"))
             ev.finish_out += prior(obs, src, firing[0] - 1, firing[0])
             ev.events.setdefault("finish_anchored", 0)
             ev.events["finish_anchored"] += 1
@@ -733,10 +728,11 @@ def region(name: str, inside, outside, note: str, suspect: str | None = None) ->
                 w.append(float(whole[0]) if len(whole) == 1 else (iv + ov) / 2)
                 faces[face] = "fitted"
     status = "fitted" if all(v == "fitted" for v in faces.values()) else "provisional"
+    print(f"{name}: inside hull {inner}, grown to {olo} {ohi}")
     return dict(
+        # for this fit only, not written. why? a fast run can leave a face open, and a move that depends on it can't anchor
+        _grown=({"min": inner[0], "max": inner[1]}, {"min": olo, "max": ohi}),
         working={"min": wlo, "max": whi},
-        inner={"min": inner[0], "max": inner[1]},
-        outer={"min": olo, "max": ohi},
         faces=faces, status=status, note=note,
         evidence={"inside": len(inside), "outside": len(outside),
                   "dropped": [dict(pos=[round(v, 3) for v in p[0]], source=p[1], against=o[1])
@@ -775,8 +771,9 @@ def fit_boosters(cfg: dict) -> tuple[list[dict], dict]:
         reg = region(spec["name"], inside, outside,
                      "Inside: every move a boost carried the rotation of; outside: the move after a visit's "
                      f"last boost when that is {boosters.SETTLE} or more ticks after its first.")
+        del reg["_grown"]
         box = (reg["working"]["min"], reg["working"]["max"])
-        inner = (reg["inner"]["min"], reg["inner"]["max"])
+        inner = hull(inside)
         lags, maybe, grounded, misses, never = Counter(), Counter(), Counter(), [], 0
         for s, bs in sessions:
             st = boosters.visit_stats(s, bs, box, inner, spec["speed"])
@@ -787,7 +784,8 @@ def fit_boosters(cfg: dict) -> tuple[list[dict], dict]:
             never += st["never"]
         n = sum(delays.values())
         out.append(dict(
-            name=spec["name"], speed=spec["speed"], region=reg, delays=sorted(usual),
+            name=spec["name"], speed=spec["speed"], region=reg,
+            inner={"min": inner[0], "max": inner[1]}, delays=sorted(usual),
             entry=max(lags, default=0), settle=boosters.SETTLE, status="provisional",
             note=(spec.get("note", "") + ". " if spec.get("note") else "") +
                  "Which of a visit's maybe ticks boost isn't a function of the moves the server saw (boosters.py). "
@@ -810,7 +808,7 @@ def report_boosters(bs: list[dict]):
     for b in bs:
         r, e = b["region"], b["evidence"]
         print(f"booster {b['name']} speed {b['speed']}: delays {b['delays']} entry {b['entry']} settle {b['settle']}")
-        for k in ("inner", "outer", "working"):
+        for k in ("working",):
             print(f"  {k:8s} min {[round(x, 3) for x in r[k]['min']]}  max {[round(x, 3) for x in r[k]['max']]}")
         print("  faces", r["faces"])
         print("  evidence", {k: v for k, v in e.items()})
@@ -902,12 +900,14 @@ def main(argv=None):
                         "it; outside: the pose before each timer start's latest block-changing band move.",
                         suspect="inside")
     timed_finishes(ev, start_area)
+    del start_area["_grown"]
     finish = region("finish", ev.finish_in, ev.finish_out,
                     "Finish on a move that changes the block from a pose inside, timer running. Inside: the "
                     "pose before each finish's latest block-changing band move, or its timer-anchored move; "
-                    "runs that all approach one way leave inner small and the faces they don't reach assumed; "
+                    "runs that all approach one way leave the faces they don't reach assumed; "
                     "outside: the poses before block-changing moves with the timer running before a finish "
                     "or attempt end.", suspect="outside")
+    del finish["_grown"]
     for name, reg in (("start_area", start_area), ("finish", finish)):
         for face, (value, why) in cfg.get("face_overrides", {}).get(name, {}).items():
             axis, side = "xyz".index(face[0]), "min" if face.endswith("min") else "max"
@@ -936,7 +936,7 @@ def main(argv=None):
     commit, dirty = git_state()
     glide_tick = int(header["glide_tick"])
     course = {
-        "format": "etas-course", "version": 3, "name": args.course, "dimension": cfg["dimension"],
+        "format": "etas-course", "version": 4, "name": args.course, "dimension": cfg["dimension"],
         "world": {"path": str(world_path.relative_to(out.parent)) if world_path.is_relative_to(out.parent)
                   else str(world_path), "content_sha256": wh["content_sha256"], "extract": cfg["world_extract"]},
         "fitted_from": {**srcs, "excluded": [{"name": k, "why": v} for k, v in cfg["excluded"].items()],
@@ -974,7 +974,7 @@ def main(argv=None):
     # report
     for name, r in course["regions"].items():
         print(f"{name}: {r['status']}  inside {r['evidence']['inside']}, outside {r['evidence']['outside']}")
-        for k in ("inner", "outer", "working"):
+        for k in ("working",):
             print(f"  {k:8s} min {r[k]['min']}  max {r[k]['max']}")
         print("  faces", r["faces"])
     print(f"events: {ev.events}")

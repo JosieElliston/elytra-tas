@@ -32,14 +32,13 @@ def fire(ts, inside, entering):
     f = next(t for t in ts if t > first and blk(P[t - 1]) != blk(P[t]))
     return first, f
 
-def panel(ax, ts, first, fired, axis, plane, band, shade, wallset, other, labels, flip):
+def panel(ax, ts, first, fired, axis, plane, shade, wallset, other, labels, flip):
     # axis 1 = y (side), 0 = x (top); horizontal is always z
     zs = [P[t][2] for t in ts]; vs = [P[t][axis] for t in ts]
     zl = (min(zs) - 0.9, max(zs) + 0.9); vl = (min(vs) - 0.9, max(vs) + 0.9)
     ax.axvspan(*shade(zl), color=AQUA, alpha=0.13, lw=0, zorder=0)
     for z in range(math.floor(zl[0]), math.ceil(zl[1]) + 1): ax.axvline(z, color=GRID, lw=0.8, zorder=1)
     for v in range(math.floor(vl[0]), math.ceil(vl[1]) + 1): ax.axhline(v, color=GRID, lw=0.8, zorder=1)
-    for b in band: ax.axvline(b, color=AQUA, lw=1, ls=(0, (2, 3)), zorder=2)
     ax.axvline(plane, color=AQUA, lw=2, zorder=2)
     for lo, hi in wallset:
         o = [P[t][other] for t in ts]
@@ -76,18 +75,17 @@ L_s = {s_first - 1: "last inside", s_first: "first outside", s_fire: "timer fire
 L_e = {f_first - 1: "last outside", f_first: "first inside", f_fire: "finish fires"}
 
 fig, ax = plt.subplots(2, 2, figsize=(14, 9.4), facecolor="#fcfcfb")
-sb = [s["inner"]["min"][2], s["outer"]["min"][2]]; fb = [f["inner"]["min"][2], f["outer"]["min"][2]]
 shade_s = lambda zl: (s["working"]["min"][2], zl[1]); shade_f = lambda zl: (z0, zl[1])
-panel(ax[0][0], start_ts, s_first, s_fire, 1, s["working"]["min"][2], sb, shade_s, wall_s, 0, L_s, True)
-panel(ax[0][1], start_ts, s_first, s_fire, 0, s["working"]["min"][2], sb, shade_s, wall_s, 1, L_s, True)
-panel(ax[1][0], end_ts, f_first, f_fire, 1, z0, fb, shade_f, wall_e, 0, L_e, False)
-panel(ax[1][1], end_ts, f_first, f_fire, 0, z0, fb, shade_f, wall_e, 1, L_e, False)
+panel(ax[0][0], start_ts, s_first, s_fire, 1, s["working"]["min"][2], shade_s, wall_s, 0, L_s, True)
+panel(ax[0][1], start_ts, s_first, s_fire, 0, s["working"]["min"][2], shade_s, wall_s, 1, L_s, True)
+panel(ax[1][0], end_ts, f_first, f_fire, 1, z0, shade_f, wall_e, 0, L_e, False)
+panel(ax[1][1], end_ts, f_first, f_fire, 0, z0, shade_f, wall_e, 1, L_e, False)
 for a, title in zip(ax.flat, ["Start, from the side", "Start, from above", "Finish, from the side", "Finish, from above"]):
     a.set_title(title, loc="left", fontsize=11, color=INK, fontweight="bold", pad=8)
 from matplotlib.lines import Line2D
 h = [Line2D([], [], color=BLUE, marker="o", lw=2, label="feet position, per tick"), Line2D([], [], color=ORANGE, marker="o", lw=0, label="pose whose move fires the event"),
      Rectangle((0, 0), 1, 1, color=AQUA, alpha=.2, label="region (working box)"), Line2D([], [], color=AQUA, lw=2, label="region's working face"),
-     Line2D([], [], color=AQUA, lw=1, ls=(0, (2, 3)), label="fitted inner / outer face"), Rectangle((0, 0), 1, 1, color=WALL, alpha=.55, label="collision boxes"),
+     Rectangle((0, 0), 1, 1, color=WALL, alpha=.55, label="collision boxes"),
      Line2D([], [], color=GRID, lw=1, label="block boundaries"), Line2D([], [], color=ORANGE, lw=1.5, label="boundaries the firing move crosses")]
 fig.legend(handles=h, loc="lower center", ncol=4, frameon=False, fontsize=9, labelcolor=MUTED)
 def note(a, lines): a.text(0.015, 0.03, "\n".join(lines), transform=a.transAxes, fontsize=8.5, color=INK, va="bottom", ha="left", linespacing=1.35, zorder=6, bbox=dict(boxstyle="round,pad=0.35", fc="#fcfcfb", ec=GRID))

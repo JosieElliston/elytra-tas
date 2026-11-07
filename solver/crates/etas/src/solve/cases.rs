@@ -280,11 +280,10 @@ mod tests {
             speed: 1.4,
             region: serde_json::from_value(serde_json::json!({
                 "working": {"min": [0.0, 0.0, 0.0], "max": [10.0, 10.0, 2.5]},
-                "inner": {"min": [0.0, 0.0, 0.0], "max": [10.0, 10.0, 2.5]},
-                "outer": {"min": [0.0, 0.0, 0.0], "max": [10.0, 10.0, 2.5]},
                 "faces": {}, "status": "test"
             }))
             .unwrap(),
+            inner: serde_json::from_value(serde_json::json!({"min": [0.0, 0.0, 0.0], "max": [10.0, 10.0, 2.5]})).unwrap(),
             delays: vec![3, 4],
             entry: 3,
             settle: 3,
@@ -347,7 +346,7 @@ mod tests {
                 };
                 let (inside, inner) = (
                     b.region.working.contains(m.pos),
-                    b.region.inner.contains(m.pos),
+                    b.inner.contains(m.pos),
                 );
                 for (boost, p, next) in pass.step(inside, inner, false, b.settle, freq).unwrap() {
                     let mut a = acc.clone();

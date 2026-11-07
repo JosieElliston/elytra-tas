@@ -24,7 +24,7 @@
 //!    [`COVER_MIN`]) flies on from the first line no other covered outcome shares,
 //!    solving its own next stretch; the others, and those that touch, abort in
 //!    playback (the run is retried). The pilot, run first, covers only the likeliest.
-//! 4. The last stretch reaches a point just inside the finish's inner box, then
+//! 4. The last stretch reaches a point just inside the finish, then
 //!    [`TAIL`] ticks for "Course complete!" to arrive.
 //!
 //! The paths are merged into one plan (`plan::branched`), written to
@@ -397,7 +397,7 @@ impl Ctx<'_> {
             let pos = s.position;
             let steps = match pass.step(
                 w.b.region.working.contains(pos),
-                w.b.region.inner.contains(pos),
+                w.b.inner.contains(pos),
                 s.on_ground,
                 w.b.settle,
                 &w.ctx.freq,
@@ -685,7 +685,7 @@ fn rings(course: &Course, rec: &Tape) -> Result<Vec<Ring>, String> {
             .max()
             .ok_or(format!("no recorded arrival at {}", b.name))?;
         let pre = first.t - 1;
-        let (lo, hi) = (b.region.inner.min, b.region.inner.max);
+        let (lo, hi) = (b.inner.min, b.inner.max);
         let span = |k: usize| hi[k].unwrap() - lo[k].unwrap();
         let normal = (0..3).min_by(|&i, &j| span(i).total_cmp(&span(j))).unwrap();
         let rec_pre = rec.rows[pre - 1].pos;
@@ -781,9 +781,9 @@ fn run() -> Result<bool, String> {
         .zip(base.finish_tick())
         .map(|(s, f)| f - s)
         .ok_or("the recording has no timer or finish")?;
-    let fin = &course.region("finish")?.inner;
+    let fin = &course.region("finish")?.working;
     let (lo, hi) = (fin.min.map(|m| m.unwrap()), fin.max.map(|m| m.unwrap()));
-    // the inner box's top face over its -z edge: where the recording comes in from
+    // the box's top face over its -z edge: where the recording comes in from
     let finish = [(lo[0] + hi[0]) / 2.0, hi[1] - 0.05, lo[2] + 0.05];
     let ctx = Ctx {
         rings: rings(&course, &tape)?,
