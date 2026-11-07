@@ -160,5 +160,7 @@ gives false contradictions.
   isn't enough, since 22 of the 28 killed had a pose inside first, but once a run survives into the box it isn't
   killed later: 4 finished with the finish move 5-7 ticks after entering, after their glide was gone. The kill
   message lands 1 tick before to 3 after the glide-off flag, so the race seems to be the kill against the server taking a
-  move inside the box, not the finish move. Spoofing
+  move inside the box, not the finish move. The floor isn't exempt: on the same floor at y -9, finishes touched
+  at x 482.7-492 and kills at 470-488.4, so only the distance to the box separates them. The glide-off lag is the
+  same for finishes as for kills, so these weren't perfect ebounces ([ebounces.md](ebounces.md)). Spoofing
   delays the kill's arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
