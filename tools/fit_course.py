@@ -289,9 +289,11 @@ REPLAY_LAG = (2, 5)  # ticks; for replays without a log (logged sessions, one ti
 # probes, canyon 2026-11-07). Counted here in client ticks, which can differ from server ticks by one;
 # by touch to the first pose inside, 1 survived 29 of 29 in the replays. Redeploying spares a touch
 # the same way, which this rule doesn't model.
-# why `plans: none`? records need it to be faithful; whether our TASes should lean on it is undecided
-# (the check's phase is fixed for a session and readable from `set_time`, so a plan could time it).
-GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "none"}
+# why `plans: max`? sliding into the finish is allowed in our TASes, up to 5 ticks, and a touch
+# anywhere else isn't (josie, 2026-11-07 15:30 EST). A slide of 2-5 server ticks survives only if no
+# check falls after the touch's tick and before the entry's, so such a plan must be started at the
+# right phase of the 5-tick check; we control that when starting the TAS.
+GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "max"}
 DEFAULT_D = (66e6, 160e6)  # ns, when a log has no use_item round trips
 GROW_STEP = 0.01  # blocks
 GROW_MAX = 64.0  # blocks; a face that grows this far stops there, marked "limit"

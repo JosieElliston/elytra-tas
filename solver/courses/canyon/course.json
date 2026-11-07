@@ -68,9 +68,9 @@
    }
   ],
   "tool": "fit_course.py",
-  "commit": "582aef3969d2d8b742e1adde93d73b3f3f3084b9",
+  "commit": "8fe0e367c7f7241562041d579d9403e1878e3e12",
   "dirty": true,
-  "fitted_at": "2026-11-07 15:07:31 EST"
+  "fitted_at": "2026-11-07 15:44:28 EST"
  },
  "observation": {
   "tick_chat_lag": [
@@ -1789,7 +1789,7 @@
      "region": "finish",
      "always": 1,
      "max": 5,
-     "plans": "none"
+     "plans": "max"
     },
     "note": "Any ground touch outside the start area and the finish kills, unless a pose reaches the finish within the grace's ticks (see GRACE in fit_course.py). Logged touches with the timer running: 76 killed (reset with no item use, arriving with the glide-off), 47 survived; a touch kills at the next 5-tick server check unless the server has a move inside the finish, or has the player gliding again, by then (see GRACE). Touches before the timer start (start area) never killed or started the timer.",
     "evidence": {

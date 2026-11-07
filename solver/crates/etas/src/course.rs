@@ -166,7 +166,8 @@ pub struct Grace {
     /// More than this, none did; in between, some did and some didn't.
     pub max: usize,
     /// What a plan may rely on: "none", "always" or "max". Records are judged by `max`.
-    /// why a separate setting? whether our TASes should use it at all is undecided.
+    /// why a separate setting? a grace measured for records isn't automatically allowed in
+    /// our TASes; that's a per-course call (canyon: `max`, tools/fit_course.py).
     #[serde(default = "no_grace")]
     pub plans: String,
 }
