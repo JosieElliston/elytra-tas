@@ -138,19 +138,34 @@ gives false contradictions.
   from something else.** academy z >= 205 (slow probes), burrowed grove finish x <= -35 and downtown
   z < -64. The last two are just what makes each course's one tape come out at its shown time, so
   that tape doesn't test them. Slow passes with `deftenvy` would.
-- **Canyon's start area and finish are one box each, under the rules above.** Fitted 2026-11-07, 400
-  local timer starts and 141 finishes on three accounts: start area x < -266, 168 <= y < 178, z >= 164;
-  finish x >= 492, y < 5, 34 <= z < 55. The start area's faces predict the firing move at a steady lag in
-  392 of 400 (a late message the rest). The lag is 2 ticks on most sessions, 3-6 for Luna, 8-10 ping spoofed.
-  Moves that don't fire, then do: start x -266.04 to -265.996, y 167.998 to 168.008 and 177.993 to 178.006;
-  finish x 491.996 to 492.004, y 4.05 to 5.02, z 33.96 to 34.59 and 54.89 to 55.02. Not found: start x_min
-  and z_max (walls and barriers near x -294 and z 199 stop you first), finish y_min and x_max. Earlier
-  notes here called these not one box, which came from assuming the first pose outside fires.
-  The finish's x face doesn't hold at z 49, though: moves there from (492.14, 48.98) and (492.98, 49.01)
-  never fired (13 probe flights that survived the touch, 2026-11-07 05:33 EST), while moves from (493.70, 49.005) and
-  (493.70, 49.92) did. So the face steps east to between 492.98 and 493.70 somewhere between z 45.42
-  (the farthest-south move from x < 493 that fired) and 48.98, and the finish isn't one box. All 141
-  finishes in the fit crossed at z 43-47.
+- **Canyon's start area is one box; its finish is a staircase of block columns, symmetric about z 44.**
+  Start area, fitted 2026-11-07 from 400 local timer starts on three accounts: x < -266, 168 <= y < 178,
+  z >= 164; its faces predict the firing move at a steady lag in 392 of 400 (a late message the rest),
+  2 ticks on most sessions, 3-6 for Luna, 8-10 ping spoofed. Moves that don't fire, then do: x -266.04 to
+  -265.996, y 167.998 to 168.008 and 177.993 to 178.006. Not found: x_min and z_max (walls and barriers
+  near x -294 and z 199 stop you first). The finish is y < 5, 34 <= z < 55, and x at least
+
+  | z rows | 34-35, 53-54 | 36-37, 51-52 | 38-40, 48-50 | 41-47 |
+  |---|---|---|---|---|
+  | x >= | 495 | 494 | 493 | 492 |
+
+  (`course.json`'s finish: a main box and three `also` boxes). Measured 2026-11-07 13:30-14:30 EST with
+  deftenvy flights that glide east along one z row slower than a block a tick
+  (`courses/canyon/src/bin/finish_map.rs`), so the moves they send are under a block apart: 32 flights,
+  rows 35-55, two to four of rows 36, 40, 48, 52, 54, at y from -6.8 to 4.2 with no sign y matters. The
+  rule predicts the finish tick of all 25 flights without network bursts exactly (next bullet). Logged
+  finishes before agree: at z 43-46 moves from x 491.996 don't fire and from 492.004 do; y 4.05 to 5.02,
+  z 33.96 to 34.59 and 54.89 to 55.02; row 55 stays outside to x 500.14. Not found: y_min and x_max (a
+  move from x 500.58 fired; `course.json` puts the face a block past it). The finish building's blocks
+  are symmetric about z 44 too. why it matters: a run that comes in off z 41-47 is a block or more short
+  of the finish when it thinks it's in.
+- **The finish seems judged once per server tick, so network bursts make it fire late.** When the
+  connection stalls, several moves reach the server in one tick, and the finish fires on the move after
+  the burst. Same plan (`fmap_54`), same poses: on a clean connection it fired from x 495.44; with action
+  bars arriving in bursts every ~180 ms it fired from 497.78, the moves from 495.44-497.17 having gone
+  out 3-4 server ticks before the finish tick. All 7 burst flights finished 1-4 ticks late, none early.
+  To check a flight: the action bar's `Time:` should arrive every ~50 ms up to the finish; gaps over
+  ~70 ms mean bursts.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
 - **The ground kill isn't sent at the touch: a check every 5 server ticks sends it.** Nothing is in
@@ -170,11 +185,17 @@ gives false contradictions.
   (finished/killed): 1 tick 6/0, 2 ticks 6/0, 3 ticks 2/4, 4-6 ticks 0/18. The replays before, by ticks
   from the touch to the block-changing move out of the box, normal ping, Luna, ping spoofed with messages
   8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more 0/0,
-  0/2, 0/9. That's the 5-tick ground check (bullet above): on the ramp strip every one of 30 slide probes
-  fits "killed if a check comes 1.5-2.2 ticks or more after the touch and before the first pose in the
-  box", taking each move's server tick as its send time plus the round trip on the `set_time` grid. The
-  c000-path branches near z 49 don't sort cleanly that way: the same flight up to the check was killed in
-  some branches and not others, perhaps because the moves' arrival jitters by a tick. Once a run survives that, it isn't
+  0/2, 0/9. That's the 5-tick ground check (bullet above). On server ticks (one `set_health` a tick;
+  a move's tick from its send time, the round trip and ~20 ms of tick work): a run is killed if a check
+  runs after the tick that handles the touch and before the tick that handles its first move inside the
+  finish (the finish of the bullet above; the "x >= 492" counts here used the old box). That fits 52 of
+  56 probes; the misses are two flights whose `set_health` came in bursts and two c000-path ones. So,
+  with random phase, a run survives 1 server tick from touch to entry always, 2 ticks 4 in 5, 3 ticks 3 in
+  5, 4 ticks 2 in 5, 5 ticks 1 in 5, 6 never. Identical flights got different outcomes because this
+  session's moves sat on the server's tick edge (server wait near 0), so which tick handled a move was a
+  coin flip. Whether the touch's own tick can kill isn't settled (it fits as well with it, through those
+  edge flips). The check's residue mod 5 is fixed for a session, so a plan that knew it could time a
+  touch to survive up to 5 ticks; untested. Once a run survives that, it isn't
   killed later, but it only finishes on a block-changing move from a pose inside the finish, on the ground
   or in the air, at any time: walks started 0, 6 and 12 ticks after the glide-off each finished on the
   first block line they crossed. A run that stops inside without such a move stays on the clock, neither

@@ -82,10 +82,35 @@ pub fn block_of(p: [f64; 3]) -> [i64; 3] {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Region {
     pub working: Bounds,
+    /// More boxes, for a region that isn't one box (canyon's finish is a staircase of
+    /// block columns, docs/emc-course-rules.md). The region is the union; `working` is the
+    /// main one.
+    #[serde(default)]
+    pub also: Vec<Bounds>,
     pub faces: BTreeMap<String, String>,
     pub status: String,
     #[serde(default)]
     pub note: String,
+}
+
+impl Region {
+    pub fn boxes(&self) -> impl Iterator<Item = &Bounds> {
+        std::iter::once(&self.working).chain(self.also.iter())
+    }
+
+    pub fn contains(&self, p: [f64; 3]) -> bool {
+        self.boxes().any(|b| b.contains(p))
+    }
+
+    /// [`Bounds::crossing`] over the union: entering, the earliest entry into any box;
+    /// leaving, the latest exit from the boxes `a` is in.
+    pub fn crossing(&self, a: [f64; 3], b: [f64; 3], enter: bool) -> Option<f64> {
+        if enter {
+            self.boxes().filter_map(|x| x.crossing(a, b, true)).min_by(f64::total_cmp)
+        } else {
+            self.boxes().filter(|x| x.contains(a)).filter_map(|x| x.crossing(a, b, false)).max_by(f64::total_cmp)
+        }
+    }
 }
 
 /// A predicate over a server-observed state.
@@ -315,7 +340,7 @@ impl Course {
 
     pub fn eval(&self, p: &Pred, o: &Observed) -> bool {
         match p {
-            Pred::In(r) => self.regions[r].working.contains(o.pos),
+            Pred::In(r) => self.regions[r].contains(o.pos),
             Pred::Not(q) => !self.eval(q, o),
             Pred::And(qs) => qs.iter().all(|q| self.eval(q, o)),
             Pred::Or(qs) => qs.iter().any(|q| self.eval(q, o)),
@@ -340,7 +365,7 @@ impl Course {
     pub fn ground_allowed(&self, pos: [f64; 3]) -> bool {
         self.ground_allowed
             .iter()
-            .any(|g| self.regions[g].working.contains(pos))
+            .any(|g| self.regions[g].contains(pos))
     }
 
     /// The pose after the reset teleport, at rest: what a tape's tick 0 is.

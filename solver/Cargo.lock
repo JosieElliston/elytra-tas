@@ -198,6 +198,7 @@ dependencies = [
  "etas",
  "flate2",
  "port",
+ "rayon",
  "serde",
  "serde_json",
  "sim",

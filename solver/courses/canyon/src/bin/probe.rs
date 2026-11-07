@@ -132,7 +132,7 @@ struct End {
 }
 
 fn measure(course: &Course, name: String, traj: Trajectory, from: usize) -> Option<End> {
-    let fin = &course.regions["finish"].working;
+    let fin = &course.regions["finish"];
     let rows = &traj.rows;
     let touch = (from..rows.len()).find(|&i| rows[i].state.on_ground && !fin.contains(rows[i].state.position))?;
     let entry = (touch..rows.len()).find(|&i| fin.contains(rows[i].state.position))?;

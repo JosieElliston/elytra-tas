@@ -52,8 +52,13 @@ Start:
     glide_tick, timer_tick, finish_tick, finish_text: the tape's header values
 
 Region: an axis-aligned box over the observed position (feet), min <= p <= max on each
-axis (a reader takes a null bound as unbounded; the fit writes none).
+axis (a reader takes a null bound as unbounded; the fit writes none), or a union of them.
     working         {"min": [x, y, z], "max": [x, y, z]}: the box rules use
+    also            [box, ...], optional: more boxes; the region is their union with
+                    `working`. Set by hand from the course's `region_also` entry (copies of
+                    `working` with some faces replaced), with why in `note`. why by hand? the
+                    fit finds one box's faces, and a staircase like canyon's finish needs
+                    flights aimed at each row (courses/canyon/src/bin/finish_map.rs).
     faces           {"x_min": "fitted" | "assumed" | "override", ...}: override is set by the
                     course's `face_overrides` entry, with why in `note`; fitted is the whole number
                     between the points the data puts inside and outside if there is just one,
@@ -236,8 +241,16 @@ COURSES = {
                 178.0, "A late chat leaves a pose at 177.999 in the band. At each session's usual lag, moves from "
                        "y 177.993 don't fire and from 178.006 do (docs/emc-course-rules.md).")},
             "finish": {"x_min": (
-                492.0, "Luna's finishes are 3-4 ticks after their move, so REPLAY_LAG's band takes in earlier poses. "
-                       "At each session's usual lag, moves from x 491.996 don't fire and from 492.004 do.")}},
+                495.0, "the finish is a staircase of block columns, symmetric about z 44: x >= 495 at z 34-54, "
+                       "and the boxes in region_also nearer z 44 (docs/emc-course-rules.md). Measured 2026-11-07 "
+                       "by deftenvy flights along each z row (finish_map.rs) and logged finishes: at z 43-46 moves "
+                       "from x 491.996 don't fire and from 492.004 do."),
+                       "x_max": (501.6, "not reached: the farthest pose seen to fire is x 500.58 (z 54.99, "
+                                 "flight m55 of 2026-11-07), plus a block, as for an assumed face.")}},
+        region_also={"finish": [
+            ({"x_min": 494.0, "z_min": 36.0, "z_max": 53.0}, "x >= 494 at z 36-52"),
+            ({"x_min": 493.0, "z_min": 38.0, "z_max": 51.0}, "x >= 493 at z 38-50"),
+            ({"x_min": 492.0, "z_min": 41.0, "z_max": 48.0}, "x >= 492 at z 41-47")]},
     ),
     # also `--boosters-into` the hand-written test course (crates/etas/tests/data/alpine)
     "alpine": dict(
@@ -268,11 +281,15 @@ COURSES = {
 
 START_RADIUS = 2.0  # a pose within this of the start pose, after a jump, is a reset
 REPLAY_LAG = (2, 5)  # ticks; for replays without a log (logged sessions, one tick wider)
-# The ground kill lands a few ticks after the touch, and a run that has a pose in the finish by then
-# is spared. Ticks from the touch to the first pose inside, canyon 2026-11-07 (80 touches, three accounts,
-# normal ping to 8-10 ticks spoofed): 1 survived 29 of 29, 2-4 some of each, 5 or more none.
-# why `plans: none`? records need it to be faithful; whether our TASes should lean on it is undecided.
-GRACE = {"region": "finish", "always": 1, "max": 4, "plans": "none"}
+# The ground kill isn't sent at the touch: a server task every 5 ticks kills a player whose glide has
+# ended and who isn't in the finish then (docs/emc-course-rules.md). So a run is spared if the server
+# handles its first move inside before the next check after the touch's tick: always at 1 server tick
+# from the touch to that move, 4 in 5 at 2, ..., 1 in 5 at 5, never at 6 (52 of 56 probes, canyon
+# 2026-11-07). Counted here in client ticks, which can differ from server ticks by one; by touch to the
+# first pose inside, 1 survived 29 of 29 in the replays.
+# why `plans: none`? records need it to be faithful; whether our TASes should lean on it is undecided
+# (the check's phase is fixed for a session and readable from `set_time`, so a plan could time it).
+GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "none"}
 DEFAULT_D = (66e6, 160e6)  # ns, when a log has no use_item round trips
 GROW_STEP = 0.01  # blocks
 GROW_MAX = 64.0  # blocks; a face that grows this far stops there, marked "limit"
@@ -920,6 +937,16 @@ def main(argv=None):
             reg["faces"][face] = "override"
             reg["status"] = "provisional"
             reg["note"] += f" {face} is set by hand to {value}: {why}"
+    for name, reg in (("start_area", start_area), ("finish", finish)):
+        extra = cfg.get("region_also", {}).get(name, [])
+        if extra:
+            reg["also"] = []
+            for faces, why in extra:
+                box = {"min": list(reg["working"]["min"]), "max": list(reg["working"]["max"])}
+                for face, value in faces.items():
+                    box["min" if face.endswith("min") else "max"]["xyz".index(face[0])] = value
+                reg["also"].append(box)
+            reg["note"] += " Also boxes (region_also): " + "; ".join(why for _, why in extra) + "."
     allowed_touch = [t for t in ev.touches if not t["timer"]]
     run_touch = [t for t in ev.touches if t["timer"]]
     kills = [t for t in run_touch if t["outcome"] == "killed"]
@@ -931,8 +958,8 @@ def main(argv=None):
         note=("Any ground touch outside the start area and the finish kills, unless a pose reaches the finish "
               "within the grace's ticks (see GRACE in fit_course.py). Logged touches with the "
               f"timer running: {len(kills)} killed (reset with no item use, arriving with the glide-off), "
-              f"{len(survived)} survived; which touches kill isn't pinned down (single-tick bounces survived "
-              "in some places and killed in others; a kill may need the server to have ended the glide). "
+              f"{len(survived)} survived; a touch kills at the next 5-tick server check unless the "
+              "server has a move inside the finish by then (see GRACE). "
               "Touches before the timer start (start area) never killed or started the timer."),
         evidence={"killed": [dict(pos=[round(v, 3) for v in t["pos"]], source=t["source"], ticks=t["ticks"]) for t in kills],
                   "survived": [dict(pos=[round(v, 3) for v in t["pos"]], source=t["source"], ticks=t["ticks"]) for t in survived],

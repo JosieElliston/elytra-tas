@@ -449,7 +449,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
         let c = (from..t).find(|&c| course.eval(&rule.when, &obs[c])).unwrap_or(t);
         let s = region_of(&rule.when)
             .and_then(|r| course.regions.get(r))
-            .and_then(|r| r.working.crossing(obs[c - 1].pos, obs[c].pos, enter))
+            .and_then(|r| r.crossing(obs[c - 1].pos, obs[c].pos, enter))
             .unwrap_or(1.0);
         Some(Crossing {
             tick: t,
@@ -482,7 +482,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
                 continue;
             }
             let spared = rule.grace.as_ref().and_then(|g| {
-                let r = &course.regions[&g.region].working;
+                let r = &course.regions[&g.region];
                 (t..=(t + g.max).min(n))
                     .find(|&u| r.contains(obs[u].pos))
                     .map(|u| (g, u - t))
@@ -517,7 +517,7 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
     // a gliding landing a grace spares, or inside a grace region, ends the glide but
     // doesn't kill; whether a plan may count on it is the grace's `plans`
     let in_grace_region = |pos: [f64; 3]| {
-        course.rules.kill.iter().filter_map(|r| r.grace.as_ref()).any(|g| course.regions[&g.region].working.contains(pos))
+        course.rules.kill.iter().filter_map(|r| r.grace.as_ref()).any(|g| course.regions[&g.region].contains(pos))
     };
     let landing_spared = |l: usize| {
         graced.iter().any(|g| g.tick == l && (record || g.plans_may)) || in_grace_region(obs[l].pos)

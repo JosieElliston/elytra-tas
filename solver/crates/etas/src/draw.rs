@@ -268,8 +268,12 @@ fn clamp_bounds(b: &Bounds, limit: (V3, V3)) -> (V3, V3) {
     (lo, hi)
 }
 
-/// A region's box.
+/// A region's boxes, labeled on the main one.
 pub fn region(f: &mut Frame, limit: (V3, V3), r: &crate::course::Region, name: &str, color: Color) {
+    for b in &r.also {
+        let (lo, hi) = clamp_bounds(b, limit);
+        f.aabb(lo, hi, Stroke::new(color, 2.0).occluded(0.5), Some(color.alpha(0.05)));
+    }
     let (lo, hi) = clamp_bounds(&r.working, limit);
     f.aabb(
         lo,

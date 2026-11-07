@@ -114,7 +114,7 @@ fn row(t: usize, yaw: f32, keys: &str) -> TapeRow {
 fn run() -> Result<(), String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (course, world) = Course::load(&dir.join("course.json"))?;
-    let fin = &course.regions["finish"].working;
+    let fin = &course.regions["finish"];
     let base = Plan::read(&dir.join("runs/plans/c000_g1_0.tas"))?;
     let mut head = base.tape.clone();
     head.rows.clear();
