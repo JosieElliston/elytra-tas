@@ -5,6 +5,9 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+etas = { path = "../../crates/etas" }
+port = { path = "../../crates/port" }
+sim = { path = "../../crates/sim" }
 flate2 = "1.1.10"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
