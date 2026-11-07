@@ -22,7 +22,6 @@ const PLAYERS: [&str; 3] = ["sonicpineapple", "lqmbda", "deftenvy"];
 
 #[derive(Deserialize)]
 struct Run {
-    id: String,
     player: String,
     outcome: String,
     time: Option<f64>,
