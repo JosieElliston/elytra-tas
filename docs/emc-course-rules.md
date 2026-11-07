@@ -153,6 +153,16 @@ gives false contradictions.
   finishes in the fit crossed at z 43-47.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
+- **The ground kill isn't sent at the touch: a check every 5 server ticks sends it.** Nothing is in
+  flight before then, so reaching a spared place first (the finish, a booster) means no kill at all.
+  In 33 logger logs, 2026-10-20 to 11-07, all courses, in-flight touches (a ground move after 20 or more
+  airborne ones) that ended in "Your attempt lasted": the kill chat comes spread evenly 0-4 ticks after
+  the glide-off (2026-11-04 04:20 log: 86/61/77/58/66). Counted on the server's tick grid (a `set_time`
+  arrives every 20 ticks), these kills fall on one residue mod 5 per session, 85-95% of them (2026-11-06
+  04:54: 113 of 130), the residue changes between sessions, and mod 20 they split evenly over four
+  residues, so the period is 5 ticks. Other kills (walls, walk-offs) spread over all 5 residues. One log,
+  2026-10-20 02:50 (593 kills), mostly comes 2 ticks *before* the glide-off; not examined.
+  Scripts were throwaway (`/tmp/gk`); the method is enough to redo it.
 - **A ground touch outside the finish kills unless the server has a pose inside the finish soon enough,
   and surviving isn't finishing.** Canyon, deftenvy's queued probes 2026-11-07 05:12-05:33 EST
   (`courses/canyon/src/bin/probe.rs`, `finish_test.rs`; normal ping, 64 ms round trip), sliding on the
@@ -160,9 +170,11 @@ gives false contradictions.
   (finished/killed): 1 tick 6/0, 2 ticks 6/0, 3 ticks 2/4, 4-6 ticks 0/18. The replays before, by ticks
   from the touch to the block-changing move out of the box, normal ping, Luna, ping spoofed with messages
   8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more 0/0,
-  0/2, 0/9. The kill message comes 0 to 4 server ticks after the glide-off's tick, in 50 ms steps, and the
-  same plan flown twice can land on different ticks, so the kill seems to be judged at a moment that
-  varies over about 5 ticks, against where the server has you then. Once a run survives that, it isn't
+  0/2, 0/9. That's the 5-tick ground check (bullet above): on the ramp strip every one of 30 slide probes
+  fits "killed if a check comes 1.5-2.2 ticks or more after the touch and before the first pose in the
+  box", taking each move's server tick as its send time plus the round trip on the `set_time` grid. The
+  c000-path branches near z 49 don't sort cleanly that way: the same flight up to the check was killed in
+  some branches and not others, perhaps because the moves' arrival jitters by a tick. Once a run survives that, it isn't
   killed later, but it only finishes on a block-changing move from a pose inside the finish, on the ground
   or in the air, at any time: walks started 0, 6 and 12 ticks after the glide-off each finished on the
   first block line they crossed. A run that stops inside without such a move stays on the clock, neither
