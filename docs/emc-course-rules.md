@@ -146,21 +146,31 @@ gives false contradictions.
   finish x 491.996 to 492.004, y 4.05 to 5.02, z 33.96 to 34.59 and 54.89 to 55.02. Not found: start x_min
   and z_max (walls and barriers near x -294 and z 199 stop you first), finish y_min and x_max. Earlier
   notes here called these not one box, which came from assuming the first pose outside fires.
+  The finish's x face doesn't hold at z 49, though: moves there from (492.14, 48.98) and (492.98, 49.01)
+  never fired (13 probe flights that survived the touch, 2026-11-07 05:33 EST), while moves from (493.70, 49.005) and
+  (493.70, 49.92) did. So the face steps east to between 492.98 and 493.70 somewhere between z 45.42
+  (the farthest-south move from x < 493 that fired) and 48.98, and the finish isn't one box. All 141
+  finishes in the fit crossed at z 43-47.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
-- **A ground touch outside the finish box doesn't stop a finish if the finish move beats the kill, and
-  ping doesn't seem to buy more time.** Canyon's final stretch, 2026-11-07, staying on the ground from the touch to the
-  block-changing move out of the box, by ticks between them (finished/killed), normal ping, Luna, ping spoofed
-  with messages 8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more
-  0/0, 0/2, 0/9. Ticks from a touch to the move a kill answers have median 1, 2 and 1 in those groups. Lifting off
-  doesn't seem to save it: of 3 real bounces (airborne and still gliding after the touch) only 1 finished, 2 ticks
-  later. Runs that look like they lift off late are a recording artifact: `ground` reads 0 for the one tick the
-  server's glide-off lands, with y still on the floor. Every one of 80 touches lost its glide on the server,
-  finishes too, and none got both a finish and a kill message: each attempt ends with exactly one. Reaching the box
-  isn't enough, since 22 of the 28 killed had a pose inside first, but once a run survives into the box it isn't
-  killed later: 4 finished with the finish move 5-7 ticks after entering, after their glide was gone. The kill
-  message lands 1 tick before to 3 after the glide-off flag, so the race seems to be the kill against the server taking a
-  move inside the box, not the finish move. The floor isn't exempt: on the same floor at y -9, finishes touched
-  at x 482.7-492 and kills at 470-488.4, so only the distance to the box separates them. The glide-off lag is the
-  same for finishes as for kills, so these weren't perfect ebounces ([ebounces.md](ebounces.md)). Spoofing
-  delays the kill's arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
+- **A ground touch outside the finish kills unless the server has a pose inside the finish soon enough,
+  and surviving isn't finishing.** Canyon, deftenvy's queued probes 2026-11-07 05:12-05:33 EST
+  (`courses/canyon/src/bin/probe.rs`, `finish_test.rs`; normal ping, 64 ms round trip), sliding on the
+  y -9 floor into the box at z 45-47, by ticks from the touch to the first pose with x >= 492
+  (finished/killed): 1 tick 6/0, 2 ticks 6/0, 3 ticks 2/4, 4-6 ticks 0/18. The replays before, by ticks
+  from the touch to the block-changing move out of the box, normal ping, Luna, ping spoofed with messages
+  8-10 ticks late: 2 ticks 7/0, 18/0, 4/0; 3 ticks 2/2, 9/1, 2/0; 4 ticks 0/2, 2/1, 3/2; 5 or more 0/0,
+  0/2, 0/9. The kill message comes 0 to 4 server ticks after the glide-off's tick, in 50 ms steps, and the
+  same plan flown twice can land on different ticks, so the kill seems to be judged at a moment that
+  varies over about 5 ticks, against where the server has you then. Once a run survives that, it isn't
+  killed later, but it only finishes on a block-changing move from a pose inside the finish, on the ground
+  or in the air, at any time: walks started 0, 6 and 12 ticks after the glide-off each finished on the
+  first block line they crossed. A run that stops inside without such a move stays on the clock, neither
+  finished nor killed, until it moves; a jump changes the y block and finishes it. In the replays the move
+  that finishes is often the one the client sends with onGround false on the tick the glide-off lands.
+  Lifting off doesn't seem to save a touch: of 3 real bounces (airborne and still gliding after the
+  touch) only 1 finished. Runs that look like they lift off late are a recording artifact: `ground` reads
+  0 for that one tick, with y still on the floor. Every touch loses its glide on the server, and each
+  attempt ends with exactly one message, finish or kill. The glide-off lag is the same for finishes as
+  for kills, so these weren't perfect ebounces ([ebounces.md](ebounces.md)). Spoofing delays the kill's
+  arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.

@@ -35,6 +35,8 @@ const LAG: usize = 8;
 /// Yaws facing +z (south) and -z (north).
 const SOUTH: f32 = 0.0;
 const NORTH: f32 = 180.0;
+/// Yaw facing -x (west).
+const WEST: f32 = 90.0;
 
 /// One step of a sequence: `n` ticks of `keys` at `yaw`, pitch 0.
 #[derive(Clone, Copy)]
@@ -66,6 +68,25 @@ fn sequence(name: &str) -> Option<Vec<Step>> {
         ],
         // stand through the glide-off, jump
         "jump" => vec![s(30, SOUTH, "-"), s(1, SOUTH, "J"), s(40, SOUTH, "-")],
+        // walk south across z 50 N ticks after the glide-off (crossing about 5 ticks into
+        // the walk), back north, jump: does the finish ignore moves for a while after it?
+        w if w.starts_with('w') && w[1..].parse::<usize>().is_ok() => {
+            let n: usize = w[1..].parse().ok()?;
+            vec![
+                s(n, SOUTH, "-"),
+                s(8, SOUTH, "W"),
+                s(30, SOUTH, "-"),
+                s(8, NORTH, "W"),
+                s(30, NORTH, "-"),
+                s(1, NORTH, "J"),
+                s(40, NORTH, "-"),
+            ]
+        }
+        // from x 493.7 at z 49.1, walk west across x 493, then x 492: where is the finish's
+        // west face at z 49? (moves from x 492.14 and 492.98 there didn't fire)
+        "west" => vec![s(10, WEST, "-"), s(10, WEST, "W"), s(30, WEST, "-"), s(1, WEST, "J"), s(40, WEST, "-")],
+        // along x 493.7, walk north across z 49, then z 48, to the wall at z 47.3
+        "north" => vec![s(10, NORTH, "-"), s(14, NORTH, "W"), s(30, NORTH, "-"), s(1, NORTH, "J"), s(40, NORTH, "-")],
         _ => return None,
     })
 }
@@ -100,7 +121,7 @@ fn run() -> Result<(), String> {
     head.header.retain(|(k, _)| !matches!(k.as_str(), "glide_mismatch" | "start_tick" | "source" | "ticks" | "format"));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        return Err("name a sequence: walk, jump".into());
+        return Err("name a sequence: walk, jump, wN, west, north".into());
     }
     // c000's own lines, flown again: they must reproduce the plan's poses
     let (again, hit) = fly(&world, &course, &head, base.tape.rows[..TOUCH + LAG].to_vec(), vec![])?;
