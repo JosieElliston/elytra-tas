@@ -168,8 +168,9 @@ gives false contradictions.
   ~70 ms mean bursts.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
-- **The ground kill isn't sent at the touch: a check every 5 server ticks sends it.** Nothing is in
-  flight before then, so reaching a spared place first (the finish, a booster) means no kill at all.
+- **The ground kill isn't sent at the touch: a check every 5 server ticks sends it, and it kills a
+  player who isn't gliding then.** Nothing is in flight before then, so reaching a spared place first
+  (the finish, a booster) or gliding again means no kill at all (redeploying: two bullets down).
   In 33 logger logs, 2026-10-20 to 11-07, all courses, in-flight touches (a ground move after 20 or more
   airborne ones) that ended in "Your attempt lasted": the kill chat comes spread evenly 0-4 ticks after
   the glide-off (2026-11-04 04:20 log: 86/61/77/58/66). Counted on the server's tick grid (a `set_time`
@@ -193,17 +194,35 @@ gives false contradictions.
   with random phase, a run survives 1 server tick from touch to entry always, 2 ticks 4 in 5, 3 ticks 3 in
   5, 4 ticks 2 in 5, 5 ticks 1 in 5, 6 never. Identical flights got different outcomes because this
   session's moves sat on the server's tick edge (server wait near 0), so which tick handled a move was a
-  coin flip. Whether the touch's own tick can kill isn't settled (it fits as well with it, through those
-  edge flips). The check's residue mod 5 is fixed for a session, so a plan that knew it could time a
-  touch to survive up to 5 ticks; untested. Once a run survives that, it isn't
+  coin flip. A second batch, 2026-11-07 14:35-14:56 EST (48 queued slides with 2-6 ticks to the
+  finish, `probe --write`, moves ~33 ms clear of the tick edge), fit the rule 48 of 48 and settled the
+  rest: a check on the touch's own tick spares (one flight with the check there and 5 ticks to the
+  finish finished), and so does one on the tick that handles the first move inside. The check's
+  residue mod 5 is fixed for a session, and queued plans start at nearly the same phase each time
+  (17 flights in a row had the check 2 ticks after the touch), so repeats aren't independent; a plan
+  that read the phase could time a touch to survive up to 5 ticks. Once a run survives that, it isn't
   killed later, but it only finishes on a block-changing move from a pose inside the finish, on the ground
   or in the air, at any time: walks started 0, 6 and 12 ticks after the glide-off each finished on the
   first block line they crossed. A run that stops inside without such a move stays on the clock, neither
   finished nor killed, until it moves; a jump changes the y block and finishes it. In the replays the move
   that finishes is often the one the client sends with onGround false on the tick the glide-off lands.
-  Lifting off doesn't seem to save a touch: of 3 real bounces (airborne and still gliding after the
-  touch) only 1 finished. Runs that look like they lift off late are a recording artifact: `ground` reads
+  Lifting off alone doesn't save a touch: of 3 real bounces (airborne and still gliding on the client
+  after the touch) only 1 finished, since the server ended the glide; redeploying does (next bullet). Runs that look like they lift off late are a recording artifact: `ground` reads
   0 for that one tick, with y still on the floor. Every touch loses its glide on the server, and each
   attempt ends with exactly one message, finish or kill. The glide-off lag is the same for finishes as
   for kills, so these weren't perfect ebounces ([ebounces.md](ebounces.md)). Spoofing delays the kill's
   arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
+- **Redeploying saves a ground touch if the server has you gliding again before the next check.** A
+  vanilla client can only redeploy once the server's glide-off arrives (the fall-flying flag is the
+  server's), so the redeploy reaches the server a round trip and a tick or two after the touch, and
+  each ~50 ms of round trip costs about a tick. Canyon, 2026-11-07 14:58-15:04 EST, deftenvy, 62 ms
+  round trip (`courses/canyon/src/bin/redeploy.rs`: touch the terraces under the start at x -229 to
+  -222, y 141-142, jump the next tick, redeploy on the glide-off with a hand-added `@react`): the
+  server handled the redeploy 4 ticks after the touch every time. 24 of 24 fit "killed by a check
+  after the touch's tick and before the redeploy's": the 11 with a check 1-3 ticks after the touch
+  died at it, the 7 with checks at 0 and 5 or at 4 and 9 lived through every later check, and the 6
+  controls (same jump, no redeploy) died at the first check after the touch's tick, airborne. So the
+  check asks "gliding now", not "on the ground now" or "touched since the last check". At that ping
+  a touch survives 2 in 5 at random phase, and the gap to the redeploy plays the role of the gap to
+  the finish in the bullet above. `etas verify` doesn't model it: its ground rule spares only the
+  finish grace, and it refuses a `@react` window for a touch outside `ground_allowed`.

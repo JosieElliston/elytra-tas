@@ -281,12 +281,14 @@ COURSES = {
 
 START_RADIUS = 2.0  # a pose within this of the start pose, after a jump, is a reset
 REPLAY_LAG = (2, 5)  # ticks; for replays without a log (logged sessions, one tick wider)
-# The ground kill isn't sent at the touch: a server task every 5 ticks kills a player whose glide has
-# ended and who isn't in the finish then (docs/emc-course-rules.md). So a run is spared if the server
-# handles its first move inside before the next check after the touch's tick: always at 1 server tick
-# from the touch to that move, 4 in 5 at 2, ..., 1 in 5 at 5, never at 6 (52 of 56 probes, canyon
-# 2026-11-07). Counted here in client ticks, which can differ from server ticks by one; by touch to the
-# first pose inside, 1 survived 29 of 29 in the replays.
+# The ground kill isn't sent at the touch: a server task every 5 ticks kills a player who isn't gliding
+# then and isn't in the finish (docs/emc-course-rules.md). A check on the touch's own tick spares (the
+# glide ends later in that tick), and so does one on the tick that handles the first move inside. So
+# a run is spared if the server handles that move before the next check after the touch's tick: always
+# at 1 server tick from the touch to that move, 4 in 5 at 2, ..., 1 in 5 at 5, never at 6 (100 of 104
+# probes, canyon 2026-11-07). Counted here in client ticks, which can differ from server ticks by one;
+# by touch to the first pose inside, 1 survived 29 of 29 in the replays. Redeploying spares a touch
+# the same way, which this rule doesn't model.
 # why `plans: none`? records need it to be faithful; whether our TASes should lean on it is undecided
 # (the check's phase is fixed for a session and readable from `set_time`, so a plan could time it).
 GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "none"}
@@ -959,7 +961,7 @@ def main(argv=None):
               "within the grace's ticks (see GRACE in fit_course.py). Logged touches with the "
               f"timer running: {len(kills)} killed (reset with no item use, arriving with the glide-off), "
               f"{len(survived)} survived; a touch kills at the next 5-tick server check unless the "
-              "server has a move inside the finish by then (see GRACE). "
+              "server has a move inside the finish, or has the player gliding again, by then (see GRACE). "
               "Touches before the timer start (start area) never killed or started the timer."),
         evidence={"killed": [dict(pos=[round(v, 3) for v in t["pos"]], source=t["source"], ticks=t["ticks"]) for t in kills],
                   "survived": [dict(pos=[round(v, 3) for v in t["pos"]], source=t["source"], ticks=t["ticks"]) for t in survived],
