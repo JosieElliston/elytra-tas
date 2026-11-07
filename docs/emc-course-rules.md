@@ -155,6 +155,10 @@ gives false contradictions.
   0/0, 0/2, 0/9. Ticks from a touch to the move a kill answers have median 1, 2 and 1 in those groups. Lifting off
   doesn't seem to save it: of 3 real bounces (airborne and still gliding after the touch) only 1 finished, 2 ticks
   later. Runs that look like they lift off late are a recording artifact: `ground` reads 0 for the one tick the
-  server's glide-off lands, with y still on the floor. The late finishes (up to 11 ticks after the touch) had
-  reached the box on the ground first; one walked 7 ticks in it without its glide and wasn't killed. Spoofing
+  server's glide-off lands, with y still on the floor. Every one of 80 touches lost its glide on the server,
+  finishes too, and none got both a finish and a kill message: each attempt ends with exactly one. Reaching the box
+  isn't enough, since 22 of the 28 killed had a pose inside first, but once a run survives into the box it isn't
+  killed later: 4 finished with the finish move 5-7 ticks after entering, after their glide was gone. The kill
+  message lands 1 tick before to 3 after the glide-off flag, so the race seems to be the kill against the server taking a
+  move inside the box, not the finish move. Spoofing
   delays the kill's arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
