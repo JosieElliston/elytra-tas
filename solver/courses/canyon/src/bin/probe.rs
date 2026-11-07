@@ -126,6 +126,9 @@ struct End {
     speed: f64,
     finish: Option<usize>,
     walls: usize,
+    /// It climbs the slab ramp at x 493 (z 43-45) after entering, as recorded finishes do.
+    ramp: bool,
+    touch_z: f64,
 }
 
 fn measure(course: &Course, name: String, traj: Trajectory, from: usize) -> Option<End> {
@@ -136,7 +139,13 @@ fn measure(course: &Course, name: String, traj: Trajectory, from: usize) -> Opti
     let v = rows[touch].state.delta_movement;
     // set from verify's damaging contacts (`run`): stepping into the slab at x 493 is a contact too
     let walls = 0;
+    let ramp = (entry..rows.len()).any(|i| {
+        let p = rows[i].state.position;
+        (493.0..494.0).contains(&p[0]) && p[1] > -9.0 && p[1] <= -8.5 && rows[i].state.on_ground
+    });
     Some(End {
+        ramp,
+        touch_z: rows[touch].state.position[2],
         name,
         touch_x: rows[touch].state.position[0],
         speed: (v[0] * v[0] + v[2] * v[2]).sqrt(),
@@ -147,6 +156,13 @@ fn measure(course: &Course, name: String, traj: Trajectory, from: usize) -> Opti
         walls,
         traj,
     })
+}
+
+/// Usable: no damaging hit while it may still glide, and it slides up the slab ramp at x 493
+/// (z 43-45), as recorded finishes do. why? elsewhere it stops against the x 494 wall on the
+/// y -9 floor, where the probe of 2026-11-07 04:36 EST stood with neither finish nor kill.
+fn clean(e: &End) -> bool {
+    e.walls == 0 && e.ramp
 }
 
 fn run() -> Result<bool, String> {
@@ -176,7 +192,7 @@ fn run() -> Result<bool, String> {
     let mut ends = Vec::new();
     for k0 in (END_FROM..=400).step_by(3) {
         for pitch in [-10.0, 0.0, 10.0, 20.0, 35.0, 50.0, 70.0, 90.0] {
-            for swing in [0.0, 25.0, -25.0, 45.0, -45.0, 70.0, -70.0] {
+            for swing in [0.0, -5.0, -10.0, -15.0, -20.0, -25.0, -35.0, -45.0, -60.0, 10.0, 25.0] {
                 let ending: Vec<(f64, f64, String)> = (k0..base.rows.len() + 30)
                     .map(|t| {
                         let keys = base.rows.get(t).map_or("-".into(), |r| r.input.keys.clone());
@@ -195,26 +211,31 @@ fn run() -> Result<bool, String> {
     for e in ends.iter_mut() {
         let r = verify(&course, &world, VPlan::Trajectory(&e.traj));
         e.finish = r.finish_tick();
-        // a hit that deals damage before the finish echoes a velocity the plan doesn't list (and could kill)
-        e.walls = r.contacts.iter().filter(|c| c.damage > 0.0 && c.before_finish).count();
+        // a hit that deals damage while the glide may still be on (the glide-off comes 3-6
+        // ticks after the touch) echoes a velocity the plan doesn't list, and could kill.
+        // why not `before_finish`? the modeled finish fires on ground moves in the box,
+        // and the real one doesn't (finish_test.rs)
+        e.walls = r.contacts.iter().filter(|c| c.damage > 0.0 && c.tick <= e.touch + 6).count();
     }
-    let mut tsv = String::from("name\ttouch\tentry\tgap\ttouch_x\tspeed\tfinish\twalls\n");
+    let mut tsv = String::from("name\ttouch\tentry\tgap\ttouch_x\ttouch_z\tspeed\tfinish\twalls\tramp\n");
     for e in &ends {
         tsv += &format!(
-            "{}\t{}\t{}\t{}\t{:.3}\t{:.3}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{:.3}\t{:.3}\t{:.3}\t{}\t{}\t{}\n",
             e.name,
             e.touch,
             e.entry,
             e.gap,
             e.touch_x,
+            e.touch_z,
             e.speed,
             e.finish.map_or("-".into(), |f| f.to_string()),
-            e.walls
+            e.walls,
+            e.ramp
         );
     }
     std::fs::write(dir.join("runs/probe_ends.tsv"), tsv).map_err(|e| e.to_string())?;
     let mut by_gap = std::collections::BTreeMap::<usize, usize>::new();
-    for e in ends.iter().filter(|e| e.walls == 0 && e.finish.is_some()) {
+    for e in ends.iter().filter(|e| clean(e)) {
         *by_gap.entry(e.gap).or_default() += 1;
     }
     println!("{} endings flown; clean ones that finish, by gap: {by_gap:?}", ends.len());
@@ -224,7 +245,7 @@ fn run() -> Result<bool, String> {
     for w in args.iter().skip_while(|a| *a != "--write").skip(1) {
         let (g, n) = w.split_once(':').ok_or(format!("{w}: want GAP:COUNT"))?;
         let (g, n): (usize, usize) = (g.parse().map_err(|e| format!("{e}"))?, n.parse().map_err(|e| format!("{e}"))?);
-        let mut c: Vec<&End> = ends.iter().filter(|e| e.walls == 0 && e.finish.is_some() && e.gap == g).collect();
+        let mut c: Vec<&End> = ends.iter().filter(|e| clean(e) && e.gap == g).collect();
         c.sort_by(|x, y| x.touch_x.total_cmp(&y.touch_x));
         for k in 0..n.min(c.len()) {
             let e = c[k * (c.len() - 1) / (n.max(2) - 1).max(1)];
