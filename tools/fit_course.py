@@ -214,8 +214,6 @@ COURSES = {
             205.0, "Probes flown 2026-11-05 22:49-23:30 EST: every timer start fired on the move the rule "
                    "picks with this face (docs/emc-course-rules.md).")}},
     ),
-    # as of 2026-11-07 this doesn't fit: the start area isn't one box (docs/emc-course-rules.md), so
-    # canyon has no course.json yet
     "canyon": dict(
         dimension="minecraft:ecanyon",
         tape="solver/courses/canyon/lqmbda_16.38.tas",
@@ -232,9 +230,17 @@ COURSES = {
               "2026-10-29_14-03-53.tsv.gz": "2026-10-29T14_11_24.zip",
               "2026-10-31_22-26-51.tsv.gz": "2026-11-01T00_11_20.zip",
               "2026-11-02_22-51-58.tsv.gz": "2026-11-02T23_50_07_canyon.zip",
-              "2026-11-03_23-42-16.tsv.gz": "2026-11-04T00_15_32_canyon.zip",
-              "2026-11-04_00-16-37.tsv.gz": "2026-11-04T00_31_18_canyon_pingspoof.zip"},
-        excluded={},
+              "2026-11-03_23-42-16.tsv.gz": "2026-11-04T00_15_32_canyon.zip"},
+        excluded={"2026-11-04_00-16-37.tsv.gz / 2026-11-04T00_31_18_canyon_pingspoof.zip":
+                  "ping spoofed, messages 8-10 ticks after their move: its log has no tick-end replies to set a "
+                  "lag band from, so the default band puts poses past the faces inside the start area"},
+        face_overrides={
+            "start_area": {"y_max": (
+                178.0, "A late chat leaves a pose at 177.999 in the band. At each session's usual lag, moves from "
+                       "y 177.993 don't fire and from 178.006 do (docs/emc-course-rules.md).")},
+            "finish": {"x_min": (
+                492.0, "Luna's finishes are 3-4 ticks after their move, so REPLAY_LAG's band takes in earlier poses. "
+                       "At each session's usual lag, moves from x 491.996 don't fire and from 492.004 do.")}},
     ),
     # also `--boosters-into` the hand-written test course (crates/etas/tests/data/alpine)
     "alpine": dict(

@@ -18,7 +18,7 @@ use world::World;
 const DIR: &str = env!("CARGO_MANIFEST_DIR");
 const WIDTH: u32 = 1800;
 /// Fixed so a player keeps one color on every sheet.
-const PLAYERS: [&str; 4] = ["sonicpineapple", "lqmbda", "deftenvy", "Zerelz"];
+const PLAYERS: [&str; 3] = ["sonicpineapple", "lqmbda", "deftenvy"];
 
 #[derive(Deserialize)]
 struct Run {

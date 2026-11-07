@@ -138,10 +138,17 @@ gives false contradictions.
   from something else.** academy z >= 205 (slow probes), burrowed grove finish x <= -35 and downtown
   z < -64. The last two are just what makes each course's one tape come out at its shown time, so
   that tape doesn't test them. Slow passes with `deftenvy` would.
-- **Start area** is box-like in bulk (canyon x < −266, 168 ≤ y < 177–178, z ≥ 164;
-  super classic downtown −52 ≤ x < −27, 86 ≤ y < 99, z < −64) but not one box: near
-  canyon's z ≈ 195–199 corner the −x face sits near −265.2, and landing at y = 167
-  started the timer after 300 ms airborne below 168 did not. Leaving it without gliding
-  starts the timer and kills you in the same tick.
-- **Canyon finish** is no single box, sphere or cylinder under any delay; probably a
-  union of boxes.
+- **Canyon's start area and finish are one box each, under the rules above.** Fitted 2026-11-07, 400
+  local timer starts and 141 finishes on three accounts: start area x < -266, 168 <= y < 178, z >= 164;
+  finish x >= 492, y < 5, 34 <= z < 55. The start area's faces predict the firing move at a steady lag in
+  392 of 400 (a late message the rest). The lag is 2 ticks on most sessions, 3-6 for Luna, 8-10 ping spoofed.
+  Moves that don't fire, then do: start x -266.04 to -265.996, y 167.998 to 168.008 and 177.993 to 178.006;
+  finish x 491.996 to 492.004, y 4.05 to 5.02, z 33.96 to 34.59 and 54.89 to 55.02. Not found: start x_min
+  and z_max (walls and barriers near x -294 and z 199 stop you first), finish y_min and x_max. Earlier
+  notes here called these not one box, which came from assuming the first pose outside fires.
+- **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
+  classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
+- **A kill can beat the finish.** 20 canyon attempts made a block-changing move from inside the finish
+  box and got "Your attempt lasted" instead, each with that message sooner after the move than the
+  session's usual lag, so the kill was already sent. Not every touch kills: the 16.38 s run touched at x 490.67,
+  y -9 two ticks before finishing, which `etas verify` fails on its provisional ground rule.

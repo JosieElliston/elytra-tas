@@ -1,0 +1,2916 @@
+{
+ "format": "etas-course",
+ "version": 3,
+ "name": "canyon",
+ "dimension": "minecraft:ecanyon",
+ "world": {
+  "path": "canyon.world.gz",
+  "content_sha256": "8fe902ad96e62bd2c073986293673ad2e85986c0e374bc228da8b6f64894a5df",
+  "extract": "python3 tools/extract_world.py <replays>/2026-11-02T23_50_07_canyon.zip --bounds -336 -64 -32 559 255 255 -o solver/courses/canyon/canyon.world.gz"
+ },
+ "fitted_from": {
+  "replays": [
+   {
+    "name": "2026-10-20T00_16_51_canyon.zip",
+    "sha256": "c7e8b6cc7b2cb0e06710d836e8a930c58ae84a6951d1c6a76b8517fedd68ddc2"
+   },
+   {
+    "name": "data/foreign/luna/2026-11-04_canyon.zip",
+    "sha256": "07b2d340355db2e8c864836c8b28ee538f3175474d342ef7aad9cebdb73f28a1"
+   }
+  ],
+  "logs": [
+   {
+    "name": "2026-10-20_01-24-23.tsv.gz",
+    "sha256": "0ec83519e4d885a12c0f832b159a458185f2c13619e3f4dba5b89b88d08e4c8f",
+    "same_session_as": "2026-10-20T01_25_47.zip"
+   },
+   {
+    "name": "2026-10-20_01-32-20.tsv.gz",
+    "sha256": "dd8232fd66e28515e8b7839539aabbda85ce437c2ca70223d0a8299917eb584b",
+    "same_session_as": "2026-10-20T01_32_50.zip"
+   },
+   {
+    "name": "2026-10-20_01-50-02.tsv.gz",
+    "sha256": "94b13764f6f2fb4a5fdc8592831caa43310b9176162aeb972846556e4dc329d9",
+    "same_session_as": "2026-10-20T01_58_12_canyon.zip"
+   },
+   {
+    "name": "2026-10-20_18-05-35.tsv.gz",
+    "sha256": "957427b8723d3954e387783d88ff63987c2deb7e1b98bf9280e05bd467244661",
+    "same_session_as": "2026-10-20T18_24_43.zip"
+   },
+   {
+    "name": "2026-10-29_14-03-53.tsv.gz",
+    "sha256": "2d8cbe3c84e61b2bd8ea9e7be25b2eba0d144889007a02cdaa5b999e1944b0ac",
+    "same_session_as": "2026-10-29T14_11_24.zip"
+   },
+   {
+    "name": "2026-10-31_22-26-51.tsv.gz",
+    "sha256": "542845cb306c91d0426708e87cf8b5fb71b1b5d07cd03220853e34f930823bd4",
+    "same_session_as": "2026-11-01T00_11_20.zip"
+   },
+   {
+    "name": "2026-11-02_22-51-58.tsv.gz",
+    "sha256": "be858b5f6790457fb36b331ccc210df472002fdc3732a215cbe7f9668d3a5c99",
+    "same_session_as": "2026-11-02T23_50_07_canyon.zip"
+   },
+   {
+    "name": "2026-11-03_23-42-16.tsv.gz",
+    "sha256": "bae6256e3db5b9135bd27320fd04fbbab3302e015106c720afb5fbb81f6ad19f",
+    "same_session_as": "2026-11-04T00_15_32_canyon.zip"
+   }
+  ],
+  "excluded": [
+   {
+    "name": "2026-11-04_00-16-37.tsv.gz / 2026-11-04T00_31_18_canyon_pingspoof.zip",
+    "why": "ping spoofed, messages 8-10 ticks after their move: its log has no tick-end replies to set a lag band from, so the default band puts poses past the faces inside the start area"
+   }
+  ],
+  "tool": "fit_course.py",
+  "commit": "cdad25caf370f80bc1c178284f843cb0d9672d2d",
+  "dirty": true,
+  "fitted_at": "2026-11-07 03:02:32 EST"
+ },
+ "observation": {
+  "tick_chat_lag": [
+   2,
+   3
+  ],
+  "note": "Logged sessions (2026-10-20, ~70-85 ms round trip): a timer chat on tape tick C answers the move of C-3 or C-2; replays without a log are fitted with [2, 5].",
+  "sessions": [
+   {
+    "session": "2026-10-20T00_16_51_canyon.zip",
+    "kind": "replay",
+    "note": "replay band (2, 5)"
+   },
+   {
+    "session": "data/foreign/luna/2026-11-04_canyon.zip",
+    "kind": "replay",
+    "note": "replay band (2, 5)"
+   },
+   {
+    "session": "2026-10-20_01-24-23.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 1 (min 84 ms), tick end 2 (max 138 ms); band 84..198 ms"
+   },
+   {
+    "session": "2026-10-20_01-32-20.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 0 (min 56 ms), tick end 0 (max nan ms); band 56..160 ms"
+   },
+   {
+    "session": "2026-10-20_01-50-02.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 15 (min 102 ms), tick end 15 (max 131 ms); band 102..191 ms"
+   },
+   {
+    "session": "2026-10-20_18-05-35.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 5 (min 81 ms), tick end 6 (max 159 ms); band 81..219 ms"
+   },
+   {
+    "session": "2026-10-29_14-03-53.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 0 (min 56 ms), tick end 0 (max nan ms); band 56..160 ms"
+   },
+   {
+    "session": "2026-10-31_22-26-51.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 1 (min 106 ms), tick end 3 (max 122 ms); band 106..182 ms"
+   },
+   {
+    "session": "2026-11-02_22-51-58.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 187 (min 86 ms), tick end 187 (max 160 ms); band 86..220 ms"
+   },
+   {
+    "session": "2026-11-03_23-42-16.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 46 (min 68 ms), tick end 47 (max 147 ms); band 68..207 ms"
+   }
+  ]
+ },
+ "start": {
+  "source": {
+   "path": "solver/courses/canyon/lqmbda_16.38.tas",
+   "sha256": "0d9d6ea1bf5456a2cf4d5b64704fe2c640d6b68fd982ef2dcd09a94febc5003b"
+  },
+  "pose": [
+   "c071980000000000",
+   "4065c00000000000",
+   "4067500000000000",
+   "c2b40000",
+   "00000000"
+  ],
+  "inputs": [
+   [
+    "c2b40000",
+    "3e476126",
+    "-"
+   ],
+   [
+    "c2b5f275",
+    "3f793970",
+    "-"
+   ],
+   [
+    "c2bee752",
+    "406cc35e",
+    "-"
+   ],
+   [
+    "c2e000f3",
+    "4121feef",
+    "-"
+   ],
+   [
+    "c3236786",
+    "41b003c5",
+    "WR"
+   ],
+   [
+    "c3585d54",
+    "41efe0e3",
+    "WR"
+   ],
+   [
+    "c370503f",
+    "41fc56f6",
+    "WR"
+   ],
+   [
+    "c3708217",
+    "41fac834",
+    "WR"
+   ],
+   [
+    "c36c6b58",
+    "41f16fa8",
+    "WR"
+   ],
+   [
+    "c36b4048",
+    "41efe0e6",
+    "WR"
+   ],
+   [
+    "c3688672",
+    "41f7aab2",
+    "WJR"
+   ],
+   [
+    "c361522f",
+    "420aa18e",
+    "WR"
+   ],
+   [
+    "c3598863",
+    "42196dc2",
+    "WR"
+   ],
+   [
+    "c3550df3",
+    "4222c64e",
+    "WRJ"
+   ]
+  ],
+  "glide_tick": 14,
+  "timer_tick": 149,
+  "finish_tick": 481,
+  "finish_text": "Course complete! Your time: 16.380 seconds (-0.160)"
+ },
+ "regions": {
+  "start_area": {
+   "working": {
+    "min": [
+     -294.1337679438088,
+     168.0,
+     164.0
+    ],
+    "max": [
+     -266.0,
+     178.0,
+     199.69999998807907
+    ]
+   },
+   "inner": {
+    "min": [
+     -293.1337679438088,
+     168.0076365778101,
+     164.05138323820222
+    ],
+    "max": [
+     -266.03621362514593,
+     177.9687664430674,
+     198.69999998807907
+    ]
+   },
+   "outer": {
+    "min": [
+     -357.13376794375057,
+     167.9976365778101,
+     163.70138323820254
+    ],
+    "max": [
+     -265.99621362514597,
+     177.99876644306738,
+     262.69999998802086
+    ]
+   },
+   "faces": {
+    "x_min": "assumed",
+    "x_max": "fitted",
+    "y_min": "fitted",
+    "y_max": "override",
+    "z_min": "fitted",
+    "z_max": "assumed"
+   },
+   "status": "provisional",
+   "note": "Timer starts on a move that changes the block from a pose outside. Inside: the poses before block-changing moves before each timer start, and in attempts that never started it; outside: the pose before each timer start's latest block-changing band move. 1 inside points were dropped as contradicted (a chat delayed past its lag band; `drop_contradicted`), listed in evidence.dropped. y_max is set by hand to 178.0: A late chat leaves a pose at 177.999 in the band. At each session's usual lag, moves from y 177.993 don't fire and from 178.006 do (docs/emc-course-rules.md).",
+   "evidence": {
+    "inside": 24472,
+    "outside": 357,
+    "dropped": [
+     {
+      "pos": [
+       -265.324,
+       168.411,
+       176.428
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@32167",
+      "against": "2026-10-20T00_16_51_canyon.zip@434 (timer chat @437)"
+     }
+    ]
+   }
+  },
+  "finish": {
+   "working": {
+    "min": [
+     492.0,
+     -10.0,
+     34.0
+    ],
+    "max": [
+     498.39826837380167,
+     5.0,
+     55.0
+    ]
+   },
+   "inner": {
+    "min": [
+     487.9723027842513,
+     -9.0,
+     34.59095425599653
+    ],
+    "max": [
+     497.39826837380167,
+     4.050897604477455,
+     54.89026448223827
+    ]
+   },
+   "outer": {
+    "min": [
+     487.94230278425135,
+     -73.00000000000058,
+     33.97095425599665
+    ],
+    "max": [
+     561.3982683737435,
+     5.010897604477434,
+     55.51026448223815
+    ]
+   },
+   "faces": {
+    "x_min": "override",
+    "x_max": "assumed",
+    "y_min": "assumed",
+    "y_max": "fitted",
+    "z_min": "fitted",
+    "z_max": "fitted"
+   },
+   "status": "provisional",
+   "note": "Finish on a move that changes the block from a pose inside, timer running. Inside: the pose before each finish's latest block-changing band move, or its timer-anchored move; runs that all approach one way leave inner small and the faces they don't reach assumed; outside: the poses before block-changing moves with the timer running before a finish or attempt end. 156 outside points were dropped as contradicted (a chat delayed past its lag band; `drop_contradicted`), listed in evidence.dropped. x_min is set by hand to 492.0: Luna's finishes are 3-4 ticks after their move, so REPLAY_LAG's band takes in earlier poses. At each session's usual lag, moves from x 491.996 don't fire and from 492.004 do.",
+   "evidence": {
+    "inside": 122,
+    "outside": 63299,
+    "dropped": [
+     {
+      "pos": [
+       490.26,
+       -8.432,
+       44.29
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@3468",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.598,
+       -6.795,
+       48.722
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6952",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.378,
+       -7.017,
+       48.476
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6953",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.088,
+       -7.268,
+       48.164
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6954",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.191,
+       -8.111,
+       47.226
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@7396",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.846,
+       -8.291,
+       46.926
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@7397",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.489,
+       -8.479,
+       46.597
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@7398",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.014,
+       -8.676,
+       45.716
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@33379",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.58,
+       -8.88,
+       45.759
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@33380",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.808,
+       -7.448,
+       44.379
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@2731",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.705,
+       -7.623,
+       44.365
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@2733",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.611,
+       -7.795,
+       44.338
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@2735",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.639,
+       -7.254,
+       45.458
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@6667",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.902,
+       -7.399,
+       45.399
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@6670",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.712,
+       -7.499,
+       45.333
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@6672",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.86,
+       -3.306,
+       46.261
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7552",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.156,
+       -3.403,
+       46.138
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7553",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.918,
+       -3.698,
+       45.633
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7556",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.361,
+       -3.899,
+       45.217
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7558",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.579,
+       -4.0,
+       44.997
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7559",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.802,
+       -4.102,
+       44.773
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7560",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.517,
+       -4.41,
+       44.11
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@7563",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.274,
+       -2.883,
+       42.803
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8212",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.793,
+       -3.119,
+       42.663
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8214",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.966,
+       -3.713,
+       42.852
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8219",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.152,
+       -3.834,
+       42.97
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8220",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.322,
+       -3.955,
+       43.108
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8221",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.871,
+       -4.448,
+       43.821
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8225",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.98,
+       -4.572,
+       44.034
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8226",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.255,
+       -4.943,
+       44.738
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8229",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.347,
+       -5.066,
+       44.99
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@8230",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.081,
+       -7.929,
+       44.081
+      ],
+      "source": "2026-10-20_18-05-35.tsv.gz@2277",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.348,
+       -7.378,
+       44.59
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@21724",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.048,
+       -7.998,
+       44.676
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@21725",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.665,
+       -7.619,
+       44.322
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@22474",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.399,
+       -8.273,
+       44.372
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@22475",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.413,
+       -5.927,
+       45.117
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@23049",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.733,
+       -6.008,
+       44.98
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@23050",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.697,
+       -6.258,
+       44.737
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@23053",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.704,
+       -4.962,
+       43.647
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@28930",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.998,
+       -5.502,
+       43.761
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@28935",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.731,
+       -5.84,
+       43.994
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@28938",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.989,
+       -5.953,
+       44.072
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@28939",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.646,
+       -3.784,
+       48.446
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@29516",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.475,
+       -3.778,
+       48.047
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@29518",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.841,
+       -3.782,
+       47.825
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@29519",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.779,
+       -3.822,
+       47.096
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@29522",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.837,
+       -4.977,
+       43.887
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30690",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.848,
+       -5.593,
+       43.75
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30695",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.526,
+       -5.969,
+       43.768
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30698",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.986,
+       -6.219,
+       43.868
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30700",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.207,
+       -6.344,
+       43.952
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30701",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.872,
+       -4.52,
+       45.522
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@31419",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.704,
+       -4.711,
+       45.505
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@31421",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.833,
+       -4.988,
+       45.237
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@31424",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.147,
+       -5.078,
+       45.083
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@31425",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.99,
+       -1.386,
+       44.613
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32857",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.853,
+       -1.7,
+       44.88
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32860",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.14,
+       -1.962,
+       44.926
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32862",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.452,
+       -2.979,
+       44.586
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32869",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.942,
+       -3.863,
+       44.004
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32875",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.618,
+       -4.59,
+       43.984
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32880",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.863,
+       -4.879,
+       44.133
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32882",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.318,
+       -7.874,
+       43.669
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@35381",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.86,
+       -8.305,
+       43.795
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@35384",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.618,
+       -3.574,
+       45.853
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@36953",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.845,
+       -3.687,
+       45.668
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@36956",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.254,
+       -8.243,
+       44.168
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@37737",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.416,
+       -7.856,
+       45.906
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@38263",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.452,
+       -5.202,
+       44.057
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39565",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.991,
+       -5.374,
+       43.375
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39567",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.285,
+       -5.467,
+       43.057
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39568",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.902,
+       -5.675,
+       42.599
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39570",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.376,
+       -5.928,
+       42.394
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39572",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.95,
+       -6.73,
+       42.453
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39577",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.013,
+       -6.908,
+       42.53
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39578",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.305,
+       -7.617,
+       42.977
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@39582",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.491,
+       -7.063,
+       44.199
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@48642",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.117,
+       -7.804,
+       44.286
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@48643",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.186,
+       -8.61,
+       45.481
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@62108",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.955,
+       -8.709,
+       45.504
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@62109",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.228,
+       -6.307,
+       45.975
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@63708",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.882,
+       -6.475,
+       46.389
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@63710",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.9,
+       -6.729,
+       46.776
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@63713",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.817,
+       -6.992,
+       46.799
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@63716",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.2,
+       -6.983,
+       44.42
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@65515",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.83,
+       -7.757,
+       44.501
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@65516",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.981,
+       -8.269,
+       48.462
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@19343",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.498,
+       -8.374,
+       48.258
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@19344",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.56,
+       -9.0,
+       46.751
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@20459",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.253,
+       -8.597,
+       45.56
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@25748",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.958,
+       -8.687,
+       45.595
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@25749",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.953,
+       -7.514,
+       44.77
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@1343",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.823,
+       -8.367,
+       45.017
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@1762",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.643,
+       -6.094,
+       45.356
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@2591",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.446,
+       -8.782,
+       45.367
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@5046",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.542,
+       -8.513,
+       44.77
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6080",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.158,
+       -8.361,
+       44.378
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6491",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.996,
+       -8.667,
+       46.54
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@6958",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.975,
+       -9.0,
+       45.123
+      ],
+      "source": "2026-10-20T00_16_51_canyon.zip@7402",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.253,
+       -9.0,
+       44.734
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@2402",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.078,
+       -8.864,
+       44.679
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@3412",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.813,
+       -9.0,
+       44.603
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@4041",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.517,
+       -9.0,
+       44.961
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@4864",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.427,
+       -8.843,
+       44.791
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@7282",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.165,
+       -9.0,
+       44.759
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@9817",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.838,
+       -8.857,
+       44.982
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@10540",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.644,
+       -9.0,
+       45.058
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@13571",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.677,
+       -9.0,
+       44.33
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@14049",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.761,
+       -9.0,
+       45.221
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@14691",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.115,
+       -9.0,
+       44.836
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@15721",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.038,
+       -9.0,
+       44.989
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@20560",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.966,
+       -9.0,
+       44.836
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@21034",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.008,
+       -9.0,
+       45.085
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@22416",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.537,
+       -9.0,
+       45.183
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@23415",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.633,
+       -8.809,
+       45.102
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@24291",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.217,
+       -8.913,
+       44.965
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@26331",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.164,
+       -9.0,
+       44.662
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@27068",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.728,
+       -8.813,
+       44.336
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@28616",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.819,
+       -8.609,
+       45.075
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@30359",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.916,
+       -8.907,
+       44.622
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@31248",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.015,
+       -9.0,
+       44.724
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@35011",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.819,
+       -8.802,
+       45.088
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@37242",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.092,
+       -9.0,
+       44.691
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@40752",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.466,
+       -8.949,
+       44.764
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@46575",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.901,
+       -9.0,
+       45.151
+      ],
+      "source": "data/foreign/luna/2026-11-04_canyon.zip@47214",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.174,
+       -3.335,
+       44.544
+      ],
+      "source": "2026-10-20_01-24-23.tsv.gz@703",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.183,
+       -6.444,
+       45.145
+      ],
+      "source": "2026-10-20_01-32-20.tsv.gz@583",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.581,
+       -8.825,
+       45.162
+      ],
+      "source": "2026-10-20_01-50-02.tsv.gz@9367",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.752,
+       -7.959,
+       44.171
+      ],
+      "source": "2026-10-20_18-05-35.tsv.gz@1249",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.9,
+       -8.31,
+       43.887
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@12519",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.428,
+       -6.809,
+       44.988
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@23059",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.17,
+       -7.583,
+       44.736
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@26940",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.21,
+       -8.846,
+       45.604
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@27780",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.923,
+       -6.84,
+       44.502
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@30705",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.441,
+       -5.773,
+       43.429
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@32334",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.258,
+       -6.621,
+       43.245
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@34735",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.962,
+       -9.0,
+       44.124
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@40376",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.243,
+       -9.0,
+       44.232
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@45071",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.197,
+       -8.93,
+       45.214
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@45953",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.358,
+       -6.749,
+       44.414
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@50687",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.452,
+       -6.942,
+       45.247
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@51148",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.385,
+       -7.875,
+       44.773
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@52140",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.649,
+       -8.466,
+       44.745
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@53095",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.173,
+       -8.307,
+       44.935
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@54311",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.272,
+       -7.094,
+       43.524
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@55316",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.801,
+       -7.065,
+       43.324
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@56223",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       491.467,
+       -8.057,
+       44.835
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@58921",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.651,
+       -7.418,
+       44.597
+      ],
+      "source": "2026-11-02_22-51-58.tsv.gz@67687",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.201,
+       -6.595,
+       44.717
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@17002",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.934,
+       -5.539,
+       43.809
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@17542",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.813,
+       -6.786,
+       44.683
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@18047",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       488.042,
+       -7.768,
+       45.433
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@19976",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.282,
+       -4.535,
+       45.309
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@21162",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       489.181,
+       -7.894,
+       44.686
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@21656",
+      "against": "the hull of the inside points"
+     },
+     {
+      "pos": [
+       490.418,
+       -9.0,
+       44.992
+      ],
+      "source": "2026-11-03_23-42-16.tsv.gz@33840",
+      "against": "the hull of the inside points"
+     }
+    ]
+   }
+  }
+ },
+ "rules": {
+  "timer_start": {
+   "event": "moved",
+   "when": {
+    "not": {
+     "in": "start_area"
+    }
+   },
+   "after": "start",
+   "status": "provisional",
+   "note": "see regions.start_area",
+   "evidence": {
+    "timer_starts": 357,
+    "attempts": 570
+   }
+  },
+  "finish": {
+   "event": "moved",
+   "when": {
+    "in": "finish"
+   },
+   "after": "timer_start",
+   "status": "provisional",
+   "note": "see regions.finish",
+   "evidence": {
+    "finishes": 123
+   }
+  },
+  "kill": [
+   {
+    "name": "ground",
+    "event": "any",
+    "when": {
+     "and": [
+      {
+       "field": "on_ground"
+      },
+      {
+       "not": {
+        "in": "start_area"
+       }
+      }
+     ]
+    },
+    "after": "timer_start",
+    "until": "finish",
+    "status": "provisional",
+    "note": "Conservative: any observed ground touch outside the start area kills. Logged touches with the timer running: 76 killed (reset with no item use, arriving with the glide-off), 47 survived; which touches kill isn't pinned down (single-tick bounces survived in some places and killed in others; a kill may need the server to have ended the glide). Touches before the timer start (start area) never killed or started the timer.",
+    "evidence": {
+     "killed": [
+      {
+       "pos": [
+        -289.151,
+        173.0,
+        163.068
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@309",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        -273.871,
+        167.0,
+        184.01
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@1172",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        -280.826,
+        182.0,
+        199.327
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@2234",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -265.428,
+        173.0,
+        199.042
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@4311",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        -64.785,
+        95.0,
+        112.336
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@9614",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -220.63,
+        158.0,
+        182.663
+       ],
+       "source": "2026-10-20_01-50-02.tsv.gz@9726",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        291.114,
+        23.0,
+        36.214
+       ],
+       "source": "2026-10-20_18-05-35.tsv.gz@1664",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        124.7,
+        51.0,
+        57.091
+       ],
+       "source": "2026-10-31_22-26-51.tsv.gz@1717",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        97.075,
+        58.0,
+        62.326
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@7236",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        125.516,
+        49.0,
+        53.68
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@10743",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        479.753,
+        -9.0,
+        45.505
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@12044",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -64.705,
+        95.0,
+        112.685
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@12824",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        95.083,
+        59.0,
+        60.412
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@14167",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        123.923,
+        55.0,
+        54.401
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@15614",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -168.874,
+        125.0,
+        172.393
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@15900",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -290.7,
+        174.0,
+        162.773
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@16390",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -224.184,
+        151.0,
+        174.895
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@20294",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        458.424,
+        -9.0,
+        43.015
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@20857",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        309.905,
+        22.0,
+        34.891
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@21254",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -58.915,
+        95.0,
+        118.987
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@22007",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        96.165,
+        59.0,
+        59.986
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@24036",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        310.605,
+        22.0,
+        36.127
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@24541",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        125.933,
+        55.0,
+        53.21
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@24996",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        479.26,
+        -9.0,
+        43.879
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@25504",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        457.685,
+        -9.0,
+        44.038
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@28375",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        -65.623,
+        95.0,
+        114.285
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@30159",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -59.535,
+        95.0,
+        119.076
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@33769",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        128.858,
+        50.0,
+        52.649
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@34128",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        489.912,
+        -9.0,
+        43.932
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@35389",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        359.903,
+        8.0,
+        38.081
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@35928",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        128.428,
+        50.0,
+        52.058
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@36267",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -58.027,
+        95.0,
+        120.748
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@38880",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        293.226,
+        23.0,
+        33.207
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@40807",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        -62.495,
+        96.0,
+        120.192
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@41441",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        478.929,
+        -9.0,
+        44.619
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@41907",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        470.628,
+        -9.0,
+        41.9
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@42395",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        487.886,
+        -9.0,
+        45.704
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@43253",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        331.719,
+        15.0,
+        31.275
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@43778",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        477.309,
+        -9.0,
+        44.834
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@44605",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -65.629,
+        95.0,
+        114.3
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@46774",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -59.475,
+        95.0,
+        118.832
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@48136",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        476.303,
+        -9.0,
+        44.525
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@49367",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        128.268,
+        50.0,
+        52.073
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@50206",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        94.348,
+        58.0,
+        57.433
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@51672",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        301.013,
+        23.0,
+        36.13
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@53689",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -65.67,
+        95.0,
+        114.281
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@54592",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -65.472,
+        95.0,
+        114.243
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@54849",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        304.462,
+        23.0,
+        37.068
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@55726",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        306.538,
+        23.0,
+        39.272
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@56643",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        125.269,
+        49.0,
+        53.3
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@57019",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        306.798,
+        23.0,
+        38.395
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@58107",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -58.816,
+        95.0,
+        118.909
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@58449",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        485.121,
+        -7.0,
+        43.577
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@59874",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        486.075,
+        -9.0,
+        44.709
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@60349",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        308.77,
+        23.0,
+        40.236
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@60766",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        482.604,
+        -9.0,
+        45.923
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@61489",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        124.932,
+        49.0,
+        54.711
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@62722",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -58.797,
+        95.0,
+        119.361
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@64370",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -73.838,
+        105.0,
+        127.315
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@64596",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -81.194,
+        60.0,
+        123.188
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@64852",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -92.391,
+        69.0,
+        133.424
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@65024",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        308.925,
+        23.0,
+        41.834
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@66641",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        94.852,
+        59.0,
+        59.571
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@69372",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -65.609,
+        96.0,
+        113.132
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@69663",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -60.909,
+        108.0,
+        154.866
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@8858",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        166.561,
+        43.0,
+        20.987
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@14694",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        -75.3,
+        98.0,
+        128.466
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@15468",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -219.453,
+        140.0,
+        173.734
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@20670",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        125.212,
+        49.0,
+        53.3
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@27793",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        486.415,
+        -9.0,
+        45.23
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@28732",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        487.916,
+        -9.0,
+        45.888
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@30939",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        -57.703,
+        95.0,
+        120.682
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@31231",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        323.84,
+        18.0,
+        31.042
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@32438",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        296.757,
+        23.0,
+        32.021
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@32859",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        124.433,
+        51.0,
+        50.554
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@33218",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        442.7,
+        -9.0,
+        40.7
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@39851",
+       "ticks": 2
+      }
+     ],
+     "survived": [
+      {
+       "pos": [
+        -289.276,
+        174.0,
+        170.186
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@921",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -292.698,
+        175.5,
+        164.3
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@936",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -292.521,
+        175.5,
+        164.332
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@941",
+       "ticks": 6
+      },
+      {
+       "pos": [
+        -288.371,
+        175.5,
+        166.736
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@959",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -285.675,
+        175.5,
+        170.505
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@970",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -279.676,
+        174.0,
+        174.552
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@984",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.703,
+        -8.5,
+        44.232
+       ],
+       "source": "2026-10-20T00_16_51_canyon.zip@3470",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        490.295,
+        -9.0,
+        44.94
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@8156",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        486.374,
+        -9.0,
+        44.695
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@9816",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        489.644,
+        -9.0,
+        45.058
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@13571",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        484.992,
+        -9.0,
+        44.075
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@14047",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        488.95,
+        -9.0,
+        45.048
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@14690",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        487.415,
+        -9.0,
+        44.432
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@17970",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        487.194,
+        -9.0,
+        44.927
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@22415",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        489.164,
+        -9.0,
+        44.662
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@27068",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        488.805,
+        -9.0,
+        44.847
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@30358",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.7,
+        -9.0,
+        45.668
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@33381",
+       "ticks": 5
+      },
+      {
+       "pos": [
+        488.015,
+        -9.0,
+        44.724
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@35011",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        487.159,
+        -9.0,
+        44.791
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@39896",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        488.092,
+        -9.0,
+        44.691
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@40752",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        487.786,
+        -9.0,
+        44.651
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@43707",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        486.887,
+        -9.0,
+        44.412
+       ],
+       "source": "data/foreign/luna/2026-11-04_canyon.zip@45048",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.71,
+        -8.5,
+        44.221
+       ],
+       "source": "2026-10-20_18-05-35.tsv.gz@2279",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -292.7,
+        175.5,
+        164.3
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@6961",
+       "ticks": 17
+      },
+      {
+       "pos": [
+        -289.16,
+        175.5,
+        165.695
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@6993",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -283.706,
+        174.0,
+        170.959
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@7011",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.706,
+        -8.5,
+        44.783
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@21727",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.704,
+        -8.5,
+        44.455
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@22477",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        -286.721,
+        174.0,
+        189.808
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@27955",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        -289.63,
+        174.0,
+        181.791
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@27972",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -285.758,
+        174.0,
+        174.373
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@27987",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        -292.553,
+        175.5,
+        164.3
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@33145",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        -292.495,
+        175.5,
+        164.3
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@33150",
+       "ticks": 10
+      },
+      {
+       "pos": [
+        492.715,
+        -8.5,
+        44.456
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@37739",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        492.7,
+        -9.0,
+        46.114
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@38265",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        492.7,
+        -9.0,
+        46.556
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@38270",
+       "ticks": 75
+      },
+      {
+       "pos": [
+        -280.389,
+        174.0,
+        174.494
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@38613",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        492.707,
+        -8.5,
+        44.421
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@48645",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        492.767,
+        -8.5,
+        44.729
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@48650",
+       "ticks": 7
+      },
+      {
+       "pos": [
+        492.712,
+        -8.5,
+        45.547
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@62112",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        492.708,
+        -8.5,
+        44.649
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@65518",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        492.766,
+        -8.5,
+        44.945
+       ],
+       "source": "2026-11-02_22-51-58.tsv.gz@65523",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        493.7,
+        -9.0,
+        47.3
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@19350",
+       "ticks": 23
+      },
+      {
+       "pos": [
+        484.566,
+        -9.0,
+        46.577
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@20457",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        492.7,
+        -9.0,
+        46.682
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@20461",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        492.714,
+        -8.5,
+        45.672
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@25753",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        492.757,
+        -8.5,
+        45.7
+       ],
+       "source": "2026-11-03_23-42-16.tsv.gz@25756",
+       "ticks": 19
+      }
+     ],
+     "unknown": 24,
+     "start_area_touches": 2625
+    }
+   }
+  ]
+ },
+ "ground_allowed": [
+  "start_area"
+ ],
+ "boosters": []
+}
