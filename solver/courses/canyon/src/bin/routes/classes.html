@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;color:var(--foreground);font-family:var(--font-sans);font-size:13px}label{display:inline-flex;gap:6px;align-items:center}select,input,button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:5px;padding:5px}input[type=range]{width:110px;padding:0}input[type=checkbox]{accent-color:var(--primary)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.small{font-size:12px;color:var(--muted-foreground)}#feature{max-width:100%;flex:1}#legend{gap:6px}#legend button{padding:4px 8px;cursor:pointer}#legend button.dim{opacity:.4}svg{width:100%;height:auto;display:block;border-radius:var(--radius);background:#b9cbd7}svg polyline{fill:none;stroke-linecap:round;stroke-linejoin:round}#status{min-height:18px}h4{margin:12px 0 4px;font-weight:600}#inspector{margin:4px 0;min-height:17px}
+</style></head><body>
+<div class=row><label>View <select id=view><option value=1>Branches close-up</option><option value=0>Whole tree stretch</option></select></label><label>Flights <select id=source><option value=proposal>Proposals (88)</option><option value=local>Constructed segments (106 saved)</option><option value=verified>Verified flights (106 · both methods)</option><option value=all>All stages</option></select></label></div>
+<div class=row><label>Color by <select id=mode><option value=obstacle>Selected obstacle</option><option value=regime selected>Active branch regime</option></select></label><label>Relevance distance <input id=distance type=range min=.05 max=.5 step=.01 value=.15><b id=distLabel></b></label></div>
+<div class=row id=obstacleRow><select id=feature></select></div>
+<div class=row id=regimeRow style="display:none"><label>Isolate <select id=regime></select></label></div>
+<div class=row><label><input type=checkbox id=inactive checked>Show inactive paths</label><label><input type=checkbox id=outline checked>Highlight obstacle</label></div>
+<div id=status></div><div class=row id=legend></div>
+<svg id=scene viewBox="0 0 1400 950"><image id=background width=1400 height=950></image><g id=paths></g><g id=box></g></svg>
+<div id=inspector class=small>Hover a path for its name.</div>
+<p class=small>Gray = obstacle farther than the relevance distance, so it contributes no side label. Active-regime colors group identical sets of nearby obstacle faces; this is a clearance-based approximation to binding constraints, not a homotopy classification. Click a legend item to isolate it. Lines are an x-ray overlay of the actual L moves. Proposals include all 88; construction tested the first 60. Constructed segments show the saved exits, not every tested frontier state.</p>
+<script>const D=DATA;
+const BG=BACKGROUNDS;
+const $=s=>document.getElementById(s),NS='http://www.w3.org/2000/svg';
+const faceNames=['near −x face','near +x face','near underside','near top','near −z side','near +z side','inactive / irrelevant'];
+const faceColors=['#e177ff','#ab76ff','#ffcf3a','#00dc9a','#ff4c91','#00caff','#607888'];
+const features=D.features;let activeLegend=null;
+for(const f of features){let o=document.createElement('option');o.value=f.id;o.textContent=`#${f.id}  (${f.min.map(v=>+v.toFixed(2)).join(', ')}) → (${f.max.map(v=>+v.toFixed(2)).join(', ')})`;$("feature").append(o);}
+$('feature').value=features.find(f=>f.min[0]>=113&&f.max[0]<=131).id;
+function svg(tag,attrs){let e=document.createElementNS(NS,tag);for(let k in attrs)e.setAttribute(k,attrs[k]);return e;}
+function render(reset=true){if(reset)activeLegend=null;
+ let view=D.views[+$('view').value],source=$('source').value,mode=$('mode').value,threshold=+$('distance').value,feature=features[+$('feature').value];
+ $('distLabel').textContent=threshold.toFixed(2)+' b';$('obstacleRow').style.display=mode==='obstacle'?'flex':'none';$('regimeRow').style.display=mode==='regime'?'flex':'none';$('background').setAttribute('href',BG[+$('view').value]);
+ let ids=D.routes.map((r,i)=>i).filter(i=>source==='all'||D.routes[i].source===source),labels={},groups=[];
+ if(mode==='regime'){
+  let relevant=features.filter(f=>f.min[0]>=113&&f.max[0]<=131),map=new Map();
+  for(let i=0;i<D.routes.length;i++){let key=relevant.filter(f=>f.relations[i][0]<=threshold).map(f=>f.id+':'+f.relations[i][1]).join('|');if(!map.has(key))map.set(key,[]);map.get(key).push(i);}
+  groups=[...map.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([key,list],c)=>({id:c,label:key?'R'+(c+1):'inactive at all branches',count:list.length,color:key?`hsl(${(c*137.508)%360} 90% 60%)`:'#607888',list,key}));
+  for(let g of groups)for(let i of g.list)labels[i]=g.id;
+  groups=groups.map(g=>({...g,count:g.list.filter(i=>ids.includes(i)).length})).filter(g=>g.count);
+  let old=$('regime').value;$('regime').replaceChildren();let all=document.createElement('option');all.value='all';all.textContent='All '+groups.length+' regimes';$('regime').append(all);
+  for(let g of groups){let o=document.createElement('option');o.value=g.id;o.textContent=`${g.label} · ${g.count} flights${g.key?' · '+g.key.split('|').length+' active features':''}`;$('regime').append(o);}
+  if(!reset&&[...$('regime').options].some(o=>o.value===old))$('regime').value=old;
+ }else{
+  for(let i of ids)labels[i]=feature.relations[i][0]<=threshold?feature.relations[i][1]:6;
+  groups=faceNames.map((label,c)=>({id:c,label,color:faceColors[c],count:ids.filter(i=>labels[i]===c).length})).filter(g=>g.count);
+ }
+ $('status').textContent=mode==='obstacle'?`${ids.length} flights · ${ids.filter(i=>labels[i]!==6).length} near this obstacle; the rest have no side constraint`:`${ids.length} flights · ${groups.length} active-face regimes on branches x=113…130`;
+ $('legend').replaceChildren();for(let g of groups.slice(0,mode==='obstacle'?7:12)){let b=document.createElement('button');b.textContent=`${g.label} (${g.count})`;b.style.borderColor=g.color;b.style.color=g.color;if(activeLegend!==null&&activeLegend!==g.id)b.className='dim';b.onclick=()=>{activeLegend=activeLegend===g.id?null:g.id;draw();};$('legend').append(b);}
+ function draw(){
+  $('paths').replaceChildren();$('box').replaceChildren();
+  for(let i of ids){let c=labels[i],g=groups.find(g=>g.id===c),inactive=mode==='obstacle'?c===6:!g.key;
+   if(inactive&&!$('inactive').checked)continue;
+   let isolate=mode==='regime'&&$('regime').value!=='all'?+$('regime').value:activeLegend;
+   if(isolate!==null&&c!==isolate)continue;
+   let p=svg('polyline',{points:view.routes[i].points,stroke:g.color,'stroke-width':inactive?1.5:3,'opacity':inactive?.18:.85});
+   p.onmouseenter=()=>{$('inspector').textContent=D.routes[i].name+' · '+D.routes[i].source+' · '+g.label+(mode==='obstacle'?' · clearance '+feature.relations[i][0].toFixed(3)+' b':'');p.setAttribute('stroke-width',6);};p.onmouseleave=()=>p.setAttribute('stroke-width',inactive?1.5:3);$('paths').append(p);
+  }
+  if(mode==='obstacle'&&$('outline').checked)for(let line of view.outlines[feature.id])$('box').append(svg('polyline',{points:line.map(p=>p.join(',')).join(' '),stroke:'#fff','stroke-width':3,'stroke-dasharray':'7 5'}));
+ }
+ draw();$('regime').onchange=()=>draw();
+}
+for(let id of ['view','source','mode','feature','distance','inactive','outline'])$(id).oninput=()=>render();
+render();
+</script></body></html>
