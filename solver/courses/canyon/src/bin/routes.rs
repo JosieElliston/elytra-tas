@@ -23,6 +23,8 @@
 //! retaining COUNT exits by local geometry and velocity coverage.
 //! `full-population-render` renders local routes and empirical crossing clouds;
 //! `full-population-refine COUNT` repeats global refinement of reconstructed routes.
+//! `start-values COUNT` attaches observed/augmented crossing states to the verified
+//! flight bank, then optimizes each fixed-start continuation over the full map.
 //!
 //! Artifacts in runs/routes/: generic plans (*.plan.json), port trajectories,
 //! candidate classifications and measurements (summary.json). Search failures are
@@ -61,6 +63,8 @@ mod cutview;
 mod fullmap;
 #[path = "routes/segments.rs"]
 mod segments;
+#[path = "routes/values.rs"]
+mod values;
 
 const MARGIN: f64 = 0.03;
 const KEEP: f64 = 0.015;
@@ -952,6 +956,7 @@ fn run() -> Result<(), String> {
         "full-population-refine",
         "full-population-density",
         "full-population-render",
+        "start-values",
     ]
     .contains(&mode)
     {
@@ -970,6 +975,9 @@ fn run() -> Result<(), String> {
     let dir = root.join("runs/routes");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let (course, world) = Course::load(&root.join("course.json"))?;
+    if mode == "start-values" {
+        return values::run(&course, &world, &root.join("runs"), count);
+    }
     let rec = Trajectory::read(&root.join("runs/probe_base.traj.jsonl"))?;
     let pts: Vec<_> = rec
         .rows

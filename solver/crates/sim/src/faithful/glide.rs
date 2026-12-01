@@ -125,6 +125,21 @@ impl Faithful {
         k: &Look,
         keys: Keys,
     ) -> Result<GlideTick, Event> {
+        self.step_glide_with_aerodynamics(world, s, k, keys, |v| self.elytra(v, k).0)
+    }
+
+    /// Experimental aerodynamics with faithful collision, jumping, and bookkeeping.
+    /// The callback receives the velocity after zeroing and any ground jump, and
+    /// returns the velocity to move by. Unlike `step_glide`, this is not the game
+    /// unless the callback implements the faithful elytra update.
+    pub fn step_glide_with_aerodynamics(
+        &self,
+        world: &World,
+        s: &GlideState,
+        k: &Look,
+        keys: Keys,
+        aerodynamics: impl FnOnce([f64; 3]) -> [f64; 3],
+    ) -> Result<GlideTick, Event> {
         debug_assert!(!keys.sneak, "sneak is not modeled while gliding");
         let pos = s.pos;
         let bb = player_box(pos);
@@ -157,7 +172,8 @@ impl Faithful {
         }
         // `travelFallFlying`
         collide::check_climbable(world, pos)?;
-        let (v, h_before) = self.elytra(v, k);
+        let h_before = (v[0] * v[0] + v[2] * v[2]).sqrt();
+        let v = aerodynamics(v);
         // `Entity.move`
         let movement = collide::collide_step(world, pos, &bb, v, s.on_ground)?;
         let len = movement[0] * movement[0] + movement[1] * movement[1] + movement[2] * movement[2];

@@ -911,7 +911,7 @@ pub(super) fn run(
     Err("unknown fullmap mode".into())
 }
 
-fn finish_goals(course: &Course) -> Result<Vec<Goal>, String> {
+pub(super) fn finish_goals(course: &Course) -> Result<Vec<Goal>, String> {
     Ok(course
         .region("finish")?
         .boxes()

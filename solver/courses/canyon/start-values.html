@@ -1,0 +1,124 @@
+<div id="canyon-exit-values">
+<style>
+#canyon-exit-values { color:var(--foreground);font-family:var(--font-sans); }
+#canyon-exit-values h3 { font-size:1em;font-weight:500;margin:12px 0 6px; }
+#canyon-exit-values .controls {display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:8px 0;}
+#canyon-exit-values label {display:inline-flex;align-items:center;gap:6px;}
+#canyon-exit-values select {max-width:230px;}
+#canyon-exit-values input[type=range] {width:110px;}
+#canyon-exit-values .secondary {color:var(--muted-foreground);font-size:0.9em;}
+#canyon-exit-values .legend {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;}
+#canyon-exit-values .scale-key {display:inline-flex;align-items:center;gap:8px;}
+#canyon-exit-values .ramp {width:150px;height:9px;background:linear-gradient(90deg,var(--chart-1),var(--chart-4));}
+#canyon-exit-values .key {color:var(--muted-foreground);}
+#canyon-exit-values .details {min-height:48px;line-height:1.5;margin:8px 0;overflow-wrap:anywhere;}
+#canyon-exit-values .plot3 {height:495px;width:100%;}
+#canyon-exit-values .lower {display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+#canyon-exit-values .plot2 {height:335px;width:100%;}
+#canyon-exit-values .lower>div {min-width:0;}
+#canyon-exit-values .modebar {background:transparent!important;}
+@media(max-width:630px) {#canyon-exit-values .lower {grid-template-columns:1fr;} #canyon-exit-values .plot3{height:350px;}}
+</style>
+<div class="legend"><strong style="font-weight:500">Best verified full-map time</strong><span class="scale-key"><span id="cev-fast"></span><span class="ramp"></span><span id="cev-slow"></span></span><span class="key">○ front · ◇ bottom · gray: unvalued</span></div>
+<div class="controls">
+<label>Velocity segment <input id="cev-scale" type="range" min="1" max="10" value="4" step="1"><output id="cev-scale-label">4 ticks</output></label>
+<label><input id="cev-room" type="checkbox" checked> Room geometry</label>
+<label><input id="cev-unknown" type="checkbox" checked> Unvalued exits</label>
+<label>Inspect <select id="cev-pick" aria-label="Inspect a valued exit state"></select></label>
+</div>
+<div id="cev-counts" class="secondary"></div>
+<div id="cev-3d" class="plot3" role="img" aria-label="Rotatable 3D view of Canyon exit states, velocity segments, front and bottom startbox faces, and start-room collision geometry"></div>
+<div class="secondary">Drag to orbit · click an exit to show its last hop. Dot = boundary crossing; segment = exit velocity × chosen ticks.</div>
+<div id="cev-detail" class="details" aria-live="polite"></div>
+<div class="lower">
+<div><h3>Front face · x = −266</h3><div id="cev-front" class="plot2" role="img" aria-label="Front-face crossing positions by lateral z and height y, colored by optimized time"></div></div>
+<div><h3>Last-hop span vs. achieved time</h3><div id="cev-hop" class="plot2" role="img" aria-label="Best verified full-map time versus horizontal distance of the last hop, for valued exit states"></div></div>
+</div>
+<div class="secondary">Colors are empirical upper bounds for tick-end states, placed at their axis-ordered boundary crossings. Gray does not mean slow. Matching uses only recording round-off tolerance.</div>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>
+(async()=>{
+const root=document.getElementById('canyon-exit-values');
+if(!getComputedStyle(document.documentElement).getPropertyValue('--foreground').trim()){
+ document.documentElement.style.colorScheme='light dark';
+ const fallback={'--foreground':'CanvasText','--muted-foreground':'GrayText','--border':'GrayText','--popover':'Canvas','--chart-1':'AccentColor','--chart-3':'Mark','--chart-4':'color-mix(in srgb, AccentColor 35%, CanvasText)','--font-sans':'system-ui'};
+ for(const [key,value] of Object.entries(fallback))document.documentElement.style.setProperty(key,value);
+}
+
+const D=__START_VALUES_DATA__;
+const el=id=>root.querySelector('#cev-'+id);
+const valued=D.points.filter(p=>p.ticks!==null), front=D.points.filter(p=>p.face==='front');
+const tmin=Math.min(...valued.map(p=>p.ticks)),tmax=Math.max(...valued.map(p=>p.ticks));
+const seconds=t=>(t/20).toFixed(2)+' s';
+el('fast').textContent=seconds(tmin);el('slow').textContent=seconds(tmax);
+el('counts').textContent=`${D.valued} valued states · ${D.points.length-D.valued} unvalued states · recorded exits: ${D.observed_faces.front} front / ${D.observed_faces.bottom} bottom`;
+let selected=valued.reduce((a,b)=>a.ticks<=b.ticks?a:b).index;
+let scale=4,room=true,unknown=true;
+const saved=window.openai?.widgetState?.privateContent;
+if(saved&&D.points[saved.selected]) {selected=saved.selected;scale=saved.scale||4;room=saved.room!==false;unknown=saved.unknown!==false;}
+el('scale').value=scale;el('scale-label').textContent=scale+' ticks';el('room').checked=room;el('unknown').checked=unknown;
+const empty=document.createElement('option');empty.value='';empty.textContent='Unvalued exit selected';empty.disabled=true;el('pick').append(empty);
+for(const p of [...valued].sort((a,b)=>a.ticks-b.ticks)){const option=document.createElement('option');option.value=p.index;option.textContent=seconds(p.ticks)+' · hop '+(p.hop===null?'?':p.hop.toFixed(1))+' · '+p.face+(p.delays?' · loss ['+p.delays.join(',')+']':'');el('pick').append(option);}
+el('pick').value=selected;
+
+const cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});
+function color(token){cx.clearRect(0,0,1,1);cx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue(token).trim();cx.fillRect(0,0,1,1);return [...cx.getImageData(0,0,1,1).data].slice(0,3);}
+const rgb=c=>'rgb('+c.join(',')+')';
+let theme;
+function colors(){theme={ink:rgb(color('--foreground')),muted:rgb(color('--muted-foreground')),grid:rgb(color('--border')),fast:color('--chart-1'),slow:color('--chart-4'),highlight:rgb(color('--chart-3'))};}
+colors();
+function fill(p){if(p.ticks===null)return theme.muted;const w=(p.ticks-tmin)/Math.max(1,tmax-tmin);return rgb(theme.fast.map((v,j)=>Math.round(v*(1-w)+theme.slow[j]*w)));}
+const coord=p=>[p[0],p[2],p[1]];
+function hover(p){return `${p.ticks===null?'Unvalued':seconds(p.ticks)+' · '+p.ticks+' ticks'}<br>${p.face} exit · ${p.provenance}<br>v = (${p.state.slice(3).map(v=>v.toFixed(3)).join(', ')}) blocks/tick<br>speed ${p.speed.toFixed(3)} blocks/tick${p.hop!==null?'<br>last hop '+p.hop.toFixed(1)+' blocks · '+p.air_ticks+' ticks · launch y='+p.launch_y.toFixed(1):''}`;}
+function showDetail(){const p=D.points[selected];el('pick').value=p.ticks===null?'':selected;el('detail').replaceChildren();const first=document.createElement('div');first.textContent=`${p.ticks===null?'Unvalued':seconds(p.ticks)+' / '+p.ticks+' ticks'} · ${p.face} exit · speed ${p.speed.toFixed(3)} blocks/tick${p.hop!==null?' · last hop '+p.hop.toFixed(1)+' blocks / '+p.air_ticks+' ticks · launch y '+p.launch_y.toFixed(1):''}`;el('detail').append(first);const second=document.createElement('div');second.className='secondary';second.textContent=p.id+(p.delays?' · glide-loss ticks ['+p.delays.join(', ')+']':'');el('detail').append(second);}
+function glyphs(points,isValued){const x=[],y=[],z=[],text=[],customdata=[],sizes=[],symbols=[],lineColors=[],markerColors=[];
+ for(const p of points){const a=coord(p.anchor),b=coord(p.anchor.map((v,j)=>v+p.state[j+3]*scale)),c=fill(p);
+  for(const q of [a,b]){x.push(q[0]);y.push(q[1]);z.push(q[2]);text.push(hover(p));customdata.push(p.index);sizes.push(q===a?(isValued?6:2.5):(isValued?2:0));symbols.push(q===a&&p.face==='bottom'?'diamond':'circle');markerColors.push(c);lineColors.push(c);}
+  x.push(null);y.push(null);z.push(null);text.push('');customdata.push(p.index);sizes.push(0);symbols.push('circle');markerColors.push(c);lineColors.push(c);
+ }
+ return {type:'scatter3d',mode:'lines+markers',x,y,z,text,customdata,hovertemplate:'%{text}<extra></extra>',showlegend:false,opacity:isValued?1:.28,
+  line:{color:isValued?lineColors:theme.muted,width:isValued?4:1},marker:{color:markerColors,size:sizes,symbol:symbols,line:{width:0}}};
+}
+function mesh(fence){const x=[],y=[],z=[],i=[],j=[],k=[];
+ for(const b of D.boxes.filter(b=>b.fence===fence)){const start=x.length;const vertices=[];for(let a=0;a<8;a++){const q=coord([a&1?b.max[0]:b.min[0],a&2?b.max[1]:b.min[1],a&4?b.max[2]:b.min[2]]);x.push(q[0]);y.push(q[1]);z.push(q[2]);vertices.push(q);}
+  for(const [a,c,d] of [[0,1,3],[0,3,2],[4,6,7],[4,7,5],[0,4,5],[0,5,1],[2,3,7],[2,7,6],[0,2,6],[0,6,4],[1,5,7],[1,7,3]]){i.push(start+a);j.push(start+c);k.push(start+d);}
+ }
+ return {type:'mesh3d',x,y,z,i,j,k,color:fence?theme.ink:theme.muted,opacity:room?(fence?.23:.08):0,flatshading:true,hoverinfo:'skip',showlegend:false};
+}
+function faceLines(){const b=D.bounds,lines=[
+ [[b.max[0],b.min[1],b.min[2]],[b.max[0],b.max[1],b.min[2]],[b.max[0],b.max[1],b.max[2]],[b.max[0],b.min[1],b.max[2]],[b.max[0],b.min[1],b.min[2]]],
+ [[b.min[0],b.min[1],b.min[2]],[b.max[0],b.min[1],b.min[2]],[b.max[0],b.min[1],b.max[2]],[b.min[0],b.min[1],b.max[2]],[b.min[0],b.min[1],b.min[2]]]];
+ const x=[],y=[],z=[];for(const line of lines){for(const p of line){const q=coord(p);x.push(q[0]);y.push(q[1]);z.push(q[2]);}x.push(null);y.push(null);z.push(null);}
+ return {type:'scatter3d',mode:'lines',x,y,z,line:{color:theme.muted,width:2},hoverinfo:'skip',showlegend:false};}
+const config={responsive:true,displayModeBar:false,scrollZoom:true};
+const axis=title=>({title:{text:title,font:{color:theme.ink,size:12}},color:theme.ink,gridcolor:theme.grid,zeroline:false,showbackground:false,tickfont:{size:11},nticks:4});
+function base(){return {paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{color:theme.ink,family:getComputedStyle(root).fontFamily,size:12},margin:{l:58,r:18,t:12,b:55},showlegend:false,hoverlabel:{bgcolor:rgb(color('--popover')),font:{color:theme.ink}},uirevision:'canyon-values'};}
+function markerTrace(points,which){return {type:'scatter',mode:'markers',x:points.map(p=>which==='front'?p.anchor[2]:p.hop),y:points.map(p=>which==='front'?p.anchor[1]:p.ticks/20),customdata:points.map(p=>p.index),text:points.map(hover),hovertemplate:'%{text}<extra></extra>',showlegend:false,marker:{color:points.map(fill),size:points.map(p=>p.ticks===null?5:11),opacity:points.map(p=>p.ticks===null?.28:1),symbol:points.map(p=>p.face==='bottom'?'diamond':'circle'),line:{width:points.map(p=>p.index===selected?2:0),color:theme.ink}}};}
+function render(){
+ const p=D.points[selected],tail=p.path.map(coord),tip=coord(p.anchor);
+ const traces=[mesh(false),mesh(true),faceLines(),glyphs(unknown?D.points.filter(p=>p.ticks===null):[],false),glyphs(valued,true),
+  {type:'scatter3d',mode:'lines',x:tail.map(p=>p[0]),y:tail.map(p=>p[1]),z:tail.map(p=>p[2]),line:{color:theme.highlight,width:5},hoverinfo:'skip',showlegend:false},
+  {type:'scatter3d',mode:'markers',x:[tip[0]],y:[tip[1]],z:[tip[2]],marker:{size:10,symbol:'circle-open',color:theme.ink,line:{width:2}},hoverinfo:'skip',showlegend:false}];
+ const b=D.bounds;
+ const zoom=el('3d').clientWidth<500?1.65:1;
+ const layout={...base(),margin:{l:0,r:0,t:6,b:0},scene:{xaxis:{...axis('Forward x · blocks'),range:[b.min[0]-2,b.max[0]+9]},yaxis:{...axis('Lateral z · blocks'),range:[b.min[2]-2,b.max[2]+2]},zaxis:{...axis('Height y · blocks'),range:[b.min[1]-1,b.max[1]+.5]},aspectmode:'data',camera:{eye:{x:1.35*zoom,y:1.4*zoom,z:.85*zoom},up:{x:0,y:0,z:1}},dragmode:'orbit',bgcolor:'rgba(0,0,0,0)'}};
+ const ps=front.filter(p=>unknown||p.ticks!==null);
+ const frontLayout={...base(),xaxis:{...axis('Lateral z · blocks'),range:[b.min[2]-1,b.max[2]+1]},yaxis:{...axis('Height y · blocks'),range:[b.min[1]-.3,b.max[1]+.3]},annotations:[{x:b.max[2],y:b.min[1],text:'bottom boundary',showarrow:false,xanchor:'right',yanchor:'bottom',font:{size:11,color:theme.muted}}],shapes:[{type:'line',x0:b.min[2],x1:b.max[2],y0:b.min[1],y1:b.min[1],line:{color:theme.grid,width:1}}]};
+ const hops=valued.filter(p=>p.hop!==null);
+ const hopLayout={...base(),xaxis:axis('Last-hop horizontal span · blocks'),yaxis:{...axis('Best full-map time · seconds'),range:[tmin/20-.04,tmax/20+.04]},annotations:[{xref:'paper',yref:'paper',x:1,y:1,text:'valued states only',showarrow:false,xanchor:'right',font:{size:11,color:theme.muted}}]};
+ showDetail();
+ return Promise.all([Plotly.react(el('3d'),traces,layout,config),Plotly.react(el('front'),[markerTrace(ps,'front')],frontLayout,config),Plotly.react(el('hop'),[markerTrace(hops,'hop')],hopLayout,config)]);
+}
+function remember(){window.openai?.setWidgetState?.({modelContent:{selected:D.points[selected].id},privateContent:{selected,scale,room,unknown}})?.catch(()=>{});}
+await render();
+for(const id of ['3d','front','hop'])el(id).on('plotly_click',event=>{const index=event.points.find(p=>Number.isInteger(p.customdata))?.customdata;if(index!==undefined){selected=index;render();remember();}});
+el('pick').onchange=()=>{selected=+el('pick').value;render();remember();};
+el('scale').oninput=()=>{scale=+el('scale').value;el('scale-label').textContent=scale+' ticks';render();remember();};
+el('room').onchange=()=>{room=el('room').checked;render();remember();};
+el('unknown').onchange=()=>{unknown=el('unknown').checked;render();remember();};
+new ResizeObserver(()=>{for(const id of ['3d','front','hop'])Plotly.Plots.resize(el(id));}).observe(root);
+new MutationObserver(()=>{colors();render();}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+console.info('exit-values-ready',JSON.stringify({states:D.points.length,valued:D.valued,front:D.observed_faces.front,bottom:D.observed_faces.bottom}));
+})().catch(e=>{document.getElementById('canyon-exit-values').append('Plot failed: '+e.message);console.error(e);});
+</script>
+</div>
