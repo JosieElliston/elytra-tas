@@ -168,8 +168,18 @@ gives false contradictions.
   ~70 ms mean bursts.
 - **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
-- **The ground kill isn't sent at the touch: a check every 5 server ticks sends it, and it kills a
-  player who isn't gliding then.** Nothing is in flight before then, so reaching a spared place first
+- **The ground kill now runs every server tick: a touch outside the finish kills on the tick after
+  the touch's, so only a slide of 1 tick into the finish counts, and redeploying never saves a
+  touch.** EMC fixed the 5-tick check after lqmbda's bug report of 2026-11-07. Rerun of the two
+  probes below, canyon, deftenvy, 2026-12-01 18:00-18:07 EST, ~145 ms touch to glide-off, the same plans
+  queued (`k00`-`k21` in `queue/done/`): slides with 1 tick from the touch to the finish finished 3 of
+  3; 2, 3, 4, 5 and 6 ticks were killed 3/3, 2/2, 2/2, 2/2 and 1/1, and the redeploys and their
+  controls 9 of 9. Every kill chat came 126-146 ms after the touch's move went out, just before that
+  touch's glide-off (the old check spread it over ~50 ms steps up to 4 ticks later), so the
+  redeploys never got to press. The three bullets below describe the old 5-tick check; their
+  measurements still read old logs and replays.
+- **Until the fix (2026-11-07 or later, by 2026-12-01): the ground kill isn't sent at the touch: a
+  check every 5 server ticks sends it, and it kills a player who isn't gliding then.** Nothing is in flight before then, so reaching a spared place first
   (the finish, a booster) or gliding again means no kill at all (redeploying: two bullets down).
   In 33 logger logs, 2026-10-20 to 11-07, all courses, in-flight touches (a ground move after 20 or more
   airborne ones) that ended in "Your attempt lasted": the kill chat comes spread evenly 0-4 ticks after
@@ -179,7 +189,7 @@ gives false contradictions.
   residues, so the period is 5 ticks. Other kills (walls, walk-offs) spread over all 5 residues. One log,
   2026-10-20 02:50 (593 kills), mostly comes 2 ticks *before* the glide-off; not examined.
   Scripts were throwaway (`/tmp/gk`); the method is enough to redo it.
-- **A ground touch outside the finish kills unless the server has a pose inside the finish soon enough,
+- **Until the fix: a ground touch outside the finish kills unless the server has a pose inside the finish soon enough,
   and surviving isn't finishing.** Canyon, deftenvy's queued probes 2026-11-07 05:12-05:33 EST
   (`courses/canyon/src/bin/probe.rs`, `finish_test.rs`; normal ping, 64 ms round trip), sliding on the
   y -9 floor into the box at z 45-47, by ticks from the touch to the first pose with x >= 492
@@ -212,7 +222,7 @@ gives false contradictions.
   attempt ends with exactly one message, finish or kill. The glide-off lag is the same for finishes as
   for kills, so these weren't perfect ebounces ([ebounces.md](ebounces.md)). Spoofing delays the kill's
   arrival, not the kill, so the client flies on past the box and sees "Your attempt lasted" instead.
-- **Redeploying saves a ground touch if the server has you gliding again before the next check.** A
+- **Until the fix: redeploying saved a ground touch if the server had you gliding again before the next check.** A
   vanilla client can only redeploy once the server's glide-off arrives (the fall-flying flag is the
   server's), so the redeploy reaches the server a round trip and a tick or two after the touch, and
   each ~50 ms of round trip costs about a tick. Canyon, 2026-11-07 14:58-15:04 EST, deftenvy, 62 ms
