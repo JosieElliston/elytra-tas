@@ -1,0 +1,1860 @@
+{
+ "format": "etas-course",
+ "version": 4,
+ "name": "speedchecker",
+ "dimension": "minecraft:cespeedchecker",
+ "world": {
+  "path": "speedchecker.world.gz",
+  "content_sha256": "910fb6ad06ed03b9ca3b52bdf0cd72e36d4b7e3b2c75386a8d2ec30a9ff1c613",
+  "extract": "see README.md"
+ },
+ "fitted_from": {
+  "replays": [],
+  "logs": [
+   {
+    "name": "2026-11-04_00-44-05.tsv.gz",
+    "sha256": "573a546f89cf78656501df70de7c74fa37e73bc9cb09bc4970f45ff878b3205d",
+    "same_session_as": "2026-11-04T01_16_56_speedchecker.zip"
+   },
+   {
+    "name": "2026-11-04_01-43-09.tsv.gz",
+    "sha256": "4704e2d3315953c456e6c5e8287a99f0ec49a3e49179ff00b4ec483b603dde76",
+    "same_session_as": "2026-11-04T02_15_57_speedchecker.zip"
+   },
+   {
+    "name": "2026-11-04_02-42-31.tsv.gz",
+    "sha256": "3025bd4801e652248fe9cb6da3790dc0ebcc51a9e10a5087c27341e959753168",
+    "same_session_as": "2026-11-04T03_24_31.zip"
+   },
+   {
+    "name": "2026-11-06_02-40-30.tsv.gz",
+    "sha256": "ce36a801d3b2bb907ba9eac76eb5cf8301df7f7c866f65967a0a72f534486819",
+    "same_session_as": "2026-11-06T03_28_02.zip"
+   }
+  ],
+  "excluded": [],
+  "tool": "fit_course.py",
+  "commit": "a3bb6061cc05c1c96043c6fa5459a2a8f67070ab",
+  "dirty": true,
+  "fitted_at": "2026-11-08 00:07:41 EST"
+ },
+ "observation": {
+  "tick_chat_lag": [
+   2,
+   3
+  ],
+  "note": "Logged sessions (2026-10-20, ~70-85 ms round trip): a timer chat on tape tick C answers the move of C-3 or C-2; replays without a log are fitted with [2, 5].",
+  "sessions": [
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_00-44-05.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 194 (min 63 ms), tick end 195 (max 148 ms); band 63..208 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-04_01-43-09.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 169 (min 64 ms), tick end 190 (max 165 ms); band 64..225 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   },
+   {
+    "session": "2026-11-06_02-40-30.tsv.gz",
+    "kind": "log",
+    "note": "use_item replies: handler 17 (min 76 ms), tick end 19 (max 99 ms); band 76..159 ms"
+   }
+  ]
+ },
+ "start": {
+  "source": {
+   "path": "solver/courses/speedchecker/runs/seeds/001_lqmbda_8.28.tas",
+   "sha256": "35ae5f1052c1a962316cac0faddf2345837e1355f4e5f191cc192d83d9fbba1f"
+  },
+  "pose": [
+   "401e000000000000",
+   "403b000000000000",
+   "c01a000000000000",
+   "40ae7500",
+   "413e089a"
+  ],
+  "inputs": [
+   [
+    "411bc3e5",
+    "41ecc35e",
+    "-"
+   ],
+   [
+    "41251c74",
+    "4222c652",
+    "WR"
+   ],
+   [
+    "411ee16a",
+    "423a23b2",
+    "WR"
+   ],
+   [
+    "41126b56",
+    "42437c3e",
+    "WR"
+   ],
+   [
+    "4102d7bd",
+    "4248efe5",
+    "WJR"
+   ],
+   [
+    "40e04d44",
+    "424ff24e",
+    "WR"
+   ],
+   [
+    "40ae74fc",
+    "425ba0fd",
+    "WR"
+   ],
+   [
+    "40793968",
+    "4265c0ea",
+    "WR"
+   ],
+   [
+    "3ff93967",
+    "426cc353",
+    "WRJ"
+   ]
+  ],
+  "glide_tick": 9,
+  "timer_tick": 35,
+  "finish_tick": 201,
+  "finish_text": "Course complete! Your time: 8.28 seconds"
+ },
+ "regions": {
+  "start_area": {
+   "working": {
+    "min": [
+     -7.699999988079071,
+     20.0,
+     -7.699999988079071
+    ],
+    "max": [
+     22.69999998807907,
+     31.0,
+     3.0
+    ]
+   },
+   "faces": {
+    "x_min": "assumed",
+    "x_max": "assumed",
+    "y_min": "fitted",
+    "y_max": "fitted",
+    "z_min": "assumed",
+    "z_max": "fitted"
+   },
+   "status": "provisional",
+   "note": "Timer starts on a move that changes the block from a pose outside. Inside: the poses before block-changing moves before each timer start, and in attempts that never started it; outside: the pose before each timer start's latest block-changing band move. 2 inside points were dropped as contradicted (a chat delayed past its lag band; `drop_contradicted`), listed in evidence.dropped.",
+   "evidence": {
+    "inside": 12162,
+    "outside": 297,
+    "dropped": [
+     {
+      "pos": [
+       -6.656,
+       31.061,
+       -2.681
+      ],
+      "source": "2026-11-04_00-44-05.tsv.gz@29663",
+      "against": "2026-11-04_00-44-05.tsv.gz@1826 (timer chat @1828)"
+     },
+     {
+      "pos": [
+       5.797,
+       31.011,
+       -3.514
+      ],
+      "source": "2026-11-04_01-43-09.tsv.gz@11575",
+      "against": "2026-11-04_01-43-09.tsv.gz@28429 (timer chat @28431)"
+     }
+    ]
+   }
+  },
+  "finish": {
+   "working": {
+    "min": [
+     2.1909571239841625,
+     26.0,
+     147.0
+    ],
+    "max": [
+     22.415214060172755,
+     30.4759178721062,
+     149.2871988803703
+    ]
+   },
+   "faces": {
+    "x_min": "assumed",
+    "x_max": "assumed",
+    "y_min": "assumed",
+    "y_max": "assumed",
+    "z_min": "fitted",
+    "z_max": "assumed"
+   },
+   "status": "provisional",
+   "note": "Finish on a move that changes the block from a pose inside, timer running. Inside: the pose before each finish's latest block-changing band move, or its timer-anchored move; runs that all approach one way leave the faces they don't reach assumed; outside: the poses before block-changing moves with the timer running before a finish or attempt end.",
+   "evidence": {
+    "inside": 61,
+    "outside": 23893,
+    "dropped": []
+   }
+  }
+ },
+ "rules": {
+  "timer_start": {
+   "event": "moved",
+   "when": {
+    "not": {
+     "in": "start_area"
+    }
+   },
+   "after": "start",
+   "status": "provisional",
+   "note": "see regions.start_area",
+   "evidence": {
+    "timer_starts": 297,
+    "attempts": 297
+   }
+  },
+  "finish": {
+   "event": "moved",
+   "when": {
+    "in": "finish"
+   },
+   "after": "timer_start",
+   "status": "provisional",
+   "note": "see regions.finish",
+   "evidence": {
+    "finishes": 61
+   }
+  },
+  "kill": [
+   {
+    "name": "ground",
+    "event": "any",
+    "when": {
+     "and": [
+      {
+       "field": "on_ground"
+      },
+      {
+       "not": {
+        "in": "start_area"
+       }
+      },
+      {
+       "not": {
+        "in": "finish"
+       }
+      }
+     ]
+    },
+    "after": "timer_start",
+    "until": "finish",
+    "status": "provisional",
+    "grace": {
+     "region": "finish",
+     "always": 1,
+     "max": 5,
+     "plans": "max"
+    },
+    "note": "Any ground touch outside the start area and the finish kills, unless a pose reaches the finish within the grace's ticks (see GRACE in fit_course.py). Logged touches with the timer running: 8 killed (reset with no item use, arriving with the glide-off), 4 survived; a touch kills at the next 5-tick server check unless the server has a move inside the finish, or has the player gliding again, by then (see GRACE). Touches before the timer start (start area) never killed or started the timer.",
+    "evidence": {
+     "killed": [
+      {
+       "pos": [
+        7.159,
+        -60.0,
+        26.7
+       ],
+       "source": "2026-11-04_00-44-05.tsv.gz@7112",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        6.939,
+        -60.0,
+        26.7
+       ],
+       "source": "2026-11-04_00-44-05.tsv.gz@13004",
+       "ticks": 2
+      },
+      {
+       "pos": [
+        7.359,
+        27.0,
+        146.704
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@14108",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        3.403,
+        -60.0,
+        85.7
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@15875",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        8.615,
+        27.0,
+        146.767
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@22716",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        15.856,
+        -60.0,
+        107.7
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@33999",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        21.7,
+        -60.0,
+        134.397
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@36301",
+       "ticks": 4
+      },
+      {
+       "pos": [
+        2.156,
+        -60.0,
+        85.7
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@39247",
+       "ticks": 4
+      }
+     ],
+     "survived": [
+      {
+       "pos": [
+        -3.616,
+        27.0,
+        -4.808
+       ],
+       "source": "2026-11-04_00-44-05.tsv.gz@11853",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        4.237,
+        27.0,
+        -2.553
+       ],
+       "source": "2026-11-04_00-44-05.tsv.gz@11874",
+       "ticks": 1
+      },
+      {
+       "pos": [
+        6.421,
+        27.0,
+        147.211
+       ],
+       "source": "2026-11-04_00-44-05.tsv.gz@27169",
+       "ticks": 3
+      },
+      {
+       "pos": [
+        9.061,
+        27.0,
+        147.423
+       ],
+       "source": "2026-11-04_01-43-09.tsv.gz@15436",
+       "ticks": 1
+      }
+     ],
+     "unknown": 5,
+     "start_area_touches": 1420
+    }
+   }
+  ]
+ },
+ "ground_allowed": [
+  "start_area"
+ ],
+ "boosters": []
+}

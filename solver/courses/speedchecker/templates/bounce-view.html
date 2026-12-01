@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font-family:var(--font-sans);color:var(--foreground)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0;font-size:12px}
+button,select{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:var(--radius);padding:6px 9px;cursor:pointer}
+label{display:inline-flex;align-items:center;gap:5px}input{accent-color:var(--primary)}
+.caption{font-size:13px;margin:8px 0}.muted{color:var(--muted-foreground)}.small{font-size:12px;line-height:1.5}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;margin:10px 0}.key{display:inline-block;width:15px;height:3px;vertical-align:middle;margin-right:4px}
+#info{min-height:40px;font-size:12px;line-height:1.6;margin:8px 0}
+.layout{display:grid;grid-template-columns:minmax(110px,.3fr) minmax(0,1fr);gap:12px}.zooms{display:grid;align-content:start;gap:10px}.plot{position:relative;overflow:hidden;border-radius:var(--radius)}.plot img{display:block;width:100%;height:auto}.plot svg{position:absolute;inset:0;width:100%;height:100%}
+.run path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}.run.dim{opacity:.025}.run.hidden{display:none}.run.focus .flight{stroke-width:2.8}.frozen{stroke-dasharray:3 3}.baseline{stroke-dasharray:6 3}
+#chart{width:100%;height:285px;display:block;overflow:visible}#chart text{fill:var(--muted-foreground);font-size:11px}#chart .bar{cursor:pointer}.plot .hit{cursor:pointer}
+details{margin:12px 0}summary{cursor:pointer;font-size:12px}
+@media(max-width:460px){.layout{grid-template-columns:minmax(82px,.32fr) minmax(0,1fr);gap:7px}}
+</style></head><body>
+<div class="small muted">78-run DDP sweep · compared with the regularized seeds · exact verified trajectories</div>
+<div class="controls"><button id="all">All runs</button><button id="best">Fastest fractional</button><button id="gain">Largest improvement</button><select id="choose" aria-label="Isolate run"><option value="">Isolate a run…</option></select><label><input id="setup" type="checkbox"> Frozen setup</label><label><input id="seed" type="checkbox"> Seed paths</label></div>
+<div class="legend" id="legend"><span class="muted">New fractional time</span></div>
+<div id="info" aria-live="polite">Hover a path or bar. Click to isolate a run across every view.</div>
+<div class="layout"><section><div class="caption">Whole course · top</div><div id="course_top" class="plot"></div></section><div class="zooms"><section><div class="caption">Start · top</div><div id="start_top" class="plot"></div></section><section><div class="caption">Start · side</div><div id="start_side" class="plot"></div></section></div></div>
+<div class="small muted" style="margin:10px 0">Solid: new suffix. Gray dashed: seed, when enabled. Colored dashed: frozen setup. Rings: first mutable state. Dots: perfect-bounce landings. Dashed box: start area.</div>
+<div class="caption">Time saved per run · positive is faster</div>
+<div class="controls"><label>Measure <select id="metric"><option value="secant_ticks">Fractional time</option><option value="ticks">Server ticks</option></select></label><label>Order <select id="order"><option value="index">Run number</option><option value="gain">Most time saved</option></select></label><span id="counts" class="muted"></span></div>
+<svg id="chart" viewBox="0 0 720 285" role="img" aria-label="Time saved by DDP for each recorded run, compared with its regularized seed"></svg>
+<div class="small muted">Fractional crossing time drives optimization. Server-tick counts also depend on block-trigger phase, so the two measures can disagree. All runs use the same frozen setups.</div>
+<details><summary>Whole course · side</summary><div id="course_side" class="plot"></div></details>
+<script>
+const packed='REPLACE_PACKED';
+const bytes=Uint8Array.from(atob(packed),c=>c.charCodeAt(0));
+new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json().then(({data,summary,images})=>{
+const ns='http://www.w3.org/2000/svg';
+const node=(tag,attrs={})=>{const e=document.createElementNS(ns,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);return e};
+const text=(parent,txt,x,y,attrs={})=>{const e=node('text',{x,y,...attrs});e.textContent=txt;parent.append(e);return e};
+const rows=data.panels[0].paths, byId=Object.fromEntries(rows.map(r=>[r.index,r]));
+const meta=Object.fromEntries(summary.results.map(r=>[r.index,r]));
+const path=ps=>ps.length?'M'+ps.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' L'):'';
+let selected=null,hovered=null;
+const metric=()=>document.querySelector('#metric').value;
+const saved=(i,key=metric())=>(meta[i].before[key]-meta[i].after[key])*.05;
+const pad=i=>String(i).padStart(3,'0');
+const choose=document.querySelector('#choose');
+rows.slice().sort((a,b)=>a.index-b.index).forEach(r=>{const o=document.createElement('option');o.value=r.index;o.textContent=`${pad(r.index)} · ${r.seconds.toFixed(3)} s`;choose.append(o)});
+data.colors.forEach(([s,c],j)=>{const e=document.createElement('span');e.innerHTML=`<i class="key" style="background:#${c.toString(16).padStart(6,'0')}"></i>${j?'':'≤'}${s.toFixed(2)} s`;document.querySelector('#legend').append(e)});
+function select(id){selected=selected===id?null:id;hovered=null;choose.value=selected??'';if(selected)document.querySelector('#seed').checked=true;refresh()}
+for(const panel of data.panels){
+ const root=document.querySelector('#'+panel.name);
+ const svg=node('svg',{viewBox:`0 0 ${panel.width} ${panel.height}`,'aria-label':panel.name.replaceAll('_',' ')+' DDP trajectories'});
+ svg.append(node('polygon',{points:panel.border.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#d5dce2','stroke-width':1,'stroke-dasharray':'6 5','vector-effect':'non-scaling-stroke'}));
+ for(const r of panel.paths){
+  const g=node('g',{'class':'run','data-id':r.index});
+  g.append(node('path',{d:path(r.prefix),class:'frozen',stroke:r.color,'stroke-width':1,opacity:.25}));
+  g.append(node('path',{d:path(r.baseline),class:'baseline',stroke:'#343638','stroke-width':3.3,opacity:.8}));
+  g.append(node('path',{d:path(r.baseline),class:'baseline',stroke:'#f0f0f0','stroke-width':1.4,opacity:.95}));
+  g.append(node('path',{d:path(r.suffix),class:'flight',stroke:r.color,'stroke-width':1.35,opacity:.8}));
+  g.append(node('circle',{cx:r.clean[0],cy:r.clean[1],r:4,fill:r.color,stroke:'#fff','stroke-width':.8}));
+  for(const p of r.bounces)g.append(node('circle',{cx:p[0],cy:p[1],r:2.4,fill:r.color,stroke:'#fff','stroke-width':.6}));
+  g.append(node('path',{d:path(r.suffix),class:'hit',stroke:'transparent','stroke-width':6,'pointer-events':'stroke'}));
+  g.addEventListener('pointerenter',()=>{hovered=r.index;refresh()});g.addEventListener('pointerleave',()=>{hovered=null;refresh()});g.addEventListener('click',()=>select(r.index));svg.append(g);
+ }
+ root.append(svg);
+}
+function chart(){
+ const svg=document.querySelector('#chart');svg.replaceChildren();const key=metric();
+ const order=rows.slice().sort((a,b)=>document.querySelector('#order').value==='gain'?saved(b.index)-saved(a.index)||a.index-b.index:a.index-b.index);
+ const gains=order.map(r=>saved(r.index)),lo=Math.min(-.025,...gains)-.025,hi=Math.max(.1,...gains)*1.08;
+ const y=v=>235-(v-lo)/(hi-lo)*210,zero=y(0),step=650/order.length;
+ for(let j=0;j<=4;j++){const v=lo+(hi-lo)*j/4,py=y(v);svg.append(node('line',{x1:55,y1:py,x2:705,y2:py,stroke:'var(--border)'}));text(svg,v.toFixed(2),48,py+4,{'text-anchor':'end'})}
+ svg.append(node('line',{x1:55,y1:zero,x2:705,y2:zero,stroke:'var(--foreground)','stroke-opacity':.6}));
+ order.forEach((r,i)=>{const value=gains[i],py=y(value);const g=node('g',{class:'bar','data-id':r.index,tabindex:0,role:'button','aria-label':`Run ${pad(r.index)}: ${(value>=0?'saved ':'lost ')+Math.abs(value).toFixed(3)} seconds`});
+  g.append(node('rect',{x:55+i*step+1,y:Math.min(py,zero),width:Math.max(1,step-2),height:Math.max(1,Math.abs(py-zero)),fill:value<-.000001?'var(--chart-3)':'var(--chart-1)'}));
+  g.append(node('rect',{x:55+i*step,y:20,width:step,height:220,fill:'transparent'}));
+  const label=node('title');label.textContent=`${pad(r.index)} · ${value>=0?'+':''}${value.toFixed(4)} s saved`;g.append(label);
+  g.onpointerenter=()=>{hovered=r.index;refresh()};g.onpointerleave=()=>{hovered=null;refresh()};g.onclick=()=>select(r.index);g.onfocus=()=>{hovered=r.index;refresh()};g.onblur=()=>{hovered=null;refresh()};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.index)}};svg.append(g);
+  if(i%10===0||i===order.length-1)text(svg,pad(r.index),55+(i+.5)*step,255,{'text-anchor':'middle'});
+ });
+ text(svg,'Seconds saved',55,13);text(svg,'Run',380,278,{'text-anchor':'middle'});
+ const faster=gains.filter(v=>v>1e-7).length,slower=gains.filter(v=>v< -1e-7).length;
+ document.querySelector('#counts').textContent=`${faster} faster · ${gains.length-faster-slower} unchanged · ${slower} slower`;
+ refresh();
+}
+function refresh(){
+ const focus=selected??hovered;
+ document.querySelectorAll('.run,.bar').forEach(g=>{const active=Number(g.dataset.id)===focus;g.classList.toggle('dim',focus!==null&&!active);g.classList.toggle('focus',active);if(g.classList.contains('bar'))g.style.opacity=focus!==null&&!active?'.25':'1'});
+ document.querySelectorAll('.frozen').forEach(e=>e.style.display=document.querySelector('#setup').checked?'':'none');
+ document.querySelectorAll('.baseline').forEach(e=>e.style.display=document.querySelector('#seed').checked?'':'none');
+ const m=meta[focus];document.querySelector('#info').textContent=m?`Run ${pad(focus)} · fractional ${(m.before.secant_ticks*.05).toFixed(4)} → ${(m.after.secant_ticks*.05).toFixed(4)} s · saved ${saved(focus,'secant_ticks').toFixed(4)} s | server ${(m.before.ticks*.05).toFixed(2)} → ${(m.after.ticks*.05).toFixed(2)} s · saved ${saved(focus,'ticks').toFixed(2)} s`:'Hover a path or bar. Click to isolate a run across every view.';
+}
+choose.onchange=()=>{selected=Number(choose.value)||null;hovered=null;if(selected)document.querySelector('#seed').checked=true;refresh()};
+document.querySelector('#all').onclick=()=>{selected=null;hovered=null;choose.value='';document.querySelector('#seed').checked=false;refresh()};
+document.querySelector('#best').onclick=()=>select(rows.reduce((a,b)=>a.seconds<b.seconds?a:b).index);
+document.querySelector('#gain').onclick=()=>select(rows.reduce((a,b)=>saved(a.index,'secant_ticks')>saved(b.index,'secant_ticks')?a:b).index);
+document.querySelector('#metric').onchange=chart;document.querySelector('#order').onchange=chart;
+document.querySelector('#setup').onchange=refresh;document.querySelector('#seed').onchange=refresh;
+chart();
+window.bounceView={select,refresh};
+});
+</script></body></html>
