@@ -3,12 +3,17 @@
 
 mod common;
 
+use etas::course::Era;
 use etas::trajectory::from_tape;
 use etas::verify::{Plan, verify};
 
+/// The run was flown before EMC's fixes, so it's judged by the old rules. The current ones
+/// start the timer on the first pose outside and finish on the first pose inside, each 2 ticks
+/// before the old rules' block change.
 #[test]
 fn recorded_tape_passes() {
-    let (c, w, tape) = common::load();
+    let (mut c, w, tape) = common::load();
+    c.era = Era::Old;
     let r = verify(&c, &w, Plan::Tape(&tape));
     print!("{r}");
     assert!(r.ok(), "{:?}", r.failures);
@@ -17,6 +22,11 @@ fn recorded_tape_passes() {
     let (traj, _) = from_tape(&tape, &w, Some(&c), "test");
     let r = verify(&c, &w, Plan::Trajectory(&traj));
     assert!(r.ok(), "{:?}", r.failures);
+    c.era = Era::Current;
+    let r = verify(&c, &w, Plan::Tape(&tape));
+    assert!(r.ok(), "{:?}", r.failures);
+    assert_eq!(r.timer_tick(), Some(41));
+    assert_eq!(r.finish_tick(), Some(688));
 }
 
 /// The recorded prefix in the course file flies the tape's first ticks, up to the

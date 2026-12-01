@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use etas::course::Course;
+use etas::course::{Course, Era};
 use etas::plan::{self as eplan, plan_from};
 use etas::tape::Tape;
 use etas::trajectory::{Trajectory, flight_from_tape, from_tape};
@@ -16,6 +16,10 @@ use rayon::prelude::*;
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
+    /// Judge by EMC's rules from before its fixes (in place by 2026-12-01): the timer and the
+    /// finish on block-changing moves, the ground check every 5 ticks. For runs flown then.
+    #[arg(long, global = true)]
+    old_rules: bool,
 }
 
 #[derive(Subcommand)]
@@ -125,9 +129,19 @@ fn is_record(path: &Path) -> Result<bool, String> {
 }
 
 fn run(cli: Cli) -> Result<bool, String> {
+    let era = if cli.old_rules {
+        Era::Old
+    } else {
+        Era::Current
+    };
+    let load = |p: &Path| -> Result<(Course, world::World), String> {
+        let (mut c, w) = Course::load(p)?;
+        c.era = era;
+        Ok((c, w))
+    };
     match cli.cmd {
         Cmd::Verify { file, course, json } => {
-            let (c, w) = Course::load(&course)?;
+            let (c, w) = load(&course)?;
             let report = if is_tape(&file) && is_record(&file)? {
                 verify(&c, &w, Plan::Tape(&Tape::read(&file)?))
             } else if is_tape(&file) {
@@ -173,7 +187,7 @@ fn run(cli: Cli) -> Result<bool, String> {
             world,
             trace,
         } => {
-            let c = course.as_deref().map(Course::load).transpose()?;
+            let c = course.as_deref().map(load).transpose()?;
             let w = match (&c, &world) {
                 (_, Some(p)) => world::World::load(p).map_err(|e| e.to_string())?,
                 (Some((_, w)), None) => w.clone(),
@@ -193,7 +207,7 @@ fn run(cli: Cli) -> Result<bool, String> {
             Ok(true)
         }
         Cmd::Tas2traj { tape, course, out } => {
-            let (c, w) = Course::load(&course)?;
+            let (c, w) = load(&course)?;
             let t = Tape::read(&tape)?;
             let (traj, err) = from_tape(&t, &w, Some(&c), &tape.display().to_string());
             traj.write(&out)?;
@@ -210,7 +224,7 @@ fn run(cli: Cli) -> Result<bool, String> {
             out,
             from,
         } => {
-            let (c, w) = Course::load(&course)?;
+            let (c, w) = load(&course)?;
             let t = Tape::read(&tape)?;
             let f = flight_from_tape(&t, &w, &c, &tape.display().to_string(), from)?;
             f.traj.write(&out)?;
@@ -229,7 +243,7 @@ fn run(cli: Cli) -> Result<bool, String> {
             Ok(f.stopped.is_none() && f.parted.is_none())
         }
         Cmd::Plan { traj, course, out } => {
-            let (c, w) = Course::load(&course)?;
+            let (c, w) = load(&course)?;
             let t = if is_tape(&traj) {
                 let (t, err) = from_tape(
                     &Tape::read(&traj)?,
@@ -274,7 +288,7 @@ fn run(cli: Cli) -> Result<bool, String> {
             no_verify,
             width,
         } => {
-            let (c, w) = Course::load(&course)?;
+            let (c, w) = load(&course)?;
             let mut items = Vec::new();
             for path in &runs {
                 let name = path

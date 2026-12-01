@@ -12,8 +12,10 @@
 //! (glide flag off and the server's pose before the tick, jump held for it) and
 //! requires it to fly the plan's poses. A gliding landing anywhere else fails: the
 //! glide ends there. Unless a kill rule's `grace` spares it (a pose reaches the grace's
-//! region in time, as at canyon's finish): a record is judged by the grace's `max`, a
-//! plan only by what its `plans` allows, which is "none" until we decide TASes may.
+//! region in time, as at canyon's finish): under the current rules within
+//! [`CURRENT_GRACE`] tick, for a plan only if its `plans` isn't "none"; under the old era's
+//! (`Course::era`) a record within the grace's `max`, a plan within what its `plans` allows.
+//! The timer and finish rules also follow `Course::era`.
 //!
 //! **Server events.** A trajectory or tape may carry arrivals (`server::Arrival`):
 //! glide-offs and velocities the client handled, each applied before its tick's
@@ -33,7 +35,7 @@ use port::{LocalPlayer, TickInput, Unsupported, tick};
 use serde::Serialize;
 use world::{Aabb, World};
 
-use crate::course::{Course, Observed, Rule};
+use crate::course::{CURRENT_GRACE, Course, Era, Observed, Rule};
 use crate::plan::{Action, Event, React};
 use crate::server::{self, Arrival, ServerEvent};
 use crate::state::FullState;
@@ -479,9 +481,11 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
                 t += 1;
                 continue;
             }
+            let old = course.era == Era::Old;
             let spared = rule.grace.as_ref().and_then(|g| {
                 let r = &course.regions[&g.region];
-                (t..=(t + g.max).min(n))
+                let window = if old { g.max } else { CURRENT_GRACE };
+                (t..=(t + window).min(n))
                     .find(|&u| r.contains(obs[u].pos))
                     .map(|u| (g, u - t))
             });
@@ -493,8 +497,12 @@ fn verify_with(course: &Course, world: &World, plan: Plan, supplied: Option<&[Ar
                         pos: obs[t].pos,
                         region: g.region.clone(),
                         ticks: d,
-                        sure: d <= g.always,
-                        plans_may: g.plans_may(d),
+                        sure: !old || d <= g.always,
+                        plans_may: if old {
+                            g.plans_may(d)
+                        } else {
+                            g.plans != "none"
+                        },
                     });
                     // the region's own poses don't fire a rule that leaves it out
                     t += d.max(1);

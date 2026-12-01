@@ -62,9 +62,9 @@ gives false contradictions.
   block-changing move the old rule picks; the other one came 17 ms late and fits either. The
   finish answered the first move with z >= -100 on all 14 that finished, 1 move before the old
   rule's, with academy's fitted y 199 and z -100 faces, so those faces hold under the new rule. The
-  solver still models the old rule (`event: "moved"` in course.json, `etas::course`), so it
-  places starts and finishes up to a few ticks late on slow crossings. The two bullets below are
-  the old rule, for reading old logs and replays.
+  solver judges by these rules by default and by the old ones with `etas --old-rules`
+  (`etas::course::Era`); `tools/fit_course.py` still fits from old logs only. The two bullets
+  below are the old rule, for reading old logs and replays.
 - **Until the fix: the timer starts on a move that changes your block while your previous position was outside
   the start area.** As of 2026-11-05 23:05 EST, academy, with faces y >= 199 and z >= 205: exact
   for 253 of 270 logged timer starts, and the other 17 all predict an earlier move (a late chat, not
@@ -187,7 +187,8 @@ gives false contradictions.
   3; 2, 3, 4, 5 and 6 ticks were killed 3/3, 2/2, 2/2, 2/2 and 1/1, and the redeploys and their
   controls 9 of 9. Every kill chat came 126-146 ms after the touch's move went out, just before that
   touch's glide-off (the old check spread it over ~50 ms steps up to 4 ticks later), so the
-  redeploys never got to press. The three bullets below describe the old 5-tick check; their
+  redeploys never got to press. The solver spares 1 tick by default and the
+  old 5-tick grace with `etas --old-rules`. The three bullets below describe the old 5-tick check; their
   measurements still read old logs and replays.
 - **Until the fix (2026-11-07 or later, by 2026-12-01): the ground kill isn't sent at the touch: a
   check every 5 server ticks sends it, and it kills a player who isn't gliding then.** Nothing is in flight before then, so reaching a spared place first

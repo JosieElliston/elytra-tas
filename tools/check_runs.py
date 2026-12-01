@@ -9,6 +9,10 @@ from the same replay, unloaded columns kept. A run fails if port or the faithful
 don't reproduce it or a course rule says it couldn't have finished: the server let it
 finish, so a failure is a gap in the model, not a verdict on the run.
 
+A run is judged by the EMC rules of its replay's date (`rules`): before 2026-11-07 the old ones
+(`etas --old-rules`), from 2026-12-01 the current ones, in between (EMC's fixes landed then, on
+dates we don't know) both, passing if either passes; `rules` then names the one that passed.
+
 Writes OUT/runs.tsv (replay, run, map, ticks, reset, finish, glide-offs, velocities,
 teleports, damage events, extraction problems, result, first failure), OUT/tapes/ and
 OUT/worlds/, and prints the totals and every failure. OUT defaults to
@@ -21,6 +25,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -38,6 +43,19 @@ REPLAYS = PROFILE / "flashback/replays"
 COURSES = ROOT / "solver/courses"
 MARGIN = 16  # blocks of world around a map's poses
 BATCH = 64  # tapes per `etas replay`
+# the window EMC's rule fixes landed in (docs/emc-course-rules.md): reported 2026-11-07 and 11-08, both
+# confirmed fixed 2026-12-01
+OLD_BEFORE, CURRENT_FROM = "2026-11-07", "2026-12-01"
+
+
+def eras(replay: str) -> list[str]:
+    """The rule sets a replay's runs may have been flown under, by the date in its name."""
+    d = re.match(r"\d{4}-\d\d-\d\d", replay)
+    if d and d.group() < OLD_BEFORE:
+        return ["old"]
+    if d and d.group() >= CURRENT_FROM:
+        return ["current"]
+    return ["current", "old"]
 
 
 def courses() -> dict[str, Path]:
@@ -97,12 +115,14 @@ def scan(job) -> list[dict]:
 
 def replay_batch(job) -> list[dict]:
     etas, key, tapes = job
-    kind, where = key
-    cmd = [etas, "replay", f"--{kind}", where, *tapes]
+    kind, where, era = key
+    cmd = [etas, "replay", f"--{kind}", where, *tapes, *(["--old-rules"] if era == "old" else [])]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode != 0:
-        return [dict(tape=t, error=f"etas replay: {p.stderr.strip()[:300]}") for t in tapes]
-    return [json.loads(line) for line in p.stdout.splitlines()]
+        out = [dict(tape=t, error=f"etas replay: {p.stderr.strip()[:300]}") for t in tapes]
+    else:
+        out = [json.loads(line) for line in p.stdout.splitlines()]
+    return [dict(c, era=era) for c in out]
 
 
 def judge(row: dict, c: dict) -> None:
@@ -121,7 +141,7 @@ def judge(row: dict, c: dict) -> None:
     row["why"] = " | ".join(why)
 
 
-COLUMNS = ("replay run map ticks reset finish glide_offs velocities teleports damage hits problems result why").split()
+COLUMNS = ("replay run map rules ticks reset finish glide_offs velocities teleports damage hits problems result why").split()
 
 
 def main(argv=None) -> int:
@@ -144,12 +164,19 @@ def main(argv=None) -> int:
                 if row["result"] == "extract":
                     continue
                 key = ("course", str(dims[row["dim"]])) if row["dim"] in dims else ("world", row["world"])
-                groups[key].append(row["tape"])
+                for era in eras(row["replay"]):
+                    groups[(*key, era)].append(row["tape"])
             jobs = [(args.etas, k, ts[i:i + BATCH]) for k, ts in groups.items() for i in range(0, len(ts), BATCH)]
-            by_tape = {c["tape"]: c for cs in pool.imap_unordered(replay_batch, jobs) for c in cs}
+            by_tape = {(c["tape"], c["era"]): c for cs in pool.imap_unordered(replay_batch, jobs) for c in cs}
             for row in rows:
-                if row["result"] != "extract":
-                    judge(row, by_tape.get(row["tape"], dict(error="no result")))
+                if row["result"] == "extract":
+                    continue
+                tries = []
+                for era in eras(row["replay"]):
+                    r = dict(row)
+                    judge(r, by_tape.get((row["tape"], era), dict(error="no result")))
+                    tries.append(dict(r, rules=era))
+                row.update(next((r for r in tries if r["result"] == "pass"), tries[0]))
     with open(args.out / "runs.tsv", "w") as f:
         print("\t".join(COLUMNS), file=f)
         for row in rows:

@@ -70,9 +70,11 @@ axis (a reader takes a null bound as unbounded; the fit writes none), or a union
     evidence        counts and source points
 
 Rule:
-    event           "moved": fires on the first move that changes the block (floor of the
-                    position, any axis) while `when` holds at the pose before the move;
-                    "any": on every observed state where `when` holds
+    event           "moved" (the timer start and the finish): under EMC's current rules, on
+                    the first move where `when` holds; under the old ones (runs before the
+                    2026-11/12 fixes, `etas --old-rules`), on the first move that changes the
+                    block (floor of the position, any axis) while `when` holds at the pose
+                    before the move. "any": on every observed state where `when` holds
     when            predicate: {"in": region} | {"not": p} | {"and": [p...]} |
                     {"or": [p...]} | {"field": "on_ground" | "fall_flying"}
     after, until    rule names bounding the ticks it is checked on ("start" is tick 1)
@@ -109,6 +111,11 @@ measurements; docs/emc-course-rules.md, the summary).
 
 Killing blocks are the world's (`world::Effect::Climbable` ends the glide, so it kills
 here, as unknown space does); kill rules here are the course's own.
+
+This fit assumes the old rules throughout (block-changing moves, the 5-tick ground check):
+every log and replay it reads was flown before EMC's fixes. A session flown since 2026-12-01
+would need the current rules here, which this doesn't model yet. The faces it fits are geometry
+and hold under both (academy's y 199 and z -100 matched the current rules on 2026-12-01).
 
 How events become evidence: a finish's event is not its chat but the action bar's `Time:`
 line going blank, in the tick the timer stopped. why? on most accounts EMC sends "Course

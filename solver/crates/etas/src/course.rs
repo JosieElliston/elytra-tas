@@ -30,12 +30,26 @@ impl Bounds {
             .all(|k| self.min[k].is_none_or(|m| m <= p[k]) && self.max[k].is_none_or(|m| p[k] <= m))
     }
 
-    /// The first move that starts the timer leaving this box, as an index into the poses:
-    /// [`Rule`]'s `moved` over "not in the box". For callers with poses and no [`Observed`].
+    /// The first move that starts the timer leaving this box under the current rules, as an
+    /// index into the poses: [`Rule`]'s `moved` over "not in the box". For callers with poses
+    /// and no [`Observed`].
     pub fn exit_move(&self, poses: impl IntoIterator<Item = [f64; 3]>) -> Option<usize> {
+        self.exit_move_in(Era::Current, poses)
+    }
+
+    /// [`Bounds::exit_move`] under `era`'s rules.
+    pub fn exit_move_in(
+        &self,
+        era: Era,
+        poses: impl IntoIterator<Item = [f64; 3]>,
+    ) -> Option<usize> {
         let mut prev: Option<[f64; 3]> = None;
         for (i, p) in poses.into_iter().enumerate() {
-            if prev.is_some_and(|q| !self.contains(q) && block_of(q) != block_of(p)) {
+            let fires = match era {
+                Era::Current => !self.contains(p),
+                Era::Old => prev.is_some_and(|q| !self.contains(q) && block_of(q) != block_of(p)),
+            };
+            if prev.is_some() && fires {
                 return Some(i);
             }
             prev = Some(p);
@@ -73,6 +87,28 @@ impl Bounds {
         }
     }
 }
+
+/// Which of EMC's rule sets a run is judged by (docs/emc-course-rules.md). `Current` is the
+/// default; `Old` is for runs flown before EMC's fixes, which were in place by 2026-12-01
+/// (dates unknown; reported 2026-11-07 and 11-08).
+///
+/// - `Current`: the timer starts on the first move outside the start area and the finish
+///   fires on the first move inside the finish; the ground check runs every server tick, so a
+///   kill rule's grace spares only [`CURRENT_GRACE`] tick.
+/// - `Old`: both fire only on a move that changes the block, judged at the pose before it;
+///   the ground check ran every 5 server ticks, so a grace spared up to its `max`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Era {
+    #[default]
+    Current,
+    Old,
+}
+
+/// Client ticks from a ground touch to the first pose inside a grace region that the
+/// every-tick check spares. why 1? the touch's own tick doesn't kill (the glide ends later
+/// in it) and the next one does; canyon slides of 1 tick finished 3 of 3, of 2-6 ticks died
+/// 11 of 11 (2026-12-01).
+pub const CURRENT_GRACE: usize = 1;
 
 /// The block a position is in, as the server's move handler compares them.
 pub fn block_of(p: [f64; 3]) -> [i64; 3] {
@@ -155,9 +191,11 @@ pub struct Rule {
     pub grace: Option<Grace>,
 }
 
-/// The server kills a few ticks after the hit, not on it, and a run already in the region by
+/// The server kills a tick or more after the hit, not on it, and a run already in the region by
 /// then is spared (canyon's finish, docs/emc-course-rules.md). Counted in client ticks from
-/// the hit to the first pose inside the region.
+/// the hit to the first pose inside the region. The fields are measurements of the old era's
+/// 5-tick check; the current era spares [`CURRENT_GRACE`] tick whatever they say, and `plans`
+/// other than "none" lets a plan rely on that.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Grace {
     pub region: String,
@@ -250,6 +288,10 @@ pub struct Course {
     /// sha256 (hex) of the course file's bytes (not in the file).
     #[serde(skip)]
     pub sha256: String,
+    /// The rules to judge by (not in the file; the caller sets it, [`Era::Current`] by default).
+    /// why not in the file? the era belongs to when a run was flown, not to the map.
+    #[serde(skip)]
+    pub era: Era,
 }
 
 fn hex(b: &[u8]) -> String {
@@ -361,13 +403,15 @@ impl Course {
         }
     }
 
-    /// Whether the move from `prev` to `cur` fires `rule`. `moved`: the move changes the
-    /// block and `when` holds at `prev`. `any`: `when` holds at `cur`. why `prev` for
-    /// `moved`? EMC's timer runs on block-changing moves and judges the position before the
-    /// move, so a slow exit runs on past the face (docs/emc-course-rules.md).
+    /// Whether the move from `prev` to `cur` fires `rule` under [`Course::era`]. `any`: `when`
+    /// holds at `cur`. `moved` (the timer start and the finish): the same now; in the old era,
+    /// the move changes the block and `when` holds at `prev`, so a slow exit ran on past the
+    /// face (docs/emc-course-rules.md).
     pub fn fires(&self, rule: &Rule, prev: &Observed, cur: &Observed) -> bool {
-        match rule.event.as_str() {
-            "moved" => block_of(prev.pos) != block_of(cur.pos) && self.eval(&rule.when, prev),
+        match (rule.event.as_str(), self.era) {
+            ("moved", Era::Old) => {
+                block_of(prev.pos) != block_of(cur.pos) && self.eval(&rule.when, prev)
+            }
             _ => self.eval(&rule.when, cur),
         }
     }
@@ -422,15 +466,28 @@ pub fn rest_state(pos: [f64; 3], yaw: f32, pitch: f32) -> LocalPlayer {
 mod tests {
     use super::*;
 
-    /// A slow exit runs on past the face until a move changes the block from outside; a
-    /// fast one fires a move after the first pose outside.
+    /// Now the first pose outside fires.
     #[test]
-    fn exit_waits_for_a_block_change_from_outside() {
+    fn exit_fires_on_the_first_pose_outside() {
         let area = Bounds {
             min: [None, Some(199.0), None],
             max: [None; 3],
         };
         let fall = |ys: &[f64]| area.exit_move(ys.iter().map(|&y| [0.5, y, 0.5]));
+        assert_eq!(fall(&[199.5, 198.9, 198.5, 197.9]), Some(1));
+        assert_eq!(fall(&[200.5, 198.5, 197.5]), Some(1));
+        assert_eq!(fall(&[199.5, 199.2]), None);
+    }
+
+    /// In the old era a slow exit ran on past the face until a move changed the block from
+    /// outside; a fast one fired a move after the first pose outside.
+    #[test]
+    fn old_exit_waits_for_a_block_change_from_outside() {
+        let area = Bounds {
+            min: [None, Some(199.0), None],
+            max: [None; 3],
+        };
+        let fall = |ys: &[f64]| area.exit_move_in(Era::Old, ys.iter().map(|&y| [0.5, y, 0.5]));
         // inside, then a whole-block crossing that starts inside doesn't fire
         assert_eq!(fall(&[199.5, 198.9, 198.5, 197.9]), Some(3));
         assert_eq!(fall(&[200.5, 198.5, 197.5]), Some(2));
