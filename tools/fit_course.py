@@ -289,13 +289,11 @@ REPLAY_LAG = (2, 5)  # ticks; for replays without a log (logged sessions, one ti
 # probes, canyon 2026-11-07). Counted here in client ticks, which can differ from server ticks by one;
 # by touch to the first pose inside, 1 survived 29 of 29 in the replays. Redeploying spares a touch
 # the same way, which this rule doesn't model.
-# why `plans: max`? sliding into the finish is allowed in our TASes, up to 5 ticks, and a touch
-# anywhere else isn't (josie, 2026-11-07 15:30 EST). A slide of 2-5 server ticks survives only if no
-# check falls after the touch's tick and before the entry's, so such a plan must be started at the
-# right phase of the 5-tick check; we control that when starting the TAS.
-# Since EMC's fix (rerun 2026-12-01 18:07 EST) the check runs every tick: 2-6 server ticks never
-# survive, 1 does, so `max: 5` still judges old records right but `plans: max` passes plans that die.
-GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "max"}
+# why `plans: always`? the 5-tick check is gone (EMC fixed it; rerun 2026-12-01 18:07 EST): it runs
+# every tick, so a slide of 1 server tick into the finish survives and 2-6 never do. `max: 5` stays
+# for judging records flown before the fix. Until then plans had `max`, sliding up to 5 ticks at a
+# chosen phase of the check (josie, 2026-11-07 15:30 EST); `always` too (josie, 2026-12-01).
+GRACE = {"region": "finish", "always": 1, "max": 5, "plans": "always"}
 DEFAULT_D = (66e6, 160e6)  # ns, when a log has no use_item round trips
 GROW_STEP = 0.01  # blocks
 GROW_MAX = 64.0  # blocks; a face that grows this far stops there, marked "limit"
