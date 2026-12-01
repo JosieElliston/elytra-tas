@@ -57,7 +57,7 @@ gives false contradictions.
 - **The timer now starts on the first move outside the start area, and the finish fires on the
   first move inside the finish; a block change no longer matters.** EMC fixed the rule in the two
   bullets below after lqmbda's report of 2026-11-08. Rerun of their academy probes (the same `b7`,
-  `f1` and `f4` plans, queued as `z00`-`z28`), deftenvy, 2026-12-01 18:25-18:40 EST, ~62 ms: the
+  `f1` and `f4` plans, queued as `z00`-`z28`), deftenvy, 2026-12-01 18:13-18:24 EST, ~62 ms: the
   timer chat answered the first move outside on 28 of 29 flights, 2-6 moves before the
   block-changing move the old rule picks; the other one came 17 ms late and fits either. The
   finish answered the first move with z >= -100 on all 14 that finished, 1 move before the old
