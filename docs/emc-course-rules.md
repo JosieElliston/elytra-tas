@@ -54,7 +54,18 @@ gives false contradictions.
 - **The number in the chat is the true time, in whole ticks.** Its digits below a tick are
   noise: the timer is wall-clock, up to 0.03 s off a whole number of ticks (academy: 31.22 s
   for 625).
-- **The timer starts on a move that changes your block while your previous position was outside
+- **The timer now starts on the first move outside the start area, and the finish fires on the
+  first move inside the finish; a block change no longer matters.** EMC fixed the rule in the two
+  bullets below after lqmbda's report of 2026-11-08. Rerun of their academy probes (the same `b7`,
+  `f1` and `f4` plans, queued as `z00`-`z28`), deftenvy, 2026-12-01 18:25-18:40 EST, ~62 ms: the
+  timer chat answered the first move outside on 28 of 29 flights, 2-6 moves before the
+  block-changing move the old rule picks; the other one came 17 ms late and fits either. The
+  finish answered the first move with z >= -100 on all 14 that finished, 1 move before the old
+  rule's, with academy's fitted y 199 and z -100 faces, so those faces hold under the new rule. The
+  solver still models the old rule (`event: "moved"` in course.json, `etas::course`), so it
+  places starts and finishes up to a few ticks late on slow crossings. The two bullets below are
+  the old rule, for reading old logs and replays.
+- **Until the fix: the timer starts on a move that changes your block while your previous position was outside
   the start area.** As of 2026-11-05 23:05 EST, academy, with faces y >= 199 and z >= 205: exact
   for 253 of 270 logged timer starts, and the other 17 all predict an earlier move (a late chat, not
   a wrong rule). "First pose outside" gets 0 of the 153 prompt ones. So a slow exit runs on outside
@@ -66,7 +77,7 @@ gives false contradictions.
   (5 checked against poses predicted before flying, 9 against the poses they sent). `/etas queue`,
   `tools/probe_timer.py`. It holds at a spoofed ping too (14 of 14 at about 106 ms measured, /pingequalizer
   at 150).
-- **The finish is the same rule the other way round: a move that changes your block while your
+- **Until the fix: the finish is the same rule the other way round: a move that changes your block while your
   previous position was inside.** Academy, 2026-11-05 23:55 EST, with z >= -100: 7 of 7 passes
   predicted before flying at normal ping, 5 of which "first pose at z >= -99" gets wrong, and 4 of 4
   straight re-flights. Slow passes bracket z_min to (-100.20, -99.75]. So a run at z -100.07 then
