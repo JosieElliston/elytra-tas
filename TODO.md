@@ -10,7 +10,7 @@
 - have agents read docs rather than the entire code for context management
 - export to some known tas tool for singleplayer
 
-## tasing strats / rules of thumb (move + collect the rest)
+## tasing strats / rules of thumb / tips / recipes (move + collect the rest)
 
 - have a notion of a binding block set
     - the blocks that relevantly constrain the tas
@@ -18,6 +18,7 @@
     - so we can render just the binding blocks
     - and only consider binding blocks during optimization
 - also the notion of a target ball we must pass though, for defining routes
+- when doing routefinding, allow for reducing the speed. like the hard part is getting more speed, slowing down is easy, so if a segment is a bit too fast to join with the next one, it's likely that you can stall to make them merge.
 
 ## tools
 
@@ -95,3 +96,4 @@
     - absent abyss uncut
     - shivering holes
     - sewers
+    - construct
