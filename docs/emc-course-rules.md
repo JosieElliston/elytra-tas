@@ -29,10 +29,15 @@ gives false contradictions.
   entering, the 2 ticks after it boost or not (78 of 124 did, alpine), and every later
   tick inside does (all but 1 of 142) until you leave; no tick outside does. why it
   matters: a plan can't know the 2 maybe ticks ahead, so it branches on them (the payload
-  of each is known). Standing in a booster doesn't follow this: it boosted every 10–25
-  ticks. Standing on the second alpine booster's gold blocks without gliding did not
-  kill you for up to 8.7 s, so the kill rule seems to exempt booster volumes (at least
-  one other booster does the same).
+  of each is known). Still so after EMC's fixes: alpine's ring_1, 2026-12-01 19:01-19:02 EST,
+  hand flown, 6 clean passes `STT`, `STTT`, `S.T`, `S.T`, `STTT`, `STT` (`tools/boosters.py
+  visits`, S the first boost, `.` a tick inside that didn't boost), delay 3 on 28 of 29 boosts.
+  Standing in a booster doesn't follow this: it boosted every 10–25 ticks.
+- **Booster volumes no longer exempt you from the ground kill.** Before EMC's fixes, standing on
+  the second alpine booster's gold blocks without gliding did not kill you for up to 8.7 s (at least
+  one other booster did the same). On 2026-12-01 19:02 EST, 6 of 6 landings in the gold ring's box
+  (x -2 to 1, z -72 to -62) and 4 of 4 in ring_1's died 122-127 ms after the touch on most (about
+  400 ms on 3), as on any ground.
 - **Hard wall hits overwrite your velocity, ~3 ticks late (vanilla).** The server runs
   its own copy of your elytra physics; when it loses > 0.3 b/t of horizontal speed in a
   collision, `LivingEntity.handleFallFlyingCollisions` deals fly-into-wall damage,
@@ -177,7 +182,9 @@ gives false contradictions.
   out 3-4 server ticks before the finish tick. All 7 burst flights finished 1-4 ticks late, none early.
   To check a flight: the action bar's `Time:` should arrive every ~50 ms up to the finish; gaps over
   ~70 ms mean bursts.
-- **Leaving the start area without gliding starts the timer and kills you in the same tick** (super
+- **Leaving the start area without gliding starts the timer and kills you within a tick, before and
+  after EMC's fixes.** The attempt lasts 0.002-0.135 s (7 on downtown, 2026-10-31 to 11-05) and
+  0.035-0.060 s (15 on alpine, 2026-12-01 19:00 EST), each with "Timer started!" just before (super
   classic downtown's start area: -52 <= x < -27, 86 <= y < 99, z < -64).
 - **The ground kill now runs every server tick: a touch outside the finish kills on the tick after
   the touch's, so only a slide of 1 tick into the finish counts, and redeploying never saves a
@@ -225,7 +232,8 @@ gives false contradictions.
   that read the phase could time a touch to survive up to 5 ticks. Once a run survives that, it isn't
   killed later, but it only finishes on a block-changing move from a pose inside the finish, on the ground
   or in the air, at any time: walks started 0, 6 and 12 ticks after the glide-off each finished on the
-  first block line they crossed. A run that stops inside without such a move stays on the clock, neither
+  first block line they crossed. (Under the current rules the first move inside finishes it, so the rest of
+  this sentence is history.) A run that stops inside without such a move stays on the clock, neither
   finished nor killed, until it moves; a jump changes the y block and finishes it. In the replays the move
   that finishes is often the one the client sends with onGround false on the tick the glide-off lands.
   Lifting off alone doesn't save a touch: of 3 real bounces (airborne and still gliding on the client
