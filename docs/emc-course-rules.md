@@ -175,6 +175,15 @@ gives false contradictions.
   move from x 500.58 fired; `course.json` puts the face a block past it). The finish building's blocks
   are symmetric about z 44 too. why it matters: a run that comes in off z 41-47 is a block or more short
   of the finish when it thinks it's in.
+  **The staircase holds under EMC's fixed rule, so it isn't a curve rounded to blocks.** The old rule
+  judged only block-changing moves, so it could only find whole faces in whole rows. Rechecked with
+  deftenvy, 2026-12-01 ~20:00-21:00 EST, ~63 ms: 22 slow glides east at a held z (within 0.08), 34.8
+  to 53.8 on both sides of each step, every move 0.25-0.45 blocks from the last
+  (`courses/canyon/src/bin/finish_shape.rs`), each flown twice with the same result. Every
+  bracket (last move outside, first inside] holds the staircase's whole number, and the face doesn't
+  move within a row: z 40.2, 40.5, 40.8 all give (492.94, 493.05], z 41.2, 41.5, 41.8 (491.90,
+  492.07]. It jumps a whole block between z 40.8 and 41.2, 47.8 and 48.2, and 50.8 and 51.2. Not
+  rechecked: the z 34 and 55 faces, and the steps at z 36 and 38 to finer than 36.2 and 37.5-38.2.
 - **The finish seems judged once per server tick, so network bursts make it fire late.** When the
   connection stalls, several moves reach the server in one tick, and the finish fires on the move after
   the burst. Same plan (`fmap_54`), same poses: on a clean connection it fired from x 495.44; with action

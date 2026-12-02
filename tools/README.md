@@ -31,7 +31,7 @@ python3 tools/extract_run.py REPLAY.zip -o NAME.tas         # last completed run
   checks every gliding tick against elytra physics
 - `log_tape.py LOG --tick C`: a tape from a logger log's attempt, its real inputs
   (`extract_run.py` fits them from a replay)
-- `probe_timer.py QUEUE/done`: where the timer fired on each probe flown by `/etas queue`
+- `probe_timer.py QUEUE/done`: where the timer (`--finish`: the finish) fired on each probe flown by `/etas queue`
 - `boundary_poses.py [FLIGHT]`: a flight's poses against the block grid at academy's timer
   start and finish
 - `tick_wait.py LOG... [--ping] [--runs]`: your moves' phase in the server's tick, and whether
