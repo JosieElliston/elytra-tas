@@ -50,5 +50,16 @@ floor, from `solver/crates/port/examples/inplace_bounce.rs` (port crate, 2026-12
 - **The pitch is flat near the optimum.** Best per tick: 0 on the way down, about −12
   (up) after the bounce. One held pitch anywhere from −5 to −12 is within 0.01 of the
   best single pitch (−7 to −10).
-- **Chaining bounces doesn't pay.** Each extra bounce adds 0.03–0.1, takes ~1.8 s and
-  carries you 10+ blocks.
+- **Chaining bounces doesn't pay from a standstill.** Each extra bounce adds 0.03–0.1,
+  takes ~1.8 s and carries you 10+ blocks.
+
+With a run-up (W and sprint held throughout), the bounce jump is a sprint jump: +0.2
+horizontal, which looking up turns into height. After 10 sprint ticks and 3
+sprint-jumps the bounce starts at 0.43 b/t and peaks at 1.66 / 2.06 / 2.45 / 3.19 for
+g = 2 / 3 / 4 / 6, about 12–17 blocks past the takeoff, leaving the glide at
+0.51–0.58 b/t. Sprinting on the ground only, without the hops, gives 0.02–0.13 less.
+Best pitches: 0 until landing, then about −40 held. −35 to −45 is within 0.01. Opening
+just before landing costs 0.05–0.27 and shortens the trip to ~8 blocks. Chained sprint
+bounces do build speed (0.43, 0.64, 0.77, 0.86, 0.90 b/t at bounces 1–5): at g = 4 the
+peaks are 2.45, 2.88, 3.20, 3.45, 3.60, after 16, 42, 70, 105, 145 blocks. Later bounces
+want the pitch nearly straight up: −89.9, not −90, where the lift term vanishes.

@@ -3,10 +3,12 @@
 //! landing, so its glide-off arrives `g` ticks after the landing tick and the rest of
 //! the jump is a plain one. How high does the bounce jump go, for which pitches?
 //!
-//! `cargo run --release -p port --example inplace_bounce [video|deploy|multi]`: no
-//! argument optimizes every pitch per glide-off delay `g` (about 5 minutes); `video`
+//! `cargo run --release -p port --example inplace_bounce [MODE]`: no mode optimizes
+//! every pitch per glide-off delay `g` from a standstill (about 5 minutes); `video`
 //! replays the 2026-12-06 clip (open 2 ticks before landing, `g` = 2); `deploy` holds one
-//! pitch, by opening tick; `multi` chains bounces.
+//! pitch, by opening tick; `multi` chains bounces. With a run-up (W + sprint held):
+//! `runup` optimizes per start state (about 7 minutes on all cores), `runup2` is flat
+//! then one bounce pitch, by opening tick, and `multirun` chains sprint bounces.
 
 use port::level::block_info;
 use port::{BlockMap, BlockPos, Input, LocalPlayer, Pose, TickInput, Vec3, tick};
@@ -24,7 +26,7 @@ fn floor() -> BlockMap {
         }],
     );
     for x in -R..R {
-        for z in -R..R {
+        for z in -R..(10 * R) {
             map.set(BlockPos { x, y: -1, z }, stone.clone());
         }
     }
@@ -33,6 +35,8 @@ fn floor() -> BlockMap {
 
 #[derive(Clone, Debug)]
 struct Plan {
+    /// the state before the first jump's tick: at rest, or after a run-up
+    start: LocalPlayer,
     /// tick (0 = the first jump) whose jump press opens the elytra
     deploy: usize,
     /// pitch for each tick from `deploy` on, until the landing tick
@@ -53,12 +57,17 @@ struct Out {
     hs_land: f64,
     /// horizontal distance from the start at the apex
     dist: f64,
+    /// ticks from the first jump to the apex
+    apex_tick: usize,
+    /// horizontal speed after the first unglided tick
+    hs_exit: f64,
     ok: bool,
 }
 
 /// Plays the plan with the glide-off applied before tick `landing + g`.
 fn run(map: &BlockMap, plan: &Plan, g: usize, trace: bool) -> Out {
-    let mut p = LocalPlayer::new(Vec3::new(0.5, 0.0, 0.5), 0.0, 0.0);
+    let mut p = plan.start.clone();
+    let origin = p.position;
     let mut out = Out::default();
     let mut landing: Option<usize> = None;
     let mut glided = 0;
@@ -133,9 +142,13 @@ fn run(map: &BlockMap, plan: &Plan, g: usize, trace: bool) -> Out {
                 if p.fall_flying && !p.on_ground {
                     glided += 1;
                 }
+                if t == l + g {
+                    out.hs_exit = p.delta_movement.horizontal_distance();
+                }
                 if p.position.y > apex {
                     apex = p.position.y;
-                    out.dist = ((p.position.x - 0.5).powi(2) + (p.position.z - 0.5).powi(2)).sqrt();
+                    out.dist = ((p.position.x - origin.x).powi(2) + (p.position.z - origin.z).powi(2)).sqrt();
+                    out.apex_tick = t;
                 }
                 if t > l + 1 && p.on_ground {
                     break;
@@ -156,10 +169,14 @@ fn score(map: &BlockMap, plan: &Plan, g: usize) -> f64 {
 
 /// Coordinate descent over every pitch, from a few starts.
 fn optimize(map: &BlockMap, deploy: usize, g: usize, forward: bool) -> (Plan, f64) {
+    optimize_from(map, &rest(), deploy, g, forward)
+}
+
+fn optimize_from(map: &BlockMap, start: &LocalPlayer, deploy: usize, g: usize, forward: bool) -> (Plan, f64) {
     let nb = g.saturating_sub(1).max(1);
     let mut best: Option<(Plan, f64)> = None;
     for &(d0, b0) in &[(0.0f32, -30.0f32), (0.0, -60.0), (20.0, -45.0), (-10.0, -20.0), (0.0, 0.0)] {
-        let mut plan = Plan {
+        let mut plan = Plan { start: start.clone(),
             deploy,
             descent: vec![d0; 40],
             bounce: vec![b0; nb],
@@ -200,7 +217,7 @@ fn single(map: &BlockMap, deploy: usize, g: usize, forward: bool) -> (f32, f64) 
     let mut best = (0.0, f64::MIN);
     let mut a = -90.0f32;
     while a <= 90.0 {
-        let plan = Plan {
+        let plan = Plan { start: rest(),
             deploy,
             descent: vec![a; 40],
             bounce: vec![a; g.max(2)],
@@ -215,20 +232,143 @@ fn single(map: &BlockMap, deploy: usize, g: usize, forward: bool) -> (f32, f64) 
     best
 }
 
+/// Standing still on the floor. `LocalPlayer::new` leaves `on_ground` unconfirmed and the
+/// first tick's move of 0 clears it, so one standing tick makes it a real ground state.
+fn rest() -> LocalPlayer {
+    let mut p = LocalPlayer::new(Vec3::new(0.5, 0.0, 0.5), 0.0, 0.0);
+    tick(&mut p, &TickInput { y_rot: 0.0, x_rot: 0.0, keys: Input::EMPTY }, &floor_small()).unwrap();
+    p
+}
+
+fn floor_small() -> BlockMap {
+    let mut map = BlockMap::default();
+    let stone = block_info("minecraft:stone", &[Aabb { min: [0.0; 3], max: [1.0; 3] }]);
+    for x in -2..3 {
+        for z in -2..3 {
+            map.set(BlockPos { x, y: -1, z }, stone.clone());
+        }
+    }
+    map
+}
+
+/// From rest: W + sprint for `walk` ticks on the ground, then `hops` sprint-jumps
+/// with jump held; returns the state on the ground after the last hop's landing
+/// (or after the walk), ready for the trick's first jump.
+fn runup(map: &BlockMap, walk: usize, hops: usize) -> LocalPlayer {
+    let mut p = rest();
+    let k = |jump| TickInput { y_rot: 0.0, x_rot: 0.0, keys: Input { forward: true, sprint: true, jump, ..Input::EMPTY } };
+    for _ in 0..walk {
+        tick(&mut p, &k(false), map).unwrap();
+    }
+    let mut done = 0;
+    while done < hops {
+        let was = p.on_ground;
+        tick(&mut p, &k(true), map).unwrap();
+        if !was && p.on_ground {
+            done += 1;
+        }
+    }
+    p
+}
+
+fn runup_main(map: &BlockMap) {
+    let starts: Vec<(String, LocalPlayer)> = [(0, 0), (1, 0), (3, 0), (10, 0), (30, 0), (10, 1), (10, 3), (10, 10)]
+        .iter()
+        .map(|&(w, h)| (format!("walk {w:2} hop {h:2}"), runup(map, w, h)))
+        .collect();
+    let gs = [2usize, 3, 4, 6];
+    let results: Vec<_> = std::thread::scope(|sc| {
+        let hs: Vec<_> = starts
+            .iter()
+            .flat_map(|(name, st)| gs.iter().map(move |&g| (name, st, g)))
+            .map(|(name, st, g)| {
+                sc.spawn(move || {
+                    let mut best: Option<(Plan, f64)> = None;
+                    for d in 2..13 {
+                        let r = optimize_from(map, st, d, g, true);
+                        if best.as_ref().is_none_or(|b| r.1 > b.1) {
+                            best = Some(r);
+                        }
+                    }
+                    let mut sb = (0.0f32, f64::MIN, 0usize);
+                    for d in 2..13 {
+                        let mut a = -60.0f32;
+                        while a <= 10.0 {
+                            let plan = Plan { start: st.clone(), deploy: d, descent: vec![a; 40], bounce: vec![a; 8], forward: true };
+                            let s = score(map, &plan, g);
+                            if s > sb.1 { sb = (a, s, d); }
+                            a += 0.5;
+                        }
+                    }
+                    (name.clone(), st.delta_movement.horizontal_distance(), g, best.unwrap(), sb)
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    println!("start             hs0    g  open  apex   land  hs_bnc  hs_exit  dist  ticks | 1 pitch  apex  open");
+    for (name, hs0, g, (plan, s), sb) in results {
+        let o = run(map, &plan, g, false);
+        let nd = o.landing_tick + 1 - plan.deploy;
+        let f = |v: &[f32]| v.iter().map(|a| format!("{a:.1}")).collect::<Vec<_>>().join(" ");
+        println!(
+            "{name}  {hs0:.3}  {g}  {:4}  {s:.3}  {:4}  {:.3}   {:.3}   {:5.2}  {:4} | {:6.1}  {:.3}  {}",
+            plan.deploy, o.landing_tick, o.hs_land, o.hs_exit, o.dist, o.apex_tick, sb.0, sb.1, sb.2
+        );
+        println!("        descent [{}]  bounce [{}]", f(&plan.descent[..nd.min(40)]), f(&plan.bounce[..g - 1]));
+    }
+}
+
 fn main() {
     let map = floor();
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("runup2") {
+        // after a sprint-jump run-up: flat (0) until landing, then one bounce pitch
+        let st = runup(&map, 10, 3);
+        println!("open  land  dist |  g=2 pitch apex | g=3 | g=4 | g=6");
+        for d in 2..13 {
+            let o = run(&map, &Plan { start: st.clone(), deploy: d, descent: vec![0.0; 40], bounce: vec![-40.0; 8], forward: true }, 4, false);
+            print!("{d:4}  {:4}  {:4.1} |", o.landing_tick, o.dist);
+            for g in [2usize, 3, 4, 6] {
+                let mut best = (0.0f32, f64::MIN);
+                let mut a = -89.5f32;
+                while a <= 0.0 {
+                    let s = score(&map, &Plan { start: st.clone(), deploy: d, descent: vec![0.0; 40], bounce: vec![a; 8], forward: true }, g);
+                    if s > best.1 { best = (a, s); }
+                    a += 0.5;
+                }
+                print!(" {:6.1} {:.3} |", best.0, best.1);
+            }
+            println!();
+        }
+        for a in [-30.0f32, -35.0, -40.0, -45.0, -50.0] {
+            print!("bounce pitch {a:5.1}, open 2:");
+            for g in [2usize, 3, 4, 6] {
+                print!(" g={g} {:.3}", score(&map, &Plan { start: st.clone(), deploy: 2, descent: vec![0.0; 40], bounce: vec![a; 8], forward: true }, g));
+            }
+            println!();
+        }
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("multirun") {
+        multi_from(&map, &runup(&map, 10, 3), true, &[2, 3, 4, 6], 5);
+        return;
+    }
+    if args.get(1).map(String::as_str) == Some("runup") {
+        runup_main(&map);
+        return;
+    }
     if args.get(1).map(String::as_str) == Some("deploy") {
         // one pitch held from opening to glide-off, by opening tick
         println!("open  land |  g=2 pitch apex | g=3 | g=4 | g=5 | g=6");
         for d in 2..13 {
-            let land = run(&map, &Plan { deploy: d, descent: vec![-10.0; 40], bounce: vec![-10.0; 8], forward: false }, 3, false).landing_tick;
+            let land = run(&map, &Plan { start: rest(), deploy: d, descent: vec![-10.0; 40], bounce: vec![-10.0; 8], forward: false }, 3, false).landing_tick;
             print!("{d:4}  {land:4} |");
             for g in 2..=6 {
                 let mut best = (0.0f32, f64::MIN);
                 let mut a = -40.0f32;
                 while a <= 10.0 {
-                    let s = score(&map, &Plan { deploy: d, descent: vec![a; 40], bounce: vec![a; 8], forward: false }, g);
+                    let s = score(&map, &Plan { start: rest(), deploy: d, descent: vec![a; 40], bounce: vec![a; 8], forward: false }, g);
                     if s > best.1 { best = (a, s); }
                     a += 0.25;
                 }
@@ -240,7 +380,7 @@ fn main() {
         for a in [-5.0f32, -8.0, -10.0, -12.0, -15.0, -20.0] {
             print!("pitch {a:5.1}, open 2:");
             for g in 2..=6 {
-                print!(" g={g} {:.3}", score(&map, &Plan { deploy: 2, descent: vec![a; 40], bounce: vec![a; 8], forward: false }, g));
+                print!(" g={g} {:.3}", score(&map, &Plan { start: rest(), deploy: 2, descent: vec![a; 40], bounce: vec![a; 8], forward: false }, g));
             }
             println!();
         }
@@ -253,7 +393,7 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("video") {
         // the first video: deploy 2 ticks before landing, 1 glide tick after the bounce
         for d in 9..12 {
-            let plan = Plan { deploy: d, descent: vec![0.0; 40], bounce: vec![0.0; 4], forward: false };
+            let plan = Plan { start: rest(), deploy: d, descent: vec![0.0; 40], bounce: vec![0.0; 4], forward: false };
             let o = run(&map, &plan, 2, true);
             eprintln!("deploy {d}: {o:?}\n");
         }
@@ -294,8 +434,13 @@ fn main() {
 /// `descent[k]`, bounce. Returns the last bounce's apex (above the floor), the
 /// horizontal speed at each bounce, and the ticks from the first jump to the last apex.
 fn run_multi(map: &BlockMap, descent: &[f32], bounces: &[Vec<f32>], g: usize) -> (f64, Vec<f64>, usize, f64) {
+    run_multi_from(map, &rest(), false, descent, bounces, g)
+}
+
+fn run_multi_from(map: &BlockMap, start: &LocalPlayer, forward: bool, descent: &[f32], bounces: &[Vec<f32>], g: usize) -> (f64, Vec<f64>, usize, f64) {
     let n = bounces.len();
-    let mut p = LocalPlayer::new(Vec3::new(0.5, 0.0, 0.5), 0.0, 0.0);
+    let mut p = start.clone();
+    let z0 = p.position.z;
     let mut cycle = 0;
     let mut landing: Option<usize> = None;
     let mut deploy_at = 2usize;
@@ -315,7 +460,7 @@ fn run_multi(map: &BlockMap, descent: &[f32], bounces: &[Vec<f32>], g: usize) ->
             _ => descent[cycle],
         };
         if let Some(l) = landing { if t == l + 1 { hs.push(p.delta_movement.horizontal_distance()); } }
-        if tick(&mut p, &TickInput { y_rot: 0.0, x_rot: pitch, keys: Input { jump, ..Input::EMPTY } }, map).is_err() {
+        if tick(&mut p, &TickInput { y_rot: 0.0, x_rot: pitch, keys: Input { jump, forward, sprint: forward, ..Input::EMPTY } }, map).is_err() {
             return (f64::MIN, hs, 0, 0.0);
         }
         match landing {
@@ -328,7 +473,7 @@ fn run_multi(map: &BlockMap, descent: &[f32], bounces: &[Vec<f32>], g: usize) ->
             Some(l) => {
                 if t == l + 1 && p.on_ground { return (f64::MIN, hs, 0, 0.0); }
                 if cycle == n - 1 {
-                    if p.position.y > apex { apex = p.position.y; apex_t = t; dist = (p.position.z - 0.5).abs(); }
+                    if p.position.y > apex { apex = p.position.y; apex_t = t; dist = (p.position.z - z0).abs(); }
                     if t > l + 1 && p.on_ground { break; }
                 } else if t >= l + g.max(2) && !p.fall_flying {
                     // release next tick, reopen the tick after
@@ -343,6 +488,58 @@ fn run_multi(map: &BlockMap, descent: &[f32], bounces: &[Vec<f32>], g: usize) ->
 }
 
 fn multi_main(map: &BlockMap) {
+    multi_from(map, &rest(), false, &[2, 3, 4, 5, 6], 4);
+}
+
+fn multi_from(map: &BlockMap, start: &LocalPlayer, forward: bool, gs: &[usize], nmax: usize) {
+    let jobs: Vec<(usize, usize)> = gs.iter().flat_map(|&g| (1..=nmax).map(move |n| (g, n))).collect();
+    let lines: Vec<String> = std::thread::scope(|sc| {
+        let hs: Vec<_> = jobs.iter().map(|&(g, n)| sc.spawn(move || multi_one(map, start, forward, g, n))).collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    println!(" g  bounces  apex     ticks  dist  hs at each bounce / final bounce pitches");
+    for l in lines {
+        println!("{l}");
+    }
+}
+
+fn multi_one(map: &BlockMap, start: &LocalPlayer, forward: bool, g: usize, n: usize) -> String {
+    let sc = |d: &[f32], b: &[Vec<f32>]| run_multi_from(map, start, forward, d, b, g).0;
+    let mut best: Option<(Vec<f32>, Vec<Vec<f32>>, f64)> = None;
+    for &b0 in &[-10.0f32, -30.0, -45.0] {
+        let mut descent = vec![0.0f32; n];
+        let mut bounces = vec![vec![b0; g - 1]; n];
+        let mut s = sc(&descent, &bounces);
+        for &step in &[16.0f32, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.1] {
+            loop {
+                let mut imp = false;
+                for k in 0..n {
+                    for i in 0..=(g - 1) {
+                        for dir in [-1.0f32, 1.0] {
+                            let (mut d2, mut b2) = (descent.clone(), bounces.clone());
+                            let v = if i == g - 1 { &mut d2[k] } else { &mut b2[k][i] };
+                            *v = (*v + dir * step).clamp(-90.0, 90.0);
+                            let s2 = sc(&d2, &b2);
+                            if s2 > s + 1e-12 { descent = d2; bounces = b2; s = s2; imp = true; }
+                        }
+                    }
+                }
+                if !imp { break; }
+            }
+        }
+        if best.as_ref().is_none_or(|b| s > b.2) {
+            best = Some((descent, bounces, s));
+        }
+    }
+    let (descent, bounces, _) = best.unwrap();
+    let (a, hs, t, dist) = run_multi_from(map, start, forward, &descent, &bounces, g);
+    let f = |v: &[f32]| v.iter().map(|a| format!("{a:.1}")).collect::<Vec<_>>().join(" ");
+    let h = hs.iter().map(|a| format!("{a:.3}")).collect::<Vec<_>>().join(" ");
+    format!("{g:2}  {n:7}  {a:.4}  {t:5}  {dist:5.1}  [{h}] / [{}] descent [{}]", f(&bounces[n - 1]), f(&descent))
+}
+
+#[allow(dead_code)]
+fn multi_main_old(map: &BlockMap) {
     println!(" g  bounces  apex     ticks  dist  hs at each bounce / final bounce pitches");
     for g in [2usize, 3, 4, 5, 6] {
         for n in 1..=4 {
