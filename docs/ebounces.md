@@ -24,3 +24,31 @@ somewhere; the extractor writes the server's glide-offs into the tape as `@serve
 lines, and `etas verify` replays them.
 
 ![A normal bounce and the two ways a bounce comes out perfect](ebounce.svg)
+
+## The in-place bounce: a jump that ends unglided
+
+Open the elytra while falling from a plain jump, land, and keep jump held: the jump on
+the landing tick still flies as a glide until the server's glide-off arrives, `g` ticks
+after the landing tick (2 in singleplayer, 3–4 on EMC at ~65 ms, see
+[tick-phase.md](tick-phase.md)). After that you are walking, not gliding, so WASD steers.
+Glide ticks after the bounce: `g − 1`. Each is a tick of 0.02 gravity instead of 0.08,
+and the switch back runs one tick's move without a velocity update first. Peak above the
+floor, from `solver/crates/port/examples/inplace_bounce.rs` (port crate, 2026-12-06):
+
+| g | plain jump | open just before landing | open at tick 2, best pitches |
+|---|---|---|---|
+| 1 | 1.252 | 1.252 | 1.252 |
+| 2 | – | 1.507 | 1.521 |
+| 3 | – | 1.741 | 1.771 |
+| 4 | – | 1.950 | 1.997 |
+| 5 | – | 2.153 | 2.210 |
+| 6 | – | 2.339 | 2.414 |
+
+- **Ping sets the height, opening early barely does.** Opening at tick 2 floats the
+  first jump to landing at tick ~31 for +0.03–0.07, and drifts you 2–3 blocks. Opening
+  on the landing tick drifts about 0.3 blocks.
+- **The pitch is flat near the optimum.** Best per tick: 0 on the way down, about −12
+  (up) after the bounce. One held pitch anywhere from −5 to −12 is within 0.01 of the
+  best single pitch (−7 to −10).
+- **Chaining bounces doesn't pay.** Each extra bounce adds 0.03–0.1, takes ~1.8 s and
+  carries you 10+ blocks.
