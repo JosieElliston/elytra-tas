@@ -37,7 +37,7 @@
 - plans that take damage on purpose. recordings already can (the server's velocity overwrite is an out-of-model event); plans can't, since the server computes damage on its own copy of the physics, which disagrees slightly, and it arrives a few ticks late at a time that varies
 - fireworks, in the single-rocket mode
 - route search: what proposes routes when no recording exists. As of 9621af4: high-level routes are hand waypoints (academy `beam run ... via X Y Z`), with `beam taut ... view` as a visual guide for placing them and `taut K follow corridor` as the automatic baseline; revisit automatic routing on a map with more high-level options (canyon)
-- smoother beam primitives: the beam's (`etas::search::beam`, academy `beam`) hold a yaw rate and snap pitch to a target (`pstep` 90), and DDP keeps the steps, so polished pitch is blocky. Human and TAS data lerp yaw and snap pitch, often to level
+- smoother beam flights (as of 937629d): smooth seeds (`prims smooth rel ramp rough 0.005`) polished with the rotation price (`price 1`-`3`) reach 114.56-114.60 via slit A, as smooth as the 527 (results in `beam.rs`'s module doc). Open: the price's yaw term doesn't fade near pitch 90, where yaw hardly matters; priced polishes fail the loose margin more often; and the beam still dives later than the polish wants
 - run `check_runs.py` to completion (it hadn't been as of 2026-11-04 19:40 EST)
 - the second curvature ablation's hook
 - designed but never needed yet: `Secant` collision (the segment between tick positions, for when the L's sub-tick detail costs more than it's worth), specialized kernels, direct shooting, the tunnel DP, multistart wrappers, a polyline sketch seeder
