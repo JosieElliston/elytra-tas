@@ -324,19 +324,47 @@ impl Field {
 }
 
 /// A control held for [`Opts::hold`] ticks: yaw turning at `rate` degrees a tick, pitch going to `pitch`
-/// degrees at most [`Opts::pitch_step`] a tick.
+/// degrees at most [`Opts::pitch_step`] a tick. With [`Opts::smooth`], both are targets the look approaches.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Prim {
     pub rate: f64,
     pub pitch: f64,
+    /// Pitch jumps to `pitch` on the first tick, whatever `pitch_step` or `smooth` say.
+    pub snap: bool,
+}
+
+/// Controls that carry over between steps, so a new primitive bends the look instead of kinking it: pitch
+/// follows a critically damped response toward its primitive's target, and the yaw rate a first-order lag,
+/// so both pitch and yaw keep a continuous rate. why? flights whose controls jump every step polish to
+/// blocky pitch, and the TAS's pitch is a slow wave.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Smooth {
+    /// Ticks; 10-90% of a held target's change takes about 3.4 `tau` in pitch and 2.2 `tau` in the yaw rate,
+    /// whose `tau` shrinks with the cosine of pitch.
+    pub tau: f64,
+    /// The yaw rate and pitch rate at the start, degrees a tick.
+    pub start: [f64; 2],
+}
+
+/// Pitch stays within this many degrees of level under [`Smooth`]. why? the float tables are bad at the poles.
+pub const PITCH_MAX: f64 = 89.0;
+
+/// A critically damped response with rate `w` per tick, over one tick: the offset from the target `e` and its
+/// rate `v`, exactly.
+fn damp(e: f64, v: f64, w: f64) -> (f64, f64) {
+    let a = (-w).exp();
+    let k = v + w * e;
+    ((e + k) * a, (v - w * k) * a)
 }
 
 #[derive(Debug, Clone)]
 pub struct Opts {
     pub prims: Vec<Prim>,
     pub hold: usize,
-    /// Degrees a tick; 90 or more is a snap.
+    /// Degrees a tick; 90 or more is a snap. Ignored with `smooth`.
     pub pitch_step: f64,
+    /// Controls that carry over between steps; `None`, each primitive's from its first tick.
+    pub smooth: Option<Smooth>,
     pub margin: f64,
     /// Flights kept each step.
     pub width: usize,
@@ -485,6 +513,9 @@ struct Node {
     x: X,
     yaw: f64,
     pitch: f64,
+    /// With [`Opts::smooth`]: the yaw rate and pitch rate, degrees a tick.
+    rate: f64,
+    dpitch: f64,
     score: f64,
     /// The caller's phase: see [`beam`]'s `advance`.
     phase: u8,
@@ -561,6 +592,8 @@ pub fn beam(
         x: x0,
         yaw,
         pitch,
+        rate: o.smooth.map_or(0.0, |s| s.start[0]),
+        dpitch: o.smooth.map_or(0.0, |s| s.start[1]),
         score: score(&x0, 0),
         phase: 0,
         parent: 0,
@@ -590,13 +623,38 @@ pub fn beam(
             .flat_map_iter(|(pi, n)| {
                 o.prims.iter().filter_map(move |p| {
                     let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
+                    let (mut rate, mut dpitch) = (n.rate, n.dpitch);
                     let mut u = Vec::with_capacity(o.hold);
                     let mut delta = SideMap::new();
                     let mut hash = n.hash;
                     let mut phase = n.phase;
                     for i in 0..o.hold {
-                        yaw += p.rate;
-                        pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
+                        if p.snap && i == 0 {
+                            pitch = p.pitch;
+                            dpitch = 0.0;
+                        }
+                        match o.smooth {
+                            None => {
+                                rate = p.rate;
+                                pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
+                            }
+                            Some(sm) => {
+                                let w = 1.0 / sm.tau;
+                                // the yaw rate settles faster as pitch nears vertical, where yaw matters
+                                // less, and at once there: no step in it as pitch passes
+                                let wy = w / pitch.to_radians().cos().abs().max(1e-3);
+                                rate = p.rate + (rate - p.rate) * (-wy).exp();
+                                let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                let (e, v) = damp(pitch - target, dpitch, w);
+                                pitch = target + e;
+                                dpitch = v;
+                                if pitch.abs() > PITCH_MAX {
+                                    pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                    dpitch = 0.0;
+                                }
+                            }
+                        }
+                        yaw += rate;
                         let c = control(lead_of(&x, yaw), pitch);
                         let (nx, corners) = step(k, &x, c);
                         for l in corners.windows(2) {
@@ -638,6 +696,8 @@ pub fn beam(
                         x,
                         yaw,
                         pitch,
+                        rate,
+                        dpitch,
                         score: s,
                         phase,
                         parent: pi as u32,

@@ -5,9 +5,10 @@
 //! - `field`: the free-space distance to `g2`, and along the 527 its distance, speed and the ticks it has
 //!   left, to `runs/beam/along.csv`, for the time-to-go estimate.
 //! - `run NAME [key value]...`: the beam and its polish, to `runs/beam/NAME.json`. Keys: `width`, `hold`,
-//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `speed` (the estimate's
+//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `tau` (ticks: controls that carry
+//!   over between steps, as `etas::search::Smooth`), `snap` (flag: also primitives snapping pitch to level), `speed` (the estimate's
 //!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `prims`
-//!   (`coarse` or `fine`), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
+//!   (`coarse`, `fine`, or `smooth`: `fine` with pitch up to 89), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
 //!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
 //!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`), `route K` (score by the
@@ -75,6 +76,13 @@
 //!   140.9 by `through`). None beats one hand waypoint at the window (A 114.77, B 115.07), and through D all lose
 //!   to the open beam (127): a route helps only at its choices, and its corners also pin a height the flight
 //!   would rather pick.
+//! - Smooth controls (`tau`, 2026-12-07, `energy via -43 190 100.5 polish 12`; best polished, then the polished
+//!   pitch's summed |change| a tick from the door to g2, the 527's 230): `prims fine` (steps) 114.77, 649;
+//!   `prims smooth tau 1` 114.81, 547; `tau 2` 116.87, 433; with `snap`, 114.94 and 115.47, no smoother. The
+//!   polish keeps a smooth beam's shape (the steps were the primitives', not DDP's), except that it snaps the
+//!   pull-up to 90 (pitch 0 to 90 in one or two ticks, where the 527 takes 8) whatever the beam did, and `tau 2`'s
+//!   beam takes 12, probably where its two ticks go. Unlike the 527, which cruises at 15-20 with slow waves, every flight here
+//!   holds level and pitches up in humps of 20-70.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -85,7 +93,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use etas::course::Course;
-use etas::search::{Field, Grid, Opts as BeamOpts, Prim, beam, taut};
+use etas::search::{Field, Grid, Opts as BeamOpts, Prim, Smooth, beam, taut};
 use etas::solve::bounces::{flight, state_at};
 use etas::solve::ddp::{Goal, Opts, Problem, U, X, control, lead_of};
 use etas::solve::gate::Gate;
@@ -117,6 +125,8 @@ struct Reference {
     u: Vec<U>,
     yaw: f64,
     pitch: f64,
+    /// The yaw rate and pitch rate the door state was flown with, degrees a tick.
+    rates: [f64; 2],
 }
 
 fn reference(dir: &Path) -> Result<Reference, String> {
@@ -134,11 +144,13 @@ fn reference(dir: &Path) -> Result<Reference, String> {
         .collect();
     // the look the door state was flown with: the tick before it
     let i = &rec.rows[exit - 1].input;
+    let h = &rec.rows[exit - 2].input;
     Ok(Reference {
         x,
         u,
         yaw: i.yaw,
         pitch: i.pitch,
+        rates: [i.yaw - h.yaw, i.pitch - h.pitch],
     })
 }
 
@@ -661,7 +673,10 @@ struct Flown {
     path: Vec<[f64; 3]>,
     polished_path: Vec<[f64; 3]>,
     /// Polished controls as `[yaw, pitch]` degrees.
+    /// The polished flight's yaw and pitch, degrees.
     look: Vec<[f64; 2]>,
+    /// The beam's.
+    beam_look: Vec<[f64; 2]>,
 }
 
 #[derive(Serialize)]
@@ -677,7 +692,8 @@ struct Out {
     flights: Vec<Flown>,
 }
 
-fn prims(kind: &str) -> Vec<Prim> {
+/// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level.
+fn prims(kind: &str, snap: bool) -> Vec<Prim> {
     let (rates, pitches): (Vec<f64>, Vec<f64>) = match kind {
         "coarse" => (
             vec![-12.0, -5.0, -2.0, 0.0, 2.0, 5.0, 12.0],
@@ -692,11 +708,28 @@ fn prims(kind: &str) -> Vec<Prim> {
                 75.0,
             ],
         ),
+        // as `fine`, and up to the pole: for `tau`, which clamps pitch to `PITCH_MAX`
+        "smooth" => (
+            vec![
+                -20.0, -12.0, -7.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 7.0, 12.0, 20.0,
+            ],
+            vec![
+                -50.0, -35.0, -22.0, -12.0, -6.0, -2.0, 0.0, 4.0, 10.0, 18.0, 28.0, 40.0, 55.0,
+                75.0, 89.0,
+            ],
+        ),
         _ => panic!("prims {kind}?"),
     };
+    let level = snap.then_some((0.0, true));
     rates
         .iter()
-        .flat_map(|&rate| pitches.iter().map(move |&pitch| Prim { rate, pitch }))
+        .flat_map(|&rate| {
+            pitches
+                .iter()
+                .map(|&p| (p, false))
+                .chain(level)
+                .map(move |(pitch, snap)| Prim { rate, pitch, snap })
+        })
         .collect()
 }
 
@@ -899,9 +932,13 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         },
     };
     let o = BeamOpts {
-        prims: prims(kind),
+        prims: prims(kind, args.iter().any(|a| a == "snap")),
         hold: get("hold", 4.0) as usize,
         pitch_step: get("pstep", 90.0),
+        smooth: args.iter().any(|a| a == "tau").then(|| Smooth {
+            tau: get("tau", 2.0),
+            start: r.rates,
+        }),
         margin: MARGIN,
         width: get("width", 3000.0) as usize,
         fine: [0.25, 0.02],
@@ -957,7 +994,11 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 hand.push(c);
             }
         }
-        println!("follow corners: {} of {} as waypoints", hand.len(), p.len() - 2);
+        println!(
+            "follow corners: {} of {} as waypoints",
+            hand.len(),
+            p.len() - 2
+        );
     }
     // `follow needed`: only the corners the free field would miss: in order, a corner is kept if the free descent
     // from the waypoint kept before it (the start, first) passes no nearer than `pass` blocks. why? off its
@@ -970,8 +1011,13 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             path.windows(2).any(|w| {
                 let ab: [f64; 3] = std::array::from_fn(|i| w[1][i] - w[0][i]);
                 let l2 = ab.iter().map(|v| v * v).sum::<f64>().max(1e-12);
-                let t = ((0..3).map(|i| (c[i] - w[0][i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
-                (0..3).map(|i| (w[0][i] + t * ab[i] - c[i]).powi(2)).sum::<f64>().sqrt() < pass
+                let t =
+                    ((0..3).map(|i| (c[i] - w[0][i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
+                (0..3)
+                    .map(|i| (w[0][i] + t * ab[i] - c[i]).powi(2))
+                    .sum::<f64>()
+                    .sqrt()
+                    < pass
             })
         };
         let mut down = g.path(&free, p[0]);
@@ -981,7 +1027,11 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 down = g.path(&free, c);
             }
         }
-        println!("follow needed: {} of {} corners as waypoints", hand.len(), p.len() - 2);
+        println!(
+            "follow needed: {} of {} corners as waypoints",
+            hand.len(),
+            p.len() - 2
+        );
     }
     let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() {
         let g = grid(&walls);
@@ -1136,18 +1186,19 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 ..pb.clone()
             };
             let feasible = loose.feasible(&sol.plan);
-            let mut near = r.yaw;
-            let look = sol
-                .plan
-                .u
-                .iter()
-                .zip(&sol.plan.x)
-                .map(|(u, x)| {
-                    let (inp, yaw) = etas::solve::ddp::input_at(x, u, near);
-                    near = yaw;
-                    [yaw, inp.pitch as f64]
-                })
-                .collect();
+            let looks = |u: &[U], x: &[X]| {
+                let mut near = r.yaw;
+                u.iter()
+                    .zip(x)
+                    .map(|(u, x)| {
+                        let (inp, yaw) = etas::solve::ddp::input_at(x, u, near);
+                        near = yaw;
+                        [yaw, inp.pitch as f64]
+                    })
+                    .collect()
+            };
+            let look = looks(&sol.plan.u, &sol.plan.x);
+            let beam_look = looks(&fin.u, &fin.x);
             Flown {
                 beam: fin.value,
                 polished: Some(pb.value(&sol.plan.x)),
@@ -1155,6 +1206,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 path: path(&fin.x),
                 polished_path: path(&sol.plan.x),
                 look,
+                beam_look,
             }
         })
         .collect();
