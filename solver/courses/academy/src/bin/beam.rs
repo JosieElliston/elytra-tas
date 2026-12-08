@@ -1,5 +1,6 @@
-//! Phase `beam`: route search from the start room's door to `g2` (the shaft after the turn east) by a beam
-//! over the real dynamics ([`etas::search`]), with no human seed, then DDP from the flights it finds.
+//! Phase `beam`: flights from the start room's door to `g2` (the shaft after the turn east) by a beam over the real
+//! dynamics ([`etas::search`]), along a route given by hand-placed waypoints and with no human seed, then DDP from
+//! the flights it finds.
 //!
 //! - `field`: the free-space distance to `g2`, and along the 527 its distance, speed and the ticks it has
 //!   left, to `runs/beam/along.csv`, for the time-to-go estimate.
@@ -14,7 +15,8 @@
 //!   blocks of the route and `outside` times them beyond), `waypoint K` (route `K` of `of` routes: its point
 //!   nearest a wall (`byfree`: with the least free space within `pinch` blocks) of those at least `apart` blocks
 //!   from the others, `w`; scored by the free distance through `w` until a move passes within `pass`
-//!   blocks of it, then by the free distance).
+//!   blocks of it, then by the free distance), `via X Y Z` (repeatable: hand-placed waypoints, passed in order,
+//!   scored likewise).
 //! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
 //!   (each the shortest under weights raised by `B` within `R` blocks of the routes before it), to
 //!   `runs/beam/routes.json`.
@@ -48,6 +50,10 @@
 //!   waypoint landed past the wall, not at the slit (grid paths hug walls, so the nearest a wall is a corner
 //!   anywhere); by least free space (`byfree`), worse, at the hall's entry where the penalties bent the routes.
 //!   So: unpicked, 117.0-117.3, against 115.37 held to slit A by hand and 115.93 for the 527.
+//! - So routes are picked by hand, as waypoints (`via`): which slit is something to see by eye, and the beam is
+//!   for flying a route well and for synthetic data, not for finding routes. Via slit A's middle
+//!   (`via -43 190 100.5`) polishes to 114.77-115.14, via B's (`-38 190 100.5`) 115.07-115.29, via C's (`-15 194
+//!   100.5`) 139.5: better than `through` (115.37, 116.7), since past the waypoint the score is the free field.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -637,34 +643,71 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     // ticks to go. `energy`: the free distance at a fraction `eff` of the speed the flight's energy is worth
     // at the gate's height, `sqrt(s^2 + 2 g (y - 152))`; else at a cruising speed, less a credit for speed
     // toward the gate
-    let pass = get("pass", 3.0);
-    // passed the waypoint: a leg of the move within `pass` blocks of it
-    let advance = |a: &X, b: &X, phase: u8| -> u8 {
-        match &way {
-            Some((w, ..)) if phase == 0 => {
-                let ab: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
-                let l2 = ab.iter().map(|v| v * v).sum::<f64>().max(1e-12);
-                let t = ((0..3).map(|i| (w[i] - a[i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
-                let d = (0..3)
-                    .map(|i| (a[i] + t * ab[i] - w[i]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                u8::from(d < pass)
-            }
-            _ => phase,
+    // waypoints in order: each the point, the field to it, and the distance from it on through the rest to the
+    // gate; then the free field. Hand-placed (`via`), else the one `waypoint K` picked.
+    let hand: Vec<[f64; 3]> = args
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| *a == "via")
+        .map(|(i, _)| -> Result<[f64; 3], String> {
+            let v: Vec<f64> = args[i + 1..i + 4]
+                .iter()
+                .map(|a| a.parse::<f64>().map_err(|_| "via X Y Z".to_string()))
+                .collect::<Result<_, _>>()?;
+            Ok([v[0], v[1], v[2]])
+        })
+        .collect::<Result<_, _>>()?;
+    let (ways, after): (Vec<([f64; 3], Field, f64)>, Option<Field>) = if !hand.is_empty() {
+        let g = grid(&walls);
+        let free = g.field(None);
+        let to: Vec<Field> = hand
+            .iter()
+            .map(|&w| g.field_to(&g.ball(w, 1.0), None))
+            .collect();
+        let mut rest = vec![free.at(*hand.last().unwrap()); hand.len()];
+        for i in (0..hand.len() - 1).rev() {
+            rest[i] = to[i + 1].at(hand[i]) + rest[i + 1];
         }
+        let start = [r.x[0][0], r.x[0][1], r.x[0][2]];
+        println!(
+            "via {hand:?}: the door state's distance through them {:.1} (free {:.1})",
+            to[0].at(start) + rest[0],
+            free.at(start)
+        );
+        (
+            hand.iter()
+                .copied()
+                .zip(to)
+                .zip(rest)
+                .map(|((w, f), r)| (w, f, r))
+                .collect(),
+            Some(free),
+        )
+    } else if let Some((w, to_w, free, rest)) = way {
+        (vec![(w, to_w, rest)], Some(free))
+    } else {
+        (vec![], None)
+    };
+    let pass = get("pass", 3.0);
+    // passed the next waypoint: a leg of the move within `pass` blocks of it
+    let advance = |a: &X, b: &X, phase: u8| -> u8 {
+        let Some((w, ..)) = ways.get(phase as usize) else {
+            return phase;
+        };
+        let ab: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
+        let l2 = ab.iter().map(|v| v * v).sum::<f64>().max(1e-12);
+        let t = ((0..3).map(|i| (w[i] - a[i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
+        let d = (0..3)
+            .map(|i| (a[i] + t * ab[i] - w[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        phase + u8::from(d < pass)
     };
     let score = |x: &X, phase: u8| {
         let p = [x[0], x[1], x[2]];
-        let d = match &way {
-            Some((_, to_w, free, rest)) => {
-                if phase == 0 {
-                    to_w.at(p) + rest
-                } else {
-                    free.at(p)
-                }
-            }
-            None => f.at(p),
+        let d = match ways.get(phase as usize) {
+            Some((_, to, rest)) => to.at(p) + rest,
+            None => after.as_ref().unwrap_or(&f).at(p),
         };
         if !d.is_finite() {
             return f64::INFINITY;
