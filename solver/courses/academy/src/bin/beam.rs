@@ -53,7 +53,10 @@
 //!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), the
 //!   rejoin's `rpos` (0.5 blocks), `rang` (5 degrees), `slower` (0.02) and `smax` (0.4 b/t), `credit` (30),
 //!   `stitch` (16) and `stapart` (0.1), the suffix (`suffix shift`, default: `seam` ticks, 30, solved onto the
-//!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `follow`: a beam of `fwidth` (64) held to
+//!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `chain`: windows of `chainh` (20) ticks
+//!   solved onto its position, velocity free (`chaindir`: and heading, `etas::solve::ddp::Goal::Aim`, over
+//!   `dirscale`), until within `vtol` (0.03 b/t) of its velocity, then onto its whole state; `guess527` seeds
+//!   `rejointest`'s chains with the 527's controls; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
 //!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
@@ -132,7 +135,12 @@
 //!   and the best still loses 1.5 ticks there. Why (`rejointest`, segB): the 527's states at t16 and t20 do
 //!   rejoin (flight 1, 0.4-0.5 blocks off, heading 3.5 degrees) but 0.1-0.25 b/t faster, and no shifted seam lands
 //!   on that flight's state from there (-3 to +6 ticks); at t110 and t140 they rejoin and seam to 305.6 and 305.0
-//!   (the 527 304.9). So the better dive is lost to the suffix, which must match speed exactly.
+//!   (the 527 304.9). So the better dive is lost to the suffix, which must match speed exactly. Chained
+//!   suffixes (`suffix chain`) that land on the rejoined flight's position (velocity free, or by heading too, in
+//!   20- or 30-tick windows) don't keep it either: from the 527's t16 and t20 the windows land at most 0-2 ticks
+//!   ahead and then on nothing, by the second dive (the flight's t106-109), even seeded with the 527's own
+//!   controls; landing on position alone also turns the velocity, so later windows land behind (-1 to -3). A
+//!   faster flight needs a line of its own through the second dive, which no library flight has.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!

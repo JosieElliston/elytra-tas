@@ -75,6 +75,10 @@ pub enum Goal {
     /// `scale` is held to 0 under the augmented Lagrangian; min time is a search over
     /// the horizon outside the solve.
     Reach { target: X, scale: X },
+    /// As [`Goal::Reach`], but velocity by its direction: the error in each velocity coordinate is the unit
+    /// velocity's against the target's, over `scale`; the speed is free. why? to land on a flight's position and
+    /// heading while keeping a speed it doesn't have
+    Aim { target: X, scale: X },
     /// Cross the gate of `table` from behind, inside its window, for the best time spent plus
     /// what the rest of the course is worth from there: `time_weight * (N - past_N / rate_N)`
     /// plus the table at the crossing. why a weight? ticks before a course's timer starts cost
@@ -735,7 +739,7 @@ impl<'a> Problem<'a> {
         let (n, at) = match &self.goal {
             Goal::Plane { normal, at, .. } | Goal::Gate { normal, at, .. } => (*normal, *at),
             Goal::Table { table, .. } => (table.gate.normal(), table.gate.at),
-            Goal::Reach { .. } => return None,
+            Goal::Reach { .. } | Goal::Aim { .. } => return None,
         };
         let past = x[0] * n[0] + x[1] * n[1] + x[2] * n[2] - D::from(at);
         let rate = x[3] * n[0] + x[4] * n[1] + x[5] * n[2];
@@ -752,7 +756,7 @@ impl<'a> Problem<'a> {
             Goal::Table { table, .. } => {
                 past(x) > 0.0 && past(prev) <= 0.0 && table.gate.in_window(x)
             }
-            Goal::Reach { .. } => false,
+            Goal::Reach { .. } | Goal::Aim { .. } => false,
         }
     }
 
@@ -797,11 +801,12 @@ impl<'a> Problem<'a> {
                 (D::from(n as f64) - tau) * D::from(*time_weight)
                     + table.read(&table.gate.coords(x, tau))
             }
-            Goal::Reach { target, scale } => {
+            Goal::Reach { target, scale } | Goal::Aim { target, scale } => {
+                let aim = matches!(self.goal, Goal::Aim { .. });
                 let rho = m.rho * self.opts.goal_weight;
                 let mut c = D::from(0.0);
                 for i in 0..6 {
-                    let e = (x[i] - D::from(target[i])) * D::from(1.0 / scale[i]);
+                    let e = reach_err(x, target, scale, aim, i);
                     c = c + e * D::from(m.goal[i]) + e * e * D::from(0.5 * rho);
                 }
                 c
@@ -824,9 +829,12 @@ impl<'a> Problem<'a> {
                 let tau = past / rate.max(RATE_MIN);
                 (n as f64 - tau) * time_weight + table.read(&table.gate.coords(&x[n], tau))
             }
-            Goal::Reach { target, scale } => (0..6)
-                .map(|i| ((x[n][i] - target[i]) / scale[i]).abs())
-                .fold(0.0, f64::max),
+            Goal::Reach { target, scale } | Goal::Aim { target, scale } => {
+                let aim = matches!(self.goal, Goal::Aim { .. });
+                (0..6)
+                    .map(|i| reach_err(&x[n], target, scale, aim, i).abs())
+                    .fold(0.0, f64::max)
+            }
         }
     }
 
@@ -1557,10 +1565,11 @@ impl<'a> Problem<'a> {
                 }
             }
         }
-        if let Goal::Reach { target, scale } = &self.goal {
+        if let Goal::Reach { target, scale } | Goal::Aim { target, scale } = &self.goal {
+            let aim = matches!(self.goal, Goal::Aim { .. });
             let rho = m.rho * self.opts.goal_weight;
             for i in 0..6 {
-                m.goal[i] += rho * (plan.x[n][i] - target[i]) / scale[i];
+                m.goal[i] += rho * reach_err(&plan.x[n], target, scale, aim, i);
             }
         }
     }
@@ -1580,7 +1589,7 @@ impl<'a> Problem<'a> {
                 let n = plan.x.len() - 1;
                 n > 0 && self.crossed(&plan.x[n - 1], &plan.x[n])
             }
-            Goal::Reach { .. } => self.value(&plan.x) < self.opts.tol,
+            Goal::Reach { .. } | Goal::Aim { .. } => self.value(&plan.x) < self.opts.tol,
         };
         goal && self.worst(&plan.x, &plan.u) >= self.opts.margin - 1e-9
     }
@@ -1611,7 +1620,7 @@ impl<'a> Problem<'a> {
                     Goal::Plane { .. } | Goal::Gate { .. } | Goal::Table { .. } => {
                         (value - last).abs() < 1e-9
                     }
-                    Goal::Reach { .. } => true,
+                    Goal::Reach { .. } | Goal::Aim { .. } => true,
                 };
             self.update(&mut m, &p);
             u = p.u.clone();
@@ -1634,5 +1643,16 @@ impl<'a> Problem<'a> {
     /// [`Problem::solve_from`] with fresh multipliers at `c0`.
     pub fn solve(&self, u0: &[U]) -> Solved {
         self.solve_from(Multipliers::new(self.opts.c0, u0.len()), u0)
+    }
+}
+
+/// [`Goal::Reach`]'s scaled error in coordinate `i`; with `aim`, a velocity coordinate's is the unit velocity's.
+fn reach_err<D: DualNum<Primitive = f64> + Copy>(x: &[D; 6], target: &X, scale: &X, aim: bool, i: usize) -> D {
+    if aim && i >= 3 {
+        let s = (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt();
+        let ts = (target[3] * target[3] + target[4] * target[4] + target[5] * target[5]).sqrt().max(1e-9);
+        (x[i] / s - D::from(target[i] / ts)) * D::from(1.0 / scale[i])
+    } else {
+        (x[i] - D::from(target[i])) * D::from(1.0 / scale[i])
     }
 }

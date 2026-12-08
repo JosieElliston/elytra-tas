@@ -138,13 +138,13 @@ pub fn repair(
     let mut yaw_prev = yaw_from;
     let cap = match pb.goal {
         Goal::Plane { cap, .. } | Goal::Gate { cap, .. } | Goal::Table { cap, .. } => cap,
-        Goal::Reach { .. } => solved.plan.u.len(),
+        Goal::Reach { .. } | Goal::Aim { .. } => solved.plan.u.len(),
     };
     for k in 0..cap {
         let x = *out.flown.last().unwrap();
         if plan.u.is_empty() {
             match pb.goal {
-                Goal::Reach { .. } => break,
+                Goal::Reach { .. } | Goal::Aim { .. } => break,
                 Goal::Plane { .. } | Goal::Gate { .. } | Goal::Table { .. } => {
                     plan.u.push(*solved.plan.u.last().unwrap())
                 }
@@ -155,7 +155,7 @@ pub fn repair(
             ..pb.clone()
         };
         let left = plan.u.len();
-        let reach = matches!(pb.goal, Goal::Reach { .. });
+        let reach = matches!(pb.goal, Goal::Reach { .. } | Goal::Aim { .. });
         if !reach || left > stop_last {
             let mut check = mult.clone();
             let xr = sub.refit(&mut check, &mut plan.u);

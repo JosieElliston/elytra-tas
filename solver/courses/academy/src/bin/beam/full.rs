@@ -878,6 +878,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // `suffix shift` (default), `follow` or `seam` (the old: needs `exactjoin`); `exactjoin`: rejoin within
         // `rejoin` of a state, ending the flight there
         let mode = args.iter().position(|a| a == "suffix").and_then(|i| args.get(i + 1)).map_or("shift", |v| v.as_str());
+        let chainh = get("chainh", 20.0) as usize;
+        let vtol = get("vtol", 0.03);
+        let chaindir = args.iter().any(|a| a == "chaindir");
+        let dirscale = get("dirscale", 1.0);
         let follow = !args.iter().any(|a| a == "exactjoin");
         let (kmin, kmax) = (get("kmin", -3.0) as i64, get("kmax", 6.0) as i64);
         let fmin = args.iter().position(|a| a == "fscore").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "min");
@@ -1061,6 +1065,96 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 });
                 if fmin { best } else { near.1 + fpen * near.0 }
             };
+            // the chained suffix from `x` (phase `ph`), rejoined to flight `g` at tick `tt`: windows of `chainh`
+            // ticks each solved to land on `g`'s position (velocity free; with `chaindir`, also its heading at the
+            // speed `x` has) `k` ticks further on than it would be, the most `k` from `kmax` down that lands; until
+            // the velocity agrees with `g`'s there within `vtol`, when a window lands on its whole state and `g`'s
+            // controls finish; or a last solve to the finish. why? landing on a slower flight's whole state at once
+            // sheds the speed a better dive won (the 527's at t16-20 landed at no shift), 2026-12-08
+            let chain = |x0: X, g: usize, tt: usize, guess: Option<&[U]>| -> Result<(Vec<U>, String), String> {
+                let fl = &lib_r[g];
+                let n = fl.u.len();
+                let (mut x, mut idx) = (x0, tt);
+                let mut u: Vec<U> = Vec::new();
+                let mut ks: Vec<i64> = Vec::new();
+                let mut kprev = kmax;
+                let mut skip_exact = false;
+                for _ in 0..200 {
+                    let s = &fl.x[idx];
+                    let dv = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                    let exact = dv < vtol && !skip_exact;
+                    let h = chainh.min(n.saturating_sub(idx + 2));
+                    if h < 4 {
+                        break;
+                    }
+                    let top = if exact { kmax } else { (kprev + 2).min(kmax) };
+                    let mut landed = None;
+                    for k in (kmin..=top).rev() {
+                        let j = (idx + h) as i64 + k;
+                        if j <= idx as i64 + 1 || j as usize >= n {
+                            continue;
+                        }
+                        let j = j as usize;
+                        let (target, scale) = if exact {
+                            (fl.x[j], [1.0; 6])
+                        } else if chaindir {
+                            // position, and heading in radians over `dirscale` blocks
+                            (fl.x[j], [1.0, 1.0, 1.0, 1.0 / dirscale, 1.0 / dirscale, 1.0 / dirscale])
+                        } else {
+                            (fl.x[j], [1.0, 1.0, 1.0, 1e6, 1e6, 1e6])
+                        };
+                        let pb = Problem {
+                            kernel: Generic::default(),
+                            walls: &walls,
+                            x0: x,
+                            goal: if chaindir && !exact { Goal::Aim { target, scale } } else { Goal::Reach { target, scale } },
+                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                        };
+                        let g0: &[U] = match guess {
+                            Some(gs) if gs.len() >= u.len() + h => &gs[u.len()..u.len() + h],
+                            _ => &fl.u[idx..idx + h],
+                        };
+                        let sol = pb.solve(g0);
+                        if sol.feasible {
+                            landed = Some((k, j, sol.plan));
+                            break;
+                        }
+                    }
+                    let Some((k, j, plan)) = landed else {
+                        if exact {
+                            // landing whole failed: go on by position
+                            skip_exact = true;
+                            ks.push(99);
+                            continue;
+                        }
+                        return Err(format!("chain stuck at {g}@{idx} after {:?}", ks));
+                    };
+                    u.extend_from_slice(&plan.u);
+                    x = *plan.x.last().unwrap();
+                    idx = j;
+                    ks.push(k);
+                    kprev = k;
+                    skip_exact = false;
+                    if exact {
+                        u.extend_from_slice(&fl.u[idx..]);
+                        return Ok((u, format!(" {g}@{tt} chain {ks:?} joined at t{idx}")));
+                    }
+                }
+                // the last stretch: to the finish
+                let pb = Problem {
+                    kernel: Generic::default(),
+                    walls: &walls,
+                    x0: x,
+                    goal: gate_goal(&fin, n - idx + 60),
+                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                };
+                let sol = pb.solve(&fl.u[idx..]);
+                if !sol.feasible {
+                    return Err(format!("chain's end missed at {g}@{idx} after {ks:?}"));
+                }
+                u.extend_from_slice(&sol.plan.u);
+                Ok((u, format!(" {g}@{tt} chain {ks:?} to the finish")))
+            };
             // `rejointest T,...`: the 527's own state at tick T rejoined by heading and given the shifted seam, as a
             // segment's end would be: which flight, how far off, and what whole time it makes (the 527's: `arrive`)
             if let Some(i) = args.iter().position(|a| a == "rejointest") {
@@ -1104,6 +1198,26 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             break;
                         }
                     }
+                    let gs = args.iter().any(|a| a == "guess527").then(|| &r.u[t..]);
+                    let ch = chain(x, g, tt, gs).map(|(cu, how)| {
+                        let mut xs = x;
+                        let mut k = 0;
+                        let mut ph2 = ph;
+                        let mut val = f64::NAN;
+                        while k < cu.len() + 40 {
+                            let c = cu.get(k).copied().unwrap_or(*cu.last().unwrap());
+                            let nx = step(&Generic::default(), &xs, c).0;
+                            if ph2 >= last && past(&nx) > 0.0 && past(&xs) <= 0.0 {
+                                val = (t + k + 1) as f64 - past(&nx) / (fin.sign * nx[3 + fin.axis]).max(0.05);
+                                break;
+                            }
+                            ph2 = advance(&xs, &nx, ph2);
+                            xs = nx;
+                            k += 1;
+                        }
+                        format!("{val:.2}{how}")
+                    });
+                    println!("  rejointest t{t}: chained {}", ch.unwrap_or_else(|e| e));
                     println!(
                         "  rejointest t{t}: flight {g} ({:.2}) at t{tt}, {:.2} blocks off, heading {:.1} deg, speed {:.3} against {:.3}; estimate {:.1}; shift {:?} -> whole {:.2} (the 527 {arrive:.2}, that flight {:.2})",
                         lib[g].value,
@@ -1273,7 +1387,18 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     let finished = ph >= last && past(&xe) > 0.0;
                     let pred = a as f64 + f.value;
                     let mut how = String::new();
-                    if !finished && mode == "shift" {
+                    if !finished && mode == "chain" {
+                        let Some((_, g, tt)) = join_dir(&xe, ph) else {
+                            return (pred, None, "no rejoin".into());
+                        };
+                        match chain(xe, g, tt, None) {
+                            Ok((cu, h)) => {
+                                u.extend_from_slice(&cu);
+                                how = h;
+                            }
+                            Err(e) => return (pred, None, e),
+                        }
+                    } else if !finished && mode == "shift" {
                         // the seam onto a later state of the rejoined flight: `seam` ticks solved to land on its
                         // state `k` ticks on from where it would be, the most `k` (from `kmax` down to `kmin`) that
                         // lands; then its controls. why? a faster flight gets there sooner, and landing on a
