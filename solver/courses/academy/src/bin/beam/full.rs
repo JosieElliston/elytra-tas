@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use etas::course::Course;
-use etas::search::{Field, Grid, beam};
+use etas::search::{Field, Grid, beam_tails};
 use etas::solve::bounces::{SCALE, fly, state_at};
 use etas::solve::ddp::{Goal, Opts, Plan as DPlan, Problem, Rate, U, X, input_at, step};
 use etas::solve::gate::Gate;
@@ -44,6 +44,7 @@ enum Mark {
 /// A mark, the field to it from the stretch before it, and the distance on from it (0 where the field counts it).
 struct Item {
     mark: Mark,
+    grid: Grid,
     field: Field,
     rest: f64,
 }
@@ -188,11 +189,19 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
     let arrive = end as f64 + 1.0 - past(&r.x[end + 1]) / (r.x[end + 1][5] * fin.sign).max(0.05);
     println!("the 527 crosses the finish {arrive:.2} ticks after its door state");
     let pts: Vec<[f64; 3]> = r.x[..=end + 1].iter().map(|x| [x[0], x[1], x[2]]).collect();
-    let walls = Walls::around(w, &pts, PAD, 1.0);
+    let pad = get("pad", PAD);
+    let walls = Walls::around(w, &pts, pad, 1.0);
 
     // marks, in the 527's order: the gates it crosses, hand waypoints at its nearest tick, the finish
     let mut marks: Vec<(usize, String, Mark)> = Vec::new();
-    for (n, g) in route_gates(dir)? {
+    // `gatepad`: each gate's window widened by this many blocks. why? the windows come from one old route, and a
+    // flight crossing a plane just outside its window never passes the mark (2026-12-08: a library flight at t487's)
+    let gatepad = get("gatepad", 10.0);
+    for (n, mut g) in route_gates(dir)? {
+        for i in 0..2 {
+            g.lo[i] -= gatepad;
+            g.hi[i] += gatepad;
+        }
         match (0..end).find(|&t| crosses(&g, &r.x[t], &r.x[t + 1])) {
             Some(t) => marks.push((t + 1, n, Mark::Gate(g))),
             None => println!("gate {n}: the 527 doesn't cross it; left out"),
@@ -234,10 +243,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             }
         }
         let lo: [f64; 3] = std::array::from_fn(|i| {
-            (ps.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min) - PAD).max(lo_w[i])
+            (ps.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min) - pad).max(lo_w[i])
         });
         let hi: [f64; 3] = std::array::from_fn(|i| {
-            (ps.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max) + PAD).min(hi_w[i])
+            (ps.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max) + pad).min(hi_w[i])
         });
         let goal: Box<dyn Fn([f64; 3]) -> bool + Sync> = match mark {
             Mark::Gate(g) => {
@@ -272,6 +281,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 Mark::Gate(g) => Mark::Gate(g.clone()),
                 Mark::Point(p) => Mark::Point(*p),
             },
+            grid,
             field,
             rest,
         });
@@ -295,30 +305,34 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         it.field.at([x[0], x[1], x[2]]) + it.rest
     };
 
-    // the 527 by its distance to go: kept where the distance is the least so far, so it falls
-    let mut rows = vec![[0.0, 0.0, r.x[end + 1][1], {
-        let v = &r.x[end + 1];
-        (v[3] * v[3] + v[4] * v[4] + v[5] * v[5]).sqrt()
-    }]];
-    let mut phase = 0u8;
-    let mut least = f64::INFINITY;
-    let mut along = Vec::new();
-    for t in 0..=end {
-        if t > 0 {
-            phase = advance(&r.x[t - 1], &r.x[t], phase);
+    // a flight by its distance to go (`value` ticks from its first state to the finish), kept where the distance
+    // is the least so far, so it falls; and each state's phase and distance. why not the ticks alone? two flights
+    // at one distance, one faster or higher, aren't worth the same
+    let table_of = |xs: &[X], value: f64| -> (Table, Vec<(usize, u8, f64)>) {
+        let last = xs.last().unwrap();
+        let mut rows = vec![[0.0, 0.0, last[1], {
+            (last[3] * last[3] + last[4] * last[4] + last[5] * last[5]).sqrt()
+        }]];
+        let mut phase = 0u8;
+        let mut least = f64::INFINITY;
+        let mut along = Vec::new();
+        for t in 0..xs.len() - 1 {
+            if t > 0 {
+                phase = advance(&xs[t - 1], &xs[t], phase);
+            }
+            let d = dist(&xs[t], phase);
+            along.push((t, phase, d));
+            if d.is_finite() && d < least {
+                least = d;
+                let x = &xs[t];
+                rows.push([d, value - t as f64, x[1], (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt()]);
+            }
         }
-        let d = dist(&r.x[t], phase);
-        along.push((t, phase, d));
-        if d.is_finite() && d < least {
-            least = d;
-            let x = &r.x[t];
-            rows.push([d, arrive - t as f64, x[1], (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt()]);
-        }
-    }
-    rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    rows.dedup_by(|a, b| a[0] <= b[0] + 1e-6);
-    // why not the ticks alone? two flights at one distance, one faster or higher, aren't worth the same
-    let table = Table(rows);
+        rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        rows.dedup_by(|a, b| a[0] <= b[0] + 1e-6);
+        (Table(rows), along)
+    };
+    let (table, along) = table_of(&r.x[..=end + 1], arrive);
     // where the 527 leaves the field's way: its distance to go falling slower than it flies
     for w in along.windows(11).step_by(get("ruler", 40.0) as usize) {
         let ((t, ph, d), (_, _, d1)) = (w[0], w[10]);
@@ -361,24 +375,280 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         }
         best + look as f64 * s
     };
-    let score = |x: &X, phase: u8| {
+    let read = |tb: &Table, x: &X, d: f64| {
+        let [_, ticks, y, s] = tb.at(d);
+        let yref = tb.at_ticks(ticks - horizon)[2];
+        let s2 = x[3] * x[3] + x[4] * x[4] + x[5] * x[5];
+        let se = (s2 + 2.0 * gg * (x[1] - yref)).max(1e-4).sqrt();
+        let sf = (s * s + 2.0 * gg * (y - yref)).max(1e-4).sqrt();
+        ticks + ticks.min(horizon) * (sf / se - 1.0)
+    };
+    let score527 = |x: &X, phase: u8| {
         let d = seen(x, phase);
         if !d.is_finite() {
             return f64::INFINITY;
         }
-        let [_, ticks, y, s] = table.at(d);
-        let yref = table.at_ticks(ticks - horizon)[2];
-        let s2 = x[3] * x[3] + x[4] * x[4] + x[5] * x[5];
-        let se = (s2 + 2.0 * gg * (x[1] - yref)).max(1e-4).sqrt();
-        let se527 = (s * s + 2.0 * gg * (y - yref)).max(1e-4).sqrt();
-        ticks + ticks.min(horizon) * (se527 / se - 1.0)
+        read(&table, x, d)
     };
 
+    // without the 527: the distance at a fraction `eff` of the speed the flight's energy is worth at the height of
+    // the mark it's bound for (`run`'s `energy`, which took g2's), times `scale` (fitted to the library)
+    let eff = get("eff", 0.54);
+    let mark_y: Vec<f64> = items
+        .iter()
+        .map(|it| match &it.mark {
+            Mark::Point(p) => p[1],
+            Mark::Gate(g) => match g.axis {
+                1 => g.sign * g.at,
+                0 => 0.5 * (g.lo[0] + g.hi[0]),
+                _ => 0.5 * (g.lo[1] + g.hi[1]),
+            },
+        })
+        .collect();
+    // `free`'s reference height: by default the free path's (the fields' descent from the start, through every
+    // mark) `ahead` blocks of distance on; with `marky`, the next mark's. why the path? the next mark's height
+    // jumps at each mark, and along the 527 that read 40 ticks low to 50 high (2026-12-08)
+    let mut path_y: Vec<[f64; 2]> = Vec::new();
+    {
+        let mut p = [r.x[0][0], r.x[0][1], r.x[0][2]];
+        for (k, it) in items.iter().enumerate() {
+            for q in it.grid.path(&it.field, p) {
+                let d = it.field.at(q) + it.rest;
+                if d.is_finite() {
+                    path_y.push([d, q[1]]);
+                }
+                p = q;
+            }
+            let _ = k;
+        }
+        path_y.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        path_y.dedup_by(|a, b| a[0] <= b[0] + 1e-6);
+    }
+    let ahead = get("ahead", 150.0);
+    let path_at = |d: f64| -> f64 {
+        let k = path_y.partition_point(|r| r[0] <= d);
+        if k == 0 {
+            return path_y.first().map_or(0.0, |r| r[1]);
+        }
+        if k >= path_y.len() {
+            return path_y.last().map_or(0.0, |r| r[1]);
+        }
+        let (a, b) = (path_y[k - 1], path_y[k]);
+        a[1] + (d - a[0]) / (b[0] - a[0]).max(1e-9) * (b[1] - a[1])
+    };
+    let marky = args.iter().any(|a| a == "marky");
+    let free = |x: &X, phase: u8| {
+        let d = seen(x, phase);
+        if !d.is_finite() {
+            return f64::INFINITY;
+        }
+        let yref = if marky {
+            mark_y[phase as usize]
+        } else {
+            path_at(d - ahead)
+        };
+        let s2 = x[3] * x[3] + x[4] * x[4] + x[5] * x[5];
+        let se = (s2 + 2.0 * gg * (x[1] - yref)).max(0.01).sqrt();
+        d / (eff * se)
+    };
+    // `lib A,B,...`: finished flights (`runs/beam/library/`), their states hashed by `tube`-block cells
+    let libs: Vec<LibFlight> = match args.iter().position(|a| a == "lib") {
+        Some(i) => {
+            let mut v = Vec::new();
+            for n in args[i + 1].split(',') {
+                let l: Library = serde_json::from_str(
+                    &std::fs::read_to_string(dir.join(format!("runs/beam/library/{n}.json")))
+                        .map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+                v.extend(l.flights);
+            }
+            v
+        }
+        None => Vec::new(),
+    };
+    let (tube, wv, snap, n_tails) = (
+        get("tube", 1.0),
+        get("w", 10.0),
+        get("snap", 0.3),
+        get("tails", 4.0) as usize,
+    );
+    let key = |p: &[f64]| -> (i32, i32, i32) {
+        (
+            (p[0] / tube).floor() as i32,
+            (p[1] / tube).floor() as i32,
+            (p[2] / tube).floor() as i32,
+        )
+    };
+    let mut cells: std::collections::HashMap<(i32, i32, i32), Vec<(u32, u32)>> =
+        std::collections::HashMap::new();
+    for (f, fl) in libs.iter().enumerate() {
+        for t in 0..fl.x.len() - 1 {
+            cells.entry(key(&fl.x[t])).or_default().push((f as u32, t as u32));
+        }
+    }
+    // the library states within `r` of `x` (position, and velocity times `w`), with their distance
+    let near_lib = |x: &X, r: f64| -> Vec<(f64, usize, usize)> {
+        let (a, b, c) = key(x);
+        let mut out = Vec::new();
+        for i in a - 1..=a + 1 {
+            for j in b - 1..=b + 1 {
+                for k in c - 1..=c + 1 {
+                    for &(f, t) in cells.get(&(i, j, k)).into_iter().flatten() {
+                        let s = &libs[f as usize].x[t as usize];
+                        let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                        let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                        let m = (p + wv * wv * v).sqrt();
+                        if m <= r {
+                            out.push((m, f as usize, t as usize));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    };
+    // a library state's ticks to go, less `x`'s offset along its velocity
+    let lib_est = |x: &X| -> Option<f64> {
+        near_lib(x, tube)
+            .into_iter()
+            .map(|(_, f, t)| {
+                let s = &libs[f].x[t];
+                let v2 = (3..6).map(|q| s[q] * s[q]).sum::<f64>().max(1e-9);
+                let along = (0..3).map(|q| (x[q] - s[q]) * s[q + 3]).sum::<f64>() / v2;
+                libs[f].value - t as f64 - along
+            })
+            .min_by(f64::total_cmp)
+    };
+    // the fallback's scale: the median of ticks to go over `free` along the library's flights (phases by
+    // `advance` from each flight's start, so a library from another `from` is off)
+    let scale = if libs.is_empty() {
+        get("scale", 1.0)
+    } else {
+        let mut q: Vec<f64> = libs
+            .iter()
+            .flat_map(|fl| {
+                let mut ph = 0u8;
+                let mut v = Vec::new();
+                for t in 0..fl.x.len() - 1 {
+                    if t > 0 {
+                        ph = advance(&fl.x[t - 1], &fl.x[t], ph);
+                    }
+                    let e = free(&fl.x[t], ph);
+                    if t % 4 == 0 && e.is_finite() && e > 5.0 {
+                        v.push((fl.value - t as f64) / e);
+                    }
+                }
+                v
+            })
+            .collect();
+        q.sort_by(f64::total_cmp);
+        let m = q.get(q.len() / 2).copied().unwrap_or(1.0);
+        println!(
+            "library: {} flights, {} states; the free score's scale {m:.3} (quartiles {:.3}..{:.3})",
+            libs.len(),
+            libs.iter().map(|f| f.x.len()).sum::<usize>(),
+            q.get(q.len() / 4).copied().unwrap_or(f64::NAN),
+            q.get(3 * q.len() / 4).copied().unwrap_or(f64::NAN)
+        );
+        m
+    };
+    // each library flight's table, for `est table`: the best of their reads
+    let lib_tables: Vec<Table> = libs.iter().map(|f| table_of(&f.x, f.value).0).collect();
+    let table_est = |x: &X, phase: u8| -> f64 {
+        let d = seen(x, phase);
+        if !d.is_finite() {
+            return f64::INFINITY;
+        }
+        lib_tables
+            .iter()
+            .map(|tb| read(tb, x, d))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let est = args
+        .iter()
+        .position(|a| a == "est")
+        .and_then(|i| args.get(i + 1))
+        .map_or(if libs.is_empty() { "527" } else { "lib" }, |s| s.as_str())
+        .to_string();
+    println!("score: {est}");
+    if args.iter().any(|a| a == "libdebug") {
+        for (fi, fl) in libs.iter().enumerate().take(3) {
+            let mut ph = 0u8;
+            for t in 0..fl.x.len() {
+                if t > 0 {
+                    ph = advance(&fl.x[t - 1], &fl.x[t], ph);
+                }
+                let d = dist(&fl.x[t], ph);
+                if !d.is_finite() || t % 40 == 0 {
+                    let x = &fl.x[t];
+                    println!("  lib {fi} t{t}: phase {ph}, dist {d:.1} at ({:.1} {:.1} {:.1}), covered {}", x[0], x[1], x[2], walls.covers([x[0], x[1], x[2]]));
+                    if !d.is_finite() {
+                        break;
+                    }
+                }
+            }
+        }
+        for t in (0..end).step_by(20) {
+            let x = &r.x[t];
+            let mut c = near_lib(x, tube);
+            c.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let best = c.iter().map(|&(m, f, tt)| (libs[f].value - tt as f64, m, f, tt)).min_by(|a, b| a.0.total_cmp(&b.0));
+            println!(
+                "  527 t{t}: truth {:.1}, lib {:?}, nearest {:?}, {} within the tube; free {:.1}",
+                arrive - t as f64,
+                lib_est(x),
+                c.first().map(|&(m, f, tt)| (m, f, tt, libs[f].value - tt as f64)),
+                c.len(),
+                scale * free(x, along[t].1)
+            );
+            println!("      table {:.1}", table_est(x, along[t].1));
+            let _ = best;
+        }
+    }
+    let score = |x: &X, phase: u8| match est.as_str() {
+        "527" => score527(x, phase),
+        "free" => scale * free(x, phase),
+        "table" => table_est(x, phase),
+        _ => lib_est(x).unwrap_or_else(|| scale * free(x, phase)),
+    };
+    // tails: the controls on from the nearest library states within `snap`, one a flight, up to `tails`
+    let hold = get("hold", 4.0) as usize;
+    let tails = |x: &X, _: u8| -> Vec<Vec<U>> {
+        if libs.is_empty() || n_tails == 0 {
+            return Vec::new();
+        }
+        let mut c = near_lib(x, snap);
+        c.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut seen_f = Vec::new();
+        let mut out = Vec::new();
+        for (_, f, t) in c {
+            if out.len() >= n_tails || seen_f.contains(&f) || t + hold > libs[f].u.len() {
+                continue;
+            }
+            seen_f.push(f);
+            out.push(libs[f].u[t..t + hold].to_vec());
+        }
+        out
+    };
     let mut o = beam_opts(args, r.rates);
     o.finish_phase = last;
     o.cap = get("cap", 700.0) as usize;
     let t0 = Instant::now();
-    let rep = beam(&Generic::default(), &walls, &fin, r.x[0], r.yaw, r.pitch, &o, score, advance);
+    let rep = beam_tails(
+        &Generic::default(),
+        &walls,
+        &fin,
+        r.x[0],
+        r.yaw,
+        r.pitch,
+        &o,
+        score,
+        advance,
+        tails,
+    );
+    let n_tail = rep.finishes.first().map_or(0, |f| f.prims.iter().filter(|&&p| p == etas::search::TAIL).count());
+    println!("the best finish took a tail on {n_tail} of its steps");
     let secs = t0.elapsed().as_secs_f64();
     println!("beam: {} finishes in {secs:.1}s", rep.finishes.len());
     for (i, s) in rep.steps.iter().enumerate() {
@@ -457,6 +727,52 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         "the 527's controls polished: {ref_val:.3} ({:.0}s)",
         t1.elapsed().as_secs_f64()
     );
+    // `keep K`: the best K finishes at least `apart` blocks apart somewhere, polished, to `runs/beam/library/NAME.json`
+    // (with `from`, the state they start from too). why? flights with known ticks to go, for a heuristic from
+    // finished flights
+    let keep = get("keep", 0.0) as usize;
+    if keep > 0 {
+        let sep = get("apart", 1.0);
+        let mut lib: Vec<usize> = Vec::new();
+        for (i, f) in rep.finishes.iter().enumerate() {
+            if lib.len() >= keep {
+                break;
+            }
+            if lib.iter().all(|&j| apart(&f.x, &rep.finishes[j].x) > sep) {
+                lib.push(i);
+            }
+        }
+        // polished, and only those feasible at the loose margin. why polished? an unpolished flight's ticks to go
+        // are far above the best from its states: two within 0.1 blocks differed by 6 (2026-12-08)
+        let flights: Vec<LibFlight> = lib
+            .par_iter()
+            .filter_map(|&i| {
+                let f = &rep.finishes[i];
+                let pb = problem(f.u.len() + 60);
+                let sol = polish(&pb, &f.u);
+                let loose = Problem {
+                    opts: Opts {
+                        margin: MARGIN - LOOSE,
+                        ..pb.opts.clone()
+                    },
+                    ..pb.clone()
+                };
+                loose.feasible(&sol.plan).then(|| LibFlight {
+                    value: pb.value(&sol.plan.x),
+                    x: sol.plan.x,
+                    u: sol.plan.u,
+                })
+            })
+            .collect();
+        std::fs::create_dir_all(dir.join("runs/beam/library")).map_err(|e| e.to_string())?;
+        let p = dir.join(format!("runs/beam/library/{name}.json"));
+        std::fs::write(
+            &p,
+            serde_json::to_string(&Library { from, flights }).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        println!("library: {} flights to {}", lib.len(), p.display());
+    }
     let n_pol = get("polish", 8.0) as usize;
     let mut picked: Vec<usize> = Vec::new();
     for (i, f) in rep.finishes.iter().enumerate() {
@@ -652,4 +968,19 @@ struct Out {
     finishes: usize,
     seconds: f64,
     flights: Vec<Flown>,
+}
+
+/// Finished flights: each its states, controls, and ticks from its first state to the finish.
+#[derive(Serialize, Deserialize)]
+pub struct Library {
+    /// The 527's tick past the door the flights start at (`from`).
+    pub from: usize,
+    pub flights: Vec<LibFlight>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct LibFlight {
+    pub value: f64,
+    pub x: Vec<X>,
+    pub u: Vec<U>,
 }

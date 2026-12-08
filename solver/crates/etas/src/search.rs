@@ -22,7 +22,7 @@ use sim::generic::Generic;
 use sim::generic::ghost::{HALF_WIDTH, HEIGHT};
 use world::Aabb;
 
-use crate::solve::ddp::{U, X, control, lead_of, step};
+use crate::solve::ddp::{U, X, control, input_at, lead_of, step};
 use crate::solve::gate::Gate;
 use crate::solve::walls::Walls;
 
@@ -391,6 +391,15 @@ pub struct Prim {
     pub rel: bool,
 }
 
+/// The primitive index of a child that followed a tail ([`beam_tails`]).
+pub const TAIL: u16 = u16::MAX;
+const NO_PRIM: Prim = Prim {
+    rate: 0.0,
+    pitch: 0.0,
+    snap: false,
+    rel: false,
+};
+
 /// Finishes a [`Report`] keeps, the best.
 pub const FINISHES: usize = 2000;
 
@@ -446,6 +455,9 @@ pub struct Opts {
     /// dive can come out facing any way (the 527 turns 98 degrees in a tick at its t241).
     pub arc: bool,
     pub margin: f64,
+    /// The clearance a tail ([`beam_tails`]) keeps. why less? a tail is a polished flight, which grazes walls at
+    /// its own margin and is only held to a looser one.
+    pub tail_margin: f64,
     /// Flights kept each step.
     pub width: usize,
     /// Dedupe cells: a flight per cell of this size in position (blocks) and velocity (blocks a tick).
@@ -675,6 +687,26 @@ pub fn beam(
     score: impl Fn(&X, u8) -> f64 + Sync,
     advance: impl Fn(&X, &X, u8) -> u8 + Sync,
 ) -> Report {
+    beam_tails(k, walls, gate, x0, yaw, pitch, o, score, advance, |_, _| Vec::new())
+}
+
+/// [`beam`], with more children: from each flight (state, phase), each of `tails`' control sequences (at least
+/// [`Opts::hold`] long) flown for a step, as a child whose primitive is [`TAIL`]. why? to let a flight carry on
+/// along a finished flight passing near it, as one choice among the primitives.
+#[allow(clippy::too_many_arguments)]
+pub fn beam_tails(
+    k: &Generic,
+    walls: &Walls,
+    gate: &Gate,
+    x0: X,
+    yaw: f64,
+    pitch: f64,
+    o: &Opts,
+    score: impl Fn(&X, u8) -> f64 + Sync,
+    advance: impl Fn(&X, &X, u8) -> u8 + Sync,
+    tails: impl Fn(&X, u8) -> Vec<Vec<U>> + Sync,
+) -> Report {
+    let tails = &tails;
     let advance = &advance;
     let score = &score;
     let past = &past_of(gate);
@@ -715,7 +747,12 @@ pub fn beam(
             .par_iter()
             .enumerate()
             .flat_map_iter(|(pi, n)| {
-                o.prims.iter().enumerate().filter_map(move |(pk, p)| {
+                let tl = tails(&n.x, n.phase);
+                let np = o.prims.len();
+                (0..np + tl.len()).filter_map(move |pk| {
+                    let p = o.prims.get(pk).copied().unwrap_or(NO_PRIM);
+                    let tail = (pk >= np).then(|| &tl[pk - np]);
+                    let pk = if tail.is_some() { TAIL as usize } else { pk };
                     let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
                     let (mut rate, mut dp, mut dpitch, mut rough) =
                         (n.rate, n.dp, n.dpitch, n.rough);
@@ -726,67 +763,83 @@ pub fn beam(
                     let mut phase = n.phase;
                     for i in 0..o.hold {
                         let (last_pitch, last_rate) = (pitch, rate);
-                        if p.snap && i == 0 {
-                            pitch = p.pitch;
-                            dpitch = 0.0;
-                        }
-                        if p.rel {
-                            if i == 0 {
-                                dpitch = dp;
-                            }
-                            rate += p.rate;
-                            dpitch += p.pitch;
-                            pitch += dpitch;
-                            if pitch != clamp_pitch(pitch) {
-                                pitch = clamp_pitch(pitch);
+                        if let Some(tu) = tail {
+                            let (inp, y) = input_at(&x, &tu[i], yaw);
+                            rate = y - yaw;
+                            yaw = y;
+                            pitch = inp.pitch as f64;
+                        } else {
+                            if p.snap && i == 0 {
+                                pitch = p.pitch;
                                 dpitch = 0.0;
                             }
-                        } else {
-                            match o.carry {
-                                Carry::Step => {
-                                    rate = p.rate;
-                                    pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
+                            if p.rel {
+                                if i == 0 {
+                                    dpitch = dp;
                                 }
-                                Carry::Ramp => {
-                                    let f = (i + 1) as f64 / o.hold as f64;
-                                    rate = rate0 + (p.rate - rate0) * f;
-                                    if !p.snap {
-                                        let target = clamp_pitch(p.pitch);
-                                        pitch = pitch0 + (target - pitch0) * f;
+                                rate += p.rate;
+                                dpitch += p.pitch;
+                                pitch += dpitch;
+                                if pitch != clamp_pitch(pitch) {
+                                    pitch = clamp_pitch(pitch);
+                                    dpitch = 0.0;
+                                }
+                            } else {
+                                match o.carry {
+                                    Carry::Step => {
+                                        rate = p.rate;
+                                        pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
                                     }
-                                }
-                                Carry::Damp(tau) => {
-                                    let w = 1.0 / tau;
-                                    // the yaw rate settles faster as pitch nears vertical, where yaw matters
-                                    // less, and at once there: no step in it as pitch passes
-                                    let wy = w / pitch.to_radians().cos().abs().max(1e-3);
-                                    rate = p.rate + (rate - p.rate) * (-wy).exp();
-                                    let target = clamp_pitch(p.pitch);
-                                    let (e, v) = damp(pitch - target, dpitch, w);
-                                    pitch = target + e;
-                                    dpitch = v;
-                                    if pitch != clamp_pitch(pitch) {
-                                        pitch = clamp_pitch(pitch);
-                                        dpitch = 0.0;
+                                    Carry::Ramp => {
+                                        let f = (i + 1) as f64 / o.hold as f64;
+                                        rate = rate0 + (p.rate - rate0) * f;
+                                        if !p.snap {
+                                            let target = clamp_pitch(p.pitch);
+                                            pitch = pitch0 + (target - pitch0) * f;
+                                        }
+                                    }
+                                    Carry::Damp(tau) => {
+                                        let w = 1.0 / tau;
+                                        // the yaw rate settles faster as pitch nears vertical, where yaw matters
+                                        // less, and at once there: no step in it as pitch passes
+                                        let wy = w / pitch.to_radians().cos().abs().max(1e-3);
+                                        rate = p.rate + (rate - p.rate) * (-wy).exp();
+                                        let target = clamp_pitch(p.pitch);
+                                        let (e, v) = damp(pitch - target, dpitch, w);
+                                        pitch = target + e;
+                                        dpitch = v;
+                                        if pitch != clamp_pitch(pitch) {
+                                            pitch = clamp_pitch(pitch);
+                                            dpitch = 0.0;
+                                        }
                                     }
                                 }
                             }
+                            // `arc`: the rate is the look's sideways move on the sphere, so the yaw it takes grows as
+                            // pitch nears vertical
+                            let c = pitch.to_radians().cos().abs();
+                            yaw += if o.arc {
+                                (rate / c.max(1e-9)).clamp(-180.0, 180.0)
+                            } else {
+                                rate
+                            };
                         }
-                        // `arc`: the rate is the look's sideways move on the sphere, so the yaw it takes grows as
-                        // pitch nears vertical
-                        let c = pitch.to_radians().cos().abs();
-                        yaw += if o.arc {
-                            (rate / c.max(1e-9)).clamp(-180.0, 180.0)
-                        } else {
-                            rate
-                        };
                         let d = pitch - last_pitch;
-                        rough += (d - dp).abs() + if o.arc { 1.0 } else { c } * (rate - last_rate).abs();
+                        let c = if o.arc {
+                            1.0
+                        } else {
+                            pitch.to_radians().cos().abs()
+                        };
+                        rough += (d - dp).abs() + c * (rate - last_rate).abs();
                         dp = d;
-                        let c = control(lead_of(&x, yaw), pitch);
+                        let c = match tail {
+                            Some(tu) => tu[i],
+                            None => control(lead_of(&x, yaw), pitch),
+                        };
                         let (nx, corners) = step(k, &x, c);
+                        let margin = if tail.is_some() { o.tail_margin } else { o.margin };
                         for l in corners.windows(2) {
-                            if !walls.covers(l[1]) || walls.clearance(l[0], l[1]).0 < o.margin {
+                            if !walls.covers(l[1]) || walls.clearance(l[0], l[1]).0 < margin {
                                 return None;
                             }
                         }

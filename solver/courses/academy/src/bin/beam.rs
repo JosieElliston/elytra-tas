@@ -42,7 +42,12 @@
 //!   `waypoint`, `taut`, `ball`, `energy`), and `horizon` (the score's: see `beam/full.rs`, 115), `look T` (read
 //!   the distance `T` ticks of coast on), `arc` (yaw rates as the look's sideways move on the sphere,
 //!   `etas::search::Opts::arc`, and pitch down to 90), `from T` (start at the 527's state `T` ticks past the door; nothing flown),
-//!   `cap` (ticks the beam may take, 700), `every N` and `show` (print every `N`th step, and its best states).
+//!   `cap` (ticks the beam may take, 700), `every N` and `show` (print every `N`th step, and its best states),
+//!   `keep K` and `apart` (the library), `lib A,B` with `est` (`527`, `free`, `lib`: nearest state in a `tube`,
+//!   else `free`; `table`: the best of the library flights' tables), `eff`, `ahead`, `marky` (`free`'s), `snap` and
+//!   `tails` (tails taken within `snap`, up to `tails`), `pad` (blocks round the 527's path, 14), `gatepad`
+//!   (blocks each gate's window is widened by, 10), `libdebug`.
+//! - `libtest LIB TEST`: how well library flights predict others' ticks to go (`beam/lib.rs`).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
 //! as it flies everywhere, so it follows the fields' way):
@@ -57,6 +62,17 @@
 //!   t280, t320, t440), which no primitive could: `arc` allows it (a yaw jump from a dive, tried first, did the same). With
 //!   both, from t222: within 1.5 ticks of the 527 to t306, then behind again; best polished (`price 10,3`) 325.6
 //!   against the 527's controls so polished 305.5. The 527's states still score better than anything kept, so the search, not the score, loses.
+//! - A heuristic from finished flights (2026-12-08; all from the 527's t222 state, `prims fine arc look 6`; the
+//!   library `keep K` writes, each flight polished): `libtest` (leave one flight out) finds the nearest library
+//!   state already predicts ticks to go to 0.2-0.75 within a basin, and no correction (along the velocity, energy, a
+//!   local linear fit) does better within a block; but two sets from the same state polish to 327-330 and 335
+//!   (basins), and unpolished flights within 0.1 blocks differ by 6. Scores with no 527 (`est free`): the next
+//!   mark's height (`marky`) reads 40 low to 50 high along the 527; the free path's height `ahead` blocks on, 10-15
+//!   high, 35 near the end, and the beam finishes (polished 357.3, the 527's controls 304.9). Library tables (`lib
+//!   libA est table`, libA's flights 327.0-329.6): about 20 high along the 527, smooth; the beam 332.0, worse than
+//!   its library. Tails (`etas::search::beam_tails`) work (alone they follow a flight exactly) but are seldom
+//!   taken. The world is the 527's path padded 14 blocks: library flights leave it, and padded 24 the fields find
+//!   shortcuts where the course folds back (380.9).
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
@@ -167,6 +183,8 @@
 
 #[path = "beam/full.rs"]
 mod full;
+#[path = "beam/lib.rs"]
+mod lib;
 
 use std::path::Path;
 use std::time::Instant;
@@ -903,6 +921,7 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
         rough: get("rough", 0.0),
         arc: args.iter().any(|a| a == "arc"),
         margin: MARGIN,
+        tail_margin: MARGIN - LOOSE,
         width: get("width", 3000.0) as usize,
         fine: [0.25, 0.02],
         quota: (
@@ -1492,6 +1511,7 @@ fn main() -> Result<(), String> {
         Some("field") => along(dir, &world),
         Some("run") => run(dir, &world, &args[1..]),
         Some("full") => full::run(dir, &course, &world, &args[1..]),
+        Some("libtest") => lib::libtest(dir, &args[1..]),
         Some("routes") => list_routes(dir, &world, &args[1..]),
         Some("taut") => list_taut(dir, &world, &args[1..]),
         Some("between") => between(dir, &world, &args[1..]),
