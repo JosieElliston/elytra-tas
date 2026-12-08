@@ -9,9 +9,10 @@
 //!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
 //!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `rel` (flag: also relative
 //!   primitives, `etas::search::Prim::rel`), `speed` (the estimate's
-//!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `price` and `pdelta` (the polish's
-//!   price on rotation, `etas::solve::ddp::Rate`: weight, and its delta in radians), `prims`
-//!   (`coarse`, `fine`, `smooth`: `fine` with pitch up to 89, or `none`, for `rel` alone), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
+//!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `price A[,B...]` and `pdelta` (the
+//!   polish's price on rotation, `etas::solve::ddp::Rate`: weights, solved in turn each from the last, and its
+//!   delta in radians; yaw's part faded by pitch, `Rate::fade`, unless `nofade`), `prims`
+//!   (`coarse`, `fine`, `smooth`: `fine` with pitch down to 90, or `none`, for `rel` alone), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
 //!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
 //!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`), `route K` (score by the
@@ -20,7 +21,8 @@
 //!   nearest a wall (`byfree`: with the least free space within `pinch` blocks) of those at least `apart` blocks
 //!   from the others, `w`; scored by the free distance through `w` until a move passes within `pass`
 //!   blocks of it, then by the free distance), `via X Y Z` (repeatable: hand-placed waypoints, passed in order,
-//!   scored likewise), `taut K` with `follow M` (follow route `K` of `runs/beam/taut.json`: `corners`, its corners as
+//!   scored likewise; with `ball`, each a ball of `wr` blocks (1.5), scored by the free distance through any of
+//!   it and on through the rest, and passed on entering it), `taut K` with `follow M` (follow route `K` of `runs/beam/taut.json`: `corners`, its corners as
 //!   waypoints, one within `gap` blocks of the last kept left out; `needed`, only the corners the free descent from
 //!   the last waypoint misses by `pass`; `corridor`, as `route`'s `corridor`).
 //! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
@@ -114,6 +116,20 @@
 //!   smooth, so the beam's charge still pays. More priced polishes fail the loose margin (35 of 120 at price 3
 //!   from the ramps, against 11 unpriced). The 527's own controls, so polished: 115.93 unpriced, 115.33 at 0.3,
 //!   115.92 at 1 and 3.
+//! - Waypoint placement (2026-12-08; `rel ramp rough 0.005`, waypoint moved 0, 0.3 and 1 each way in x and y,
+//!   unpriced): aimed at its middle (the default), 114.81 at four placements, 115.7-117.8 at the others, and no
+//!   finish 1 off in x; median 115.72. The good flight is dropped mid-way (t32, t44-52), not at the waypoint:
+//!   the score aims every flight at the middle, so a moved middle reorders them. As a ball (`ball`, scored
+//!   through any of it), steady but worse: medians 116.32 (`wr 1.5`) and 116.29 (`wr 2.5`), and 115.85-116.32
+//!   with the old `pass 3`; the shortest way through a ball hugs a slit's edge, and aiming at the middle kept
+//!   the flight off the walls. Untried: a field whose steps cost more near walls, so any ball over an opening
+//!   would aim at its middle.
+//! - Price schedules (`price A,B`, 2026-12-08; via slit A's middle, `rel ramp rough 0.005` unless said; best
+//!   feasible polished and its roughness to t90): `price 3` 114.59, 43; unfaded (`nofade`) 114.61, 48; `10,3`
+//!   114.59, 42-46 for the four best; `30,10,3` 114.60, 40; steps (`fine`), `30,10,3` 114.58, 41. Every one a
+//!   smooth wave like the 527's (60), 0.7 faster than the 527's own controls so polished (115.29-115.30): a
+//!   high price first irons out even a step seed's bumps, so the seed matters little. `polish 48` finds no
+//!   more: only 18 finishes are 2 blocks apart.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -744,14 +760,14 @@ fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
                 75.0,
             ],
         ),
-        // as `fine`, and up to the pole: for `tau` and `ramp`, which clamp pitch to `PITCH_MAX`
+        // as `fine`, and up to the pole: for `tau` and `ramp`, which clamp pitch to `etas::search::PITCH_RANGE`
         "smooth" => (
             vec![
                 -20.0, -12.0, -7.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 7.0, 12.0, 20.0,
             ],
             vec![
                 -50.0, -35.0, -22.0, -12.0, -6.0, -2.0, 0.0, 4.0, 10.0, 18.0, 28.0, 40.0, 55.0,
-                75.0, 89.0,
+                75.0, 90.0,
             ],
         ),
         "none" => (vec![], vec![]),
@@ -800,7 +816,8 @@ fn apart(a: &[X], b: &[X]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// A waypoint: the point, the field to it, and the distance from it on to the gate through the waypoints after it.
+/// A waypoint: the point, the field to it, and the distance from it on to the gate through the waypoints after it
+/// (0 where the field already counts it).
 type Waypoint = ([f64; 3], Field, f64);
 
 fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
@@ -1097,7 +1114,35 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             p.len() - 2
         );
     }
-    let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() {
+    // `ball`: a waypoint is a ball of `wr` blocks, passed on entering it. why not by default? as of 2026-12-08 it
+    // flies 1-1.5 ticks worse than aiming at the middle: the shortest way through a ball hugs a slit's edge
+    let centered = !args.iter().any(|a| a == "ball");
+    let wr = get("wr", 1.5);
+    let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() && !centered {
+        let g = grid(&walls);
+        let free = g.field(None);
+        // last first: each the distance through its ball, then on through the ones after it
+        let mut fields: Vec<Field> = Vec::new();
+        for &w in hand.iter().rev() {
+            let f = g.through(&g.ball(w, wr), fields.last().unwrap_or(&free), None);
+            fields.push(f);
+        }
+        fields.reverse();
+        let start = [r.x[0][0], r.x[0][1], r.x[0][2]];
+        println!(
+            "via {hand:?}, radius {wr}: the door state's distance through them {:.1} (free {:.1})",
+            fields[0].at(start),
+            free.at(start)
+        );
+        (
+            hand.iter()
+                .copied()
+                .zip(fields)
+                .map(|(w, f)| (w, f, 0.0))
+                .collect(),
+            Some(free),
+        )
+    } else if !hand.is_empty() {
         let g = grid(&walls);
         let free = g.field(None);
         let to: Vec<Field> = hand
@@ -1128,7 +1173,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     } else {
         (vec![], None)
     };
-    let pass = get("pass", 3.0);
+    let pass = get("pass", if hand.is_empty() || centered { 3.0 } else { wr });
     // passed the next waypoint: a leg of the move within `pass` blocks of it
     let advance = |a: &X, b: &X, phase: u8| -> u8 {
         let Some((w, ..)) = ways.get(phase as usize) else {
@@ -1218,19 +1263,42 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     }
     // the polish's price on rotation (`price`), as the 527 was finished with (0.3): its smoothness is mostly
     // this price's, not the seed's
-    let rate = Rate {
+    // `price A,B,...`: a schedule, each solve from the last's plan. why? a high price first irons out the seed's
+    // bumps, which a low one alone keeps (the solve is local)
+    let prices: Vec<f64> = args
+        .iter()
+        .position(|a| a == "price")
+        .map_or(vec![0.0], |i| {
+            args[i + 1]
+                .split(',')
+                .map(|v| v.parse().expect("price A,B,..."))
+                .collect()
+        });
+    let fade = !args.iter().any(|a| a == "nofade");
+    let rate_at = |w: f64| Rate {
         from: Some([r.yaw.to_radians(), r.pitch.to_radians()]),
-        ..Rate::new(get("price", 0.0), get("pdelta", DELTA))
+        fade,
+        ..Rate::new(w, get("pdelta", DELTA))
     };
     let gate_problem = |walls, x0, cap| {
         let mut pb = gate_problem(walls, x0, cap);
-        pb.opts.rate = rate;
+        pb.opts.rate = rate_at(*prices.last().unwrap());
         pb
+    };
+    // the schedule's solves; the last is `pb`'s own price
+    let polish = |pb: &Problem, u: &[U]| {
+        let mut u = u.to_vec();
+        for &w in &prices[..prices.len() - 1] {
+            let mut q = pb.clone();
+            q.opts.rate = rate_at(w);
+            u = q.solve(&u).plan.u;
+        }
+        pb.solve(&u)
     };
     // the reference, polished the same way, for the comparison
     let pb_ref = gate_problem(&walls, r.x[0], 200);
     let end = r.x.iter().position(|x| x[1] < 152.0).unwrap();
-    let ref_sol = pb_ref.solve(&r.u[..end + 2]);
+    let ref_sol = polish(&pb_ref, &r.u[..end + 2]);
     let ref_val = pb_ref.value(&ref_sol.plan.x);
     println!("the 527's controls polished: {ref_val:.3}");
     // the best finishes that differ: each at least `sep` blocks from every one picked before it
@@ -1252,7 +1320,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         .map(|&i| {
             let fin = &rep.finishes[i];
             let pb = gate_problem(&walls, r.x[0], fin.u.len() + 40);
-            let sol = pb.solve(&fin.u);
+            let sol = polish(&pb, &fin.u);
             let loose = Problem {
                 opts: Opts {
                     margin: MARGIN - LOOSE,

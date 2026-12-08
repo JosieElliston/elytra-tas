@@ -123,14 +123,35 @@ impl Grid {
 
     /// [`Grid::field`] to the cells of `goal` instead of the grid's own.
     pub fn field_to(&self, goal: &[bool], weight: Option<&[f32]>) -> Field {
+        let seed: Vec<f32> = goal
+            .iter()
+            .map(|&g| if g { 0.0 } else { f32::INFINITY })
+            .collect();
+        self.field_seeded(&seed, weight)
+    }
+
+    /// The least cost to the goal through a cell of `ball`, then on by `next`. why not the distance to the ball's
+    /// middle plus the middle's distance on? that aims every flight at the middle, wherever the best way through
+    /// the ball is, so moving the middle a little reorders flights.
+    pub fn through(&self, ball: &[bool], next: &Field, weight: Option<&[f32]>) -> Field {
+        let seed: Vec<f32> = ball
+            .iter()
+            .zip(&next.d)
+            .map(|(&b, &v)| if b { v } else { f32::INFINITY })
+            .collect();
+        self.field_seeded(&seed, weight)
+    }
+
+    /// [`Grid::field`] from cells already holding a cost to go, `seed` (infinite for none).
+    pub fn field_seeded(&self, seed: &[f32], weight: Option<&[f32]>) -> Field {
         let n = self.free.len();
         let w = |k: usize| weight.map_or(1.0, |w| w[k]);
         let mut d = vec![f32::INFINITY; n];
         let mut heap = BinaryHeap::new();
         for k in 0..n {
-            if goal[k] && self.free[k] {
-                d[k] = 0.0;
-                heap.push(Reverse((0u32, k as u32)));
+            if seed[k].is_finite() && self.free[k] {
+                d[k] = seed[k];
+                heap.push(Reverse((seed[k].to_bits(), k as u32)));
             }
         }
         let steps = neighbors();
@@ -353,9 +374,13 @@ pub enum Carry {
     Ramp,
 }
 
-/// Pitch stays within this many degrees of level unless `Carry::Step`. why? the float tables are bad at the
-/// poles.
-pub const PITCH_MAX: f64 = 89.0;
+/// Pitch stays within the kernel's continuous range unless `Carry::Step`: all the way looking down, and short of
+/// straight up, where the game's tables give a dead tick.
+pub const PITCH_RANGE: (f64, f64) = (sim::generic::PITCH_MIN, sim::generic::PITCH_MAX);
+
+fn clamp_pitch(p: f64) -> f64 {
+    p.clamp(PITCH_RANGE.0, PITCH_RANGE.1)
+}
 
 /// A critically damped response with rate `w` per tick, over one tick: the offset from the target `e` and its
 /// rate `v`, exactly.
@@ -668,8 +693,8 @@ pub fn beam(
                             rate += p.rate;
                             dpitch += p.pitch;
                             pitch += dpitch;
-                            if pitch.abs() > PITCH_MAX {
-                                pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                            if pitch != clamp_pitch(pitch) {
+                                pitch = clamp_pitch(pitch);
                                 dpitch = 0.0;
                             }
                         } else {
@@ -682,7 +707,7 @@ pub fn beam(
                                     let f = (i + 1) as f64 / o.hold as f64;
                                     rate = rate0 + (p.rate - rate0) * f;
                                     if !p.snap {
-                                        let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                        let target = clamp_pitch(p.pitch);
                                         pitch = pitch0 + (target - pitch0) * f;
                                     }
                                 }
@@ -692,12 +717,12 @@ pub fn beam(
                                     // less, and at once there: no step in it as pitch passes
                                     let wy = w / pitch.to_radians().cos().abs().max(1e-3);
                                     rate = p.rate + (rate - p.rate) * (-wy).exp();
-                                    let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                    let target = clamp_pitch(p.pitch);
                                     let (e, v) = damp(pitch - target, dpitch, w);
                                     pitch = target + e;
                                     dpitch = v;
-                                    if pitch.abs() > PITCH_MAX {
-                                        pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                    if pitch != clamp_pitch(pitch) {
+                                        pitch = clamp_pitch(pitch);
                                         dpitch = 0.0;
                                     }
                                 }

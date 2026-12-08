@@ -237,12 +237,24 @@ fn gradient_through_a_rollout_matches_finite_differences() {
         (reach.clone(), Rate::default(), false),
         (table, Rate::default(), false),
         (
+            plane.clone(),
+            Rate {
+                weight: 2.0,
+                delta: 0.05,
+                from: Some([0.3, -0.2]),
+                to: Some([-0.1, 0.4]),
+                fade: false,
+            },
+            false,
+        ),
+        (
             plane,
             Rate {
                 weight: 2.0,
                 delta: 0.05,
                 from: Some([0.3, -0.2]),
                 to: Some([-0.1, 0.4]),
+                fade: true,
             },
             false,
         ),

@@ -104,6 +104,9 @@ pub struct Rate {
     /// it too. why? a reach's last control is where its end state's error is cheapest to pay,
     /// so without this it snaps there and back.
     pub to: Option<[f64; 2]>,
+    /// Price a change of yaw times the cosine of the mean of its two ticks' pitches. why? near vertical, yaw
+    /// hardly moves the flight, so a quick turn there should cost little, and with no step as pitch passes.
+    pub fade: bool,
 }
 
 impl Rate {
@@ -113,6 +116,7 @@ impl Rate {
             delta,
             from: None,
             to: None,
+            fade: false,
         }
     }
 
@@ -855,8 +859,20 @@ impl<'a> Problem<'a> {
 
     /// Tick `k`'s change in yaw and pitch, where [`Rate`] prices it.
     fn rate_changes(&self, k: usize, x: &[X], u: &[U]) -> Option<[f64; 2]> {
-        self.rate_prev(k, x, u)
-            .map(|p| [wrap(yaw_rad(&x[k], &u[k]) - p[0]), u[k][1] - p[1]])
+        self.rate_prev(k, x, u).map(|p| {
+            let dy = wrap(yaw_rad(&x[k], &u[k]) - p[0]);
+            [dy * self.fade(p[1], u[k][1]).0, u[k][1] - p[1]]
+        })
+    }
+
+    /// [`Rate::fade`]'s factor on a change of yaw between ticks pitched `a` and `b`, and its slope in each.
+    fn fade(&self, a: f64, b: f64) -> (f64, f64) {
+        if self.opts.rate.fade {
+            let m = 0.5 * (a + b);
+            (m.cos(), -0.5 * m.sin())
+        } else {
+            (1.0, 0.0)
+        }
     }
 
     /// The change from the last tick's rotation into [`Rate::to`], where it's priced.
@@ -866,7 +882,8 @@ impl<'a> Problem<'a> {
             .rate
             .to
             .filter(|_| self.opts.rate.weight > 0.0 && k + 1 == u.len())?;
-        Some([wrap(to[0] - yaw_rad(&x[k], &u[k])), to[1] - u[k][1]])
+        let dy = wrap(to[0] - yaw_rad(&x[k], &u[k]));
+        Some([dy * self.fade(u[k][1], to[1]).0, to[1] - u[k][1]])
     }
 
     /// Tick `k`'s price in `z`: its gradient, and its Gauss-Newton Hessian if `hess`.
@@ -879,14 +896,32 @@ impl<'a> Problem<'a> {
         mut qzz: Option<&mut [[f64; NZ]; NZ]>,
     ) {
         let hg = heading_grad(&x[k]);
-        if let Some([dy, dp]) = self.rate_changes(k, x, u) {
-            let dyaw = [(3, hg[0]), (5, hg[1]), (6, -1.0), (UZ, 1.0)];
+        // a faded change `c d`: `c` times the change's gradient, and `d` times `c`'s slope in each pitch
+        if let (Some([dy, dp]), Some(p)) = (self.rate_changes(k, x, u), self.rate_prev(k, x, u)) {
+            let (c, s) = self.fade(p[1], u[k][1]);
+            let raw = wrap(yaw_rad(&x[k], &u[k]) - p[0]);
+            let dyaw = [
+                (3, c * hg[0]),
+                (5, c * hg[1]),
+                (6, -c),
+                (UZ, c),
+                (7, raw * s),
+                (UZ + 1, raw * s),
+            ];
             let dpitch = [(7, -1.0), (UZ + 1, 1.0)];
             self.rate_term(dy, &dyaw, qz, qzz.as_deref_mut());
             self.rate_term(dp, &dpitch, qz, qzz.as_deref_mut());
         }
         if let Some([dy, dp]) = self.rate_exit(k, x, u) {
-            let dyaw = [(3, -hg[0]), (5, -hg[1]), (UZ, -1.0)];
+            let to = self.opts.rate.to.unwrap();
+            let (c, s) = self.fade(u[k][1], to[1]);
+            let raw = wrap(to[0] - yaw_rad(&x[k], &u[k]));
+            let dyaw = [
+                (3, -c * hg[0]),
+                (5, -c * hg[1]),
+                (UZ, -c),
+                (UZ + 1, raw * s),
+            ];
             let dpitch = [(UZ + 1, -1.0)];
             self.rate_term(dy, &dyaw, qz, qzz.as_deref_mut());
             self.rate_term(dp, &dpitch, qz, qzz);
