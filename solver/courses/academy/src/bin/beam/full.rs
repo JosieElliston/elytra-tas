@@ -841,6 +841,20 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         if lib.is_empty() {
             return Err("seg needs a library (lib A,...)".into());
         }
+        // `with527`: the 527's controls, polished, as one more library flight (for experiments only). why? to ask
+        // whether segments can find or keep its way at all
+        let i527 = args.iter().any(|a| a == "with527").then(|| {
+            let pb = problem(end + 60);
+            let sol = polish(&pb, &r.u[..end + 2]);
+            lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u });
+            println!("with527: the 527 is flight {}, {:.2}", lib.len() - 1, lib.last().unwrap().value);
+            lib.len() - 1
+        });
+        // `branch F,A`: every round branches off flight F at tick A
+        let forced: Option<(usize, usize)> = args.iter().position(|a| a == "branch").map(|i| {
+            let v: Vec<usize> = args[i + 1].split(',').map(|q| q.parse().expect("branch F,A")).collect();
+            (v[0], v[1])
+        });
         let seglen = get("seglen", 60.0) as usize;
         let minseg = get("minseg", 8.0) as usize;
         let rejoin = get("rejoin", 0.5);
@@ -967,10 +981,12 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             // the branch
             let bi = (0..lib.len()).min_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
             let fi = if rand() < pbest { bi } else { ((rand() * lib.len() as f64) as usize).min(lib.len() - 1) };
+            let fi = forced.map_or(fi, |f| f.0);
             let fl = &lib[fi];
             let fv = fl.value;
             let span = fl.u.len().saturating_sub(minseg + 3).max(1);
             let a = 2 + ((rand() * span as f64) as usize).min(span - 1);
+            let a = forced.map_or(a, |f| f.1);
             let lk = look_of(fl);
             so.start = [lk[a - 1][0] - lk[a - 2][0], lk[a - 1][1] - lk[a - 2][1]];
             let end = |x: &X, nx: &X, ph: u8, tick: usize| -> End {
@@ -1001,6 +1017,37 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 |_, _| Vec::new(),
                 end,
             );
+            // `segdiag` (with `with527`): each step, the 527's state at the same tick scored among the kept, and the
+            // nearest kept to it
+            if let (Some(k5), true) = (i527, args.iter().any(|a| a == "segdiag")) {
+                let f5 = &lib[k5];
+                println!("    segdiag: tick | kept totals | the 527's total, rank | nearest kept (metric, blocks) | kept with a finish, best outcome");
+                for (j, ks) in rep.kept_score.iter().enumerate() {
+                    let t = (j + 1) * so.hold;
+                    let Some(x5) = f5.x.get(a + t) else { break };
+                    let tot = |v: f64| a as f64 + t as f64 + v;
+                    let s5 = tot(score_s(x5, phases[k5][a + t]));
+                    let rank = ks.iter().filter(|k| tot(k.0) < s5).count();
+                    let (mut m, mut mp) = (f64::INFINITY, f64::INFINITY);
+                    for x in &rep.kept[j] {
+                        let p: f64 = (0..3).map(|q| (x[q] - x5[q]).powi(2)).sum();
+                        let v: f64 = (3..6).map(|q| (x[q] - x5[q]).powi(2)).sum();
+                        if (p + wv * wv * v).sqrt() < m {
+                            m = (p + wv * wv * v).sqrt();
+                            mp = p.sqrt();
+                        }
+                    }
+                    let oc = &rep.kept_outcome[j];
+                    let nf = oc.iter().filter(|v| v.is_finite()).count();
+                    let bo = oc.iter().copied().fold(f64::INFINITY, f64::min) + a as f64;
+                    println!(
+                        "      t{:3} | {:6.1}..{:6.1} | {s5:6.1} {rank:5} | {m:5.2} {mp:5.2} | {nf} {bo:.1}",
+                        a + t,
+                        tot(rep.scores[j][0]),
+                        tot(rep.scores[j][1])
+                    );
+                }
+            }
             // the best few, apart, stitched
             let mut picked: Vec<usize> = Vec::new();
             for (i, f) in rep.finishes.iter().enumerate() {

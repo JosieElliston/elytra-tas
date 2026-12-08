@@ -55,7 +55,9 @@
 //!   (4), `libmax` (40), `apart`, `pbest` (0.5: how often to branch off the best flight), `seed`, `segdebug`;
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
-//!   527) and `looks A,B` (the 527's look and the best flight's, ticks A to B).
+//!   527) and `looks A,B` (the 527's look and the best flight's, ticks A to B). For experiments only: `with527`
+//!   (the 527 as one more library flight), `branch F,A` (every round off flight F at tick A), `segdiag` (each
+//!   step, the 527's state scored among the kept, and the nearest kept to it).
 //! - `libtest LIB TEST`: how well library flights predict others' ticks to go (`beam/lib.rs`).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
@@ -105,6 +107,11 @@
 //!   more, bled slowly), and level from there (no more lost). And from t10 to t155 the 527 never comes within the
 //!   rejoin radius (0.5) of any library state (0.6-2.3): a faster way through a dive can't rejoin a slower
 //!   flight within a segment, so segments can't find it. The library is one family: its 40 flights span 1.2 ticks.
+//!   Why segments miss the first dive (`with527 branch 0,2 segdiag`): not the primitives, since with the 527 in
+//!   the library, segments off the best flight at t2 or t6 rejoin it by t11-16 (304.9); without it, a flight
+//!   diving as the 527 does has nothing to rejoin (it is faster than every library flight) and must live on in
+//!   the beam, where at t18-26 the score ranks the 527's own states 1700th-2990th of 3000 (the kept read 300.3,
+//!   the 527 304.9) and no kept state has a finishing descendant past t14.
 //!   Stitching is cheap (rounds take 3 s with or without it); `stitch 16` stitches no more than 4, since few
 //!   finishes are 0.5 blocks apart.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
