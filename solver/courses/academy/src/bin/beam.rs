@@ -5,8 +5,9 @@
 //! - `field`: the free-space distance to `g2`, and along the 527 its distance, speed and the ticks it has
 //!   left, to `runs/beam/along.csv`, for the time-to-go estimate.
 //! - `run NAME [key value]...`: the beam and its polish, to `runs/beam/NAME.json`. Keys: `width`, `hold`,
-//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `tau` (ticks: controls that carry
-//!   over between steps, as `etas::search::Smooth`), `snap` (flag: also primitives snapping pitch to level), `speed` (the estimate's
+//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
+//!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
+//!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `speed` (the estimate's
 //!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `prims`
 //!   (`coarse`, `fine`, or `smooth`: `fine` with pitch up to 89), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
@@ -83,6 +84,13 @@
 //!   pull-up to 90 (pitch 0 to 90 in one or two ticks, where the 527 takes 8) whatever the beam did, and `tau 2`'s
 //!   beam takes 12, probably where its two ticks go. Unlike the 527, which cruises at 15-20 with slow waves, every flight here
 //!   holds level and pitches up in humps of 20-70.
+//! - Charged for roughness (`rough`, as `etas::search::Opts::rough`; `prims smooth`, same waypoint; best polished,
+//!   then the polished flight's roughness to t90, the 527's 60): steps 114.87, 980; steps `rough 0.005` 116.28,
+//!   172; `0.01` 115.82, 248; ramps (`ramp`) 115.58, 290; `ramp rough 0.002` 114.84, 303; `0.005` 115.08, 452;
+//!   `0.01` 115.35, 158; `tau 1 rough 0.005` 115.87, 240. Small changes to the beam move its best by 0.5, so
+//!   only the steps' 1.0-1.4 lost to the charge stands out: it holds pitch for 30 ticks, and puts off the
+//!   pull-up to 90, the biggest change of all, which the polish then makes in a tick or two at t88-90 whatever
+//!   the beam did. `ramp rough 0.002` cruises nearest the 527's shape, a wave about 15.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -93,7 +101,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use etas::course::Course;
-use etas::search::{Field, Grid, Opts as BeamOpts, Prim, Smooth, beam, taut};
+use etas::search::{Carry, Field, Grid, Opts as BeamOpts, Prim, beam, taut};
 use etas::solve::bounces::{flight, state_at};
 use etas::solve::ddp::{Goal, Opts, Problem, U, X, control, lead_of};
 use etas::solve::gate::Gate;
@@ -708,7 +716,7 @@ fn prims(kind: &str, snap: bool) -> Vec<Prim> {
                 75.0,
             ],
         ),
-        // as `fine`, and up to the pole: for `tau`, which clamps pitch to `PITCH_MAX`
+        // as `fine`, and up to the pole: for `tau` and `ramp`, which clamp pitch to `PITCH_MAX`
         "smooth" => (
             vec![
                 -20.0, -12.0, -7.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 7.0, 12.0, 20.0,
@@ -935,10 +943,15 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         prims: prims(kind, args.iter().any(|a| a == "snap")),
         hold: get("hold", 4.0) as usize,
         pitch_step: get("pstep", 90.0),
-        smooth: args.iter().any(|a| a == "tau").then(|| Smooth {
-            tau: get("tau", 2.0),
-            start: r.rates,
-        }),
+        carry: if args.iter().any(|a| a == "ramp") {
+            Carry::Ramp
+        } else if args.iter().any(|a| a == "tau") {
+            Carry::Damp(get("tau", 2.0))
+        } else {
+            Carry::Step
+        },
+        start: r.rates,
+        rough: get("rough", 0.0),
         margin: MARGIN,
         width: get("width", 3000.0) as usize,
         fine: [0.25, 0.02],

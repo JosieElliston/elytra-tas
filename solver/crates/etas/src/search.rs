@@ -324,29 +324,32 @@ impl Field {
 }
 
 /// A control held for [`Opts::hold`] ticks: yaw turning at `rate` degrees a tick, pitch going to `pitch`
-/// degrees at most [`Opts::pitch_step`] a tick. With [`Opts::smooth`], both are targets the look approaches.
+/// degrees at most [`Opts::pitch_step`] a tick; or, by [`Opts::carry`], both reached otherwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Prim {
     pub rate: f64,
     pub pitch: f64,
-    /// Pitch jumps to `pitch` on the first tick, whatever `pitch_step` or `smooth` say.
+    /// Pitch jumps to `pitch` on the first tick, whatever `pitch_step` or `carry` say.
     pub snap: bool,
 }
 
-/// Controls that carry over between steps, so a new primitive bends the look instead of kinking it: pitch
-/// follows a critically damped response toward its primitive's target, and the yaw rate a first-order lag,
-/// so both pitch and yaw keep a continuous rate. why? flights whose controls jump every step polish to
-/// blocky pitch, and the TAS's pitch is a slow wave.
+/// How a step's look goes from where the last step left it to its primitive's. why not always `Step`? flights
+/// whose controls jump every step polish to blocky pitch, and the TAS's pitch is a slow wave.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Smooth {
-    /// Ticks; 10-90% of a held target's change takes about 3.4 `tau` in pitch and 2.2 `tau` in the yaw rate,
-    /// whose `tau` shrinks with the cosine of pitch.
-    pub tau: f64,
-    /// The yaw rate and pitch rate at the start, degrees a tick.
-    pub start: [f64; 2],
+pub enum Carry {
+    /// The yaw rate at once, pitch by at most [`Opts::pitch_step`] a tick.
+    Step,
+    /// Pitch follows a critically damped response toward its target, the yaw rate a first-order lag, with a
+    /// time constant of this many ticks: 10-90% of a held target's change takes about 3.4 of them in pitch and
+    /// 2.2 in the yaw rate, whose constant shrinks with the cosine of pitch. Both keep a continuous rate.
+    Damp(f64),
+    /// Pitch and the yaw rate each in a straight line over the step, from where the last step ended to the
+    /// primitive's, which they reach on its last tick: continuous, with kinks between steps.
+    Ramp,
 }
 
-/// Pitch stays within this many degrees of level under [`Smooth`]. why? the float tables are bad at the poles.
+/// Pitch stays within this many degrees of level unless `Carry::Step`. why? the float tables are bad at the
+/// poles.
 pub const PITCH_MAX: f64 = 89.0;
 
 /// A critically damped response with rate `w` per tick, over one tick: the offset from the target `e` and its
@@ -361,10 +364,16 @@ fn damp(e: f64, v: f64, w: f64) -> (f64, f64) {
 pub struct Opts {
     pub prims: Vec<Prim>,
     pub hold: usize,
-    /// Degrees a tick; 90 or more is a snap. Ignored with `smooth`.
+    /// Degrees a tick; 90 or more is a snap. Only for `Carry::Step`.
     pub pitch_step: f64,
-    /// Controls that carry over between steps; `None`, each primitive's from its first tick.
-    pub smooth: Option<Smooth>,
+    pub carry: Carry,
+    /// The yaw rate and pitch rate at the start, degrees a tick.
+    pub start: [f64; 2],
+    /// Ticks the score charges per degree a tick of change in a rate: the summed `|change of pitch rate| +
+    /// |cos pitch| |change of yaw rate|` so far, times this, joins the score that ranks flights (not the
+    /// finishes' values). why? nothing else in the score tells a smooth flight from a jerky one, and the yaw
+    /// rate's term fades to nothing as pitch nears vertical, where yaw hardly matters.
+    pub rough: f64,
     pub margin: f64,
     /// Flights kept each step.
     pub width: usize,
@@ -513,9 +522,13 @@ struct Node {
     x: X,
     yaw: f64,
     pitch: f64,
-    /// With [`Opts::smooth`]: the yaw rate and pitch rate, degrees a tick.
+    /// The yaw rate and the change of pitch over the last tick, degrees a tick; and `Carry::Damp`'s pitch
+    /// rate, which differs.
     rate: f64,
+    dp: f64,
     dpitch: f64,
+    /// The roughness so far, as [`Opts::rough`] charges it.
+    rough: f64,
     score: f64,
     /// The caller's phase: see [`beam`]'s `advance`.
     phase: u8,
@@ -592,8 +605,10 @@ pub fn beam(
         x: x0,
         yaw,
         pitch,
-        rate: o.smooth.map_or(0.0, |s| s.start[0]),
-        dpitch: o.smooth.map_or(0.0, |s| s.start[1]),
+        rate: o.start[0],
+        dp: o.start[1],
+        dpitch: o.start[1],
+        rough: 0.0,
         score: score(&x0, 0),
         phase: 0,
         parent: 0,
@@ -623,23 +638,34 @@ pub fn beam(
             .flat_map_iter(|(pi, n)| {
                 o.prims.iter().filter_map(move |p| {
                     let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
-                    let (mut rate, mut dpitch) = (n.rate, n.dpitch);
+                    let (mut rate, mut dp, mut dpitch, mut rough) =
+                        (n.rate, n.dp, n.dpitch, n.rough);
+                    let (rate0, pitch0) = (n.rate, n.pitch);
                     let mut u = Vec::with_capacity(o.hold);
                     let mut delta = SideMap::new();
                     let mut hash = n.hash;
                     let mut phase = n.phase;
                     for i in 0..o.hold {
+                        let (last_pitch, last_rate) = (pitch, rate);
                         if p.snap && i == 0 {
                             pitch = p.pitch;
                             dpitch = 0.0;
                         }
-                        match o.smooth {
-                            None => {
+                        match o.carry {
+                            Carry::Step => {
                                 rate = p.rate;
                                 pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
                             }
-                            Some(sm) => {
-                                let w = 1.0 / sm.tau;
+                            Carry::Ramp => {
+                                let f = (i + 1) as f64 / o.hold as f64;
+                                rate = rate0 + (p.rate - rate0) * f;
+                                if !p.snap {
+                                    let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                    pitch = pitch0 + (target - pitch0) * f;
+                                }
+                            }
+                            Carry::Damp(tau) => {
+                                let w = 1.0 / tau;
                                 // the yaw rate settles faster as pitch nears vertical, where yaw matters
                                 // less, and at once there: no step in it as pitch passes
                                 let wy = w / pitch.to_radians().cos().abs().max(1e-3);
@@ -655,6 +681,10 @@ pub fn beam(
                             }
                         }
                         yaw += rate;
+                        let d = pitch - last_pitch;
+                        rough += (d - dp).abs()
+                            + pitch.to_radians().cos().abs() * (rate - last_rate).abs();
+                        dp = d;
                         let c = control(lead_of(&x, yaw), pitch);
                         let (nx, corners) = step(k, &x, c);
                         for l in corners.windows(2) {
@@ -681,7 +711,7 @@ pub fn beam(
                         phase = advance(&x, &nx, phase);
                         x = nx;
                     }
-                    let s = score(&x, phase);
+                    let s = score(&x, phase) + o.rough * rough;
                     if !s.is_finite() {
                         return None;
                     }
@@ -697,7 +727,9 @@ pub fn beam(
                         yaw,
                         pitch,
                         rate,
+                        dp,
                         dpitch,
+                        rough,
                         score: s,
                         phase,
                         parent: pi as u32,
