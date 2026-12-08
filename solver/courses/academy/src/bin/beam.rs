@@ -91,8 +91,9 @@
 //!   327. Most leaders' lineages end within 3 steps, outscored by their cousins, not at walls; at almost every step
 //!   just 1 of the 3000 kept has any finishing descendant.
 //! - Segments (`seg`, 2026-12-08; `lib libA est table`, `prims fine arc`, no `look`): 120 rounds (6.5 min, 3.9 GB
-//!   peak) take the library's best from 326.98 to 316.91 and still falling (the 527 from there: 304.9). Rounds
-//!   branched near t0-40 and t80-120 sometimes find no rejoin (8 of 120). Two things stitching needed: replaying
+//!   peak) take the library's best from 326.98 to 316.91 (the 527 from there: 304.9); 300 more (15 min, from
+//!   that library, `seed 2`) to 310.99, in steps with plateaus of up to 75 rounds, still falling. Rounds branched
+//!   near t0-40, t80-120 and t240-280 often find no rejoin (52 of 300). Two things stitching needed: replaying
 //!   the rejoined flight's controls from a state 0.15-0.5 off hits a wall 10-35 ticks on (so `seam`), and the
 //!   polish of a clean stitch can end under the loose margin (so the stitch itself is kept if better).
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
