@@ -9,7 +9,8 @@
 //!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
 //!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `rel` (flag: also relative
 //!   primitives, `etas::search::Prim::rel`), `speed` (the estimate's
-//!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `prims`
+//!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `price` and `pdelta` (the polish's
+//!   price on rotation, `etas::solve::ddp::Rate`: weight, and its delta in radians), `prims`
 //!   (`coarse`, `fine`, `smooth`: `fine` with pitch up to 89, or `none`, for `rel` alone), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
 //!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
@@ -99,7 +100,20 @@
 //!   absolute steps (6 of 30 to 14 as it grows), seldom over ramps, whose own changes are already gradual. Steps
 //!   with `rough 0.01` cruise the most like the 527 (smooth, 10-30). In every run the beam dives (pitch to 89)
 //!   at t92-100 and the polish moves it to t88-90, where the 527 dives over t84-92: the beam's dive is late, and that is
-//!   probably where it loses most against the polish. Single runs differ by up to a tick from small changes.
+//!   probably where it loses most against the polish.
+//! - Noise (2026-12-08): each setting at widths 3000 and 2500, with the waypoint as above and moved 0.3 each way
+//!   in x and y; best feasible polished, best and median of the 10, roughness median: steps (`fine`) 114.70,
+//!   114.70, 936; `ramp rough 0.002` 114.81, 114.84, 309; `rel ramp rough 0.005` 114.78, 114.78, 264; `rel rough
+//!   0.01` 115.53, 115.59, 163; `tau 1` 114.81, 115.08, 489. Most runs of a setting find the same flight; the
+//!   spread is a few bad ones (the waypoint moved -0.3 in x or y, for the ramps). So the smooth seeds cost about
+//!   0.1 at the median, and the heavier charge 0.9.
+//! - Polished with rotation priced (`price`, as the 527 was finished at 0.3; same 10 runs): the price makes
+//!   flights faster as well as smoother. Steps, price 1: 114.59, 114.72, roughness 481; 3: 114.60, 114.90, 360.
+//!   `rel ramp rough 0.005`, price 1: 114.56, 114.68, 136; 3: 114.57, 114.60, 69, against the 527's 60, and its
+//!   pitch a slow wave with a dive over 6 ticks from t85, as the 527's. A rough seed polishes only partly
+//!   smooth, so the beam's charge still pays. More priced polishes fail the loose margin (35 of 120 at price 3
+//!   from the ramps, against 11 unpriced). The 527's own controls, so polished: 115.93 unpriced, 115.33 at 0.3,
+//!   115.92 at 1 and 3.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -112,8 +126,9 @@ use serde::Serialize;
 use etas::course::Course;
 use etas::search::{Carry, Field, Grid, Opts as BeamOpts, Prim, beam, taut};
 use etas::solve::bounces::{flight, state_at};
-use etas::solve::ddp::{Goal, Opts, Problem, U, X, control, lead_of};
+use etas::solve::ddp::{Goal, Opts, Problem, Rate, U, X, control, lead_of};
 use etas::solve::gate::Gate;
+use etas::solve::smooth::DELTA;
 use etas::solve::walls::Walls;
 use etas::trajectory::Trajectory;
 use sim::generic::Generic;
@@ -1201,6 +1216,17 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             );
         }
     }
+    // the polish's price on rotation (`price`), as the 527 was finished with (0.3): its smoothness is mostly
+    // this price's, not the seed's
+    let rate = Rate {
+        from: Some([r.yaw.to_radians(), r.pitch.to_radians()]),
+        ..Rate::new(get("price", 0.0), get("pdelta", DELTA))
+    };
+    let gate_problem = |walls, x0, cap| {
+        let mut pb = gate_problem(walls, x0, cap);
+        pb.opts.rate = rate;
+        pb
+    };
     // the reference, polished the same way, for the comparison
     let pb_ref = gate_problem(&walls, r.x[0], 200);
     let end = r.x.iter().position(|x| x[1] < 152.0).unwrap();
