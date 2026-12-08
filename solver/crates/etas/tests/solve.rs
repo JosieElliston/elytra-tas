@@ -251,7 +251,7 @@ fn gradient_through_a_rollout_matches_finite_differences() {
     let modes = [
         Clearance::Min,
         Clearance::Soft(0.05),
-        Clearance::Pairs { reach: 0.3 },
+        Clearance::EachBox { reach: 0.3 },
     ];
     for (clearance, (goal, rate, server)) in modes
         .iter()

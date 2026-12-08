@@ -8,8 +8,9 @@
 //! - `forbid X0 Y0 Z0 X1 Y1 Z1`: a box the solve must stay out of, to push a stretch onto another line.
 //! - `allow X0 Y0 Z0 X1 Y1 Z1`: drop every obstacle box inside this one, for what that wall makes the flight do.
 //! - `noserver`: don't hold the server's copy of the player clear, for what that constraint makes it do.
-//! - `clearance soft T` or `clearance pairs R`: combine the boxes near a leg by soft-min at temperature T, or price each
+//! - `clearance soft T` or `clearance each R`: combine the boxes near a leg by soft-min at temperature T, or price each
 //!   box within R of the margin on its own (`ddp::Clearance`), in place of the nearest box alone.
+//! - `anticipate B`: inactive legs within B blocks of the margin give the backward pass their curvature (`Opts`).
 //! - `rate W`: rotation priced at W over the whole horizon.
 //! - `margin M`: clearance, 0.01 by default, as `ideas prices`.
 //! - `seed NAME`: seed with `runs/nits/NAME.json`'s controls (solved from the same T0) in place of BASE's, to chain
@@ -46,6 +47,7 @@ struct Args {
     server: bool,
     rate: f64,
     clearance: Clearance,
+    anticipate: f64,
     margin: f64,
     noise: Option<(usize, f64, u64)>,
     seed: Option<String>,
@@ -60,6 +62,7 @@ fn parse(a: &[String]) -> Result<Args, String> {
         server: true,
         rate: 0.0,
         clearance: Clearance::Min,
+        anticipate: 0.0,
         margin: 0.01,
         noise: None,
         seed: None,
@@ -100,13 +103,17 @@ fn parse(a: &[String]) -> Result<Args, String> {
             "clearance" => {
                 r.clearance = match a[i + 1].as_str() {
                     "soft" => Clearance::Soft(f(&a[i + 2])?),
-                    "pairs" => Clearance::Pairs {
+                    "each" => Clearance::EachBox {
                         reach: f(&a[i + 2])?,
                     },
                     "min" => Clearance::Min,
                     o => return Err(format!("clearance {o}?")),
                 };
                 i += if r.clearance == Clearance::Min { 2 } else { 3 };
+            }
+            "anticipate" => {
+                r.anticipate = f(&a[i + 1])?;
+                i += 2;
             }
             "rate" => {
                 r.rate = f(&a[i + 1])?;
@@ -252,6 +259,7 @@ fn solve(
             },
             pitch_lo,
             clearance: a.clearance,
+            anticipate: a.anticipate,
             ..Opts::default()
         },
     };

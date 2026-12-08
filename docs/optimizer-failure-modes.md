@@ -41,19 +41,38 @@ one to the other. The trace blames each failed line search on the legs whose wal
 Consequence: a test that needs the solver to move can read "no change" because the solver can't move. Removing a
 contacted block (`allow`) gave 600.9454 to four decimals at every spot tried. Treat "no change" as no evidence.
 
-Fix, partial: `Opts::clearance` (`ddp::Clearance`), as of 2026-12-07 20:40 EST.
-- **`Pairs`** makes each box near a leg its own constraint with its own multiplier, so there's no min to kink. It's
-  exact. From the 527's own seed it reaches 600.9375 with no push, against 600.9454. It cuts the searches that use up
-  every halving from 624 to 466, and takes 13 s against 9 s.
+Fix, partial: `Opts::clearance` (`ddp::Clearance`), as of 2026-12-07 21:30 EST.
+- **`EachBox`** makes each box near a leg its own constraint with its own multiplier, so there's no min to kink.
+  It's exact. From the 527's own seed it reaches 600.9375 with no push, against 600.9454. It cuts the searches that
+  use up every halving from 624 to 466, and takes 13 s against 9 s.
 - **`Soft(T)`**, a soft-min over the boxes near a leg, never reads over the true clearance. So it costs time
-  until T is scheduled down: +0.06 ticks at T 0.01, and at T 0.001 it is no better than the min.
+  until T is scheduled down: +0.06 ticks at T 0.01, and at T 0.001 it is no better than the min. T can't be large:
+  with every box near the margin, a soft-min reads up to `T ln n` under the nearest, which the margin must absorb.
 
-What's left: under `Pairs`, pushes still move the result about ±0.005 (rotation priced at 0.1 then released:
-600.9332). 349 of the 362 worst blames are on a box's flat face, where clearance is linear in position. There a
-step that moves a leg 0.003–0.009 blocks drops its clearance by about as much. So what's wrong is the predicted
-motion of the state, not the clearance model. That rules out the curvature of distance around a box edge (1/margin)
-as the cause. The worst spot is t484–486, the corner of (49, 2, -172) cleared by one tick's second horizontal leg
-and the next tick's vertical leg.
+## 1b. DDP can't see a wall until it touches it (shown)
+
+The penalty on a leg, PHR's `max(0, λ + ρ(margin − c))²`, is flat until the leg reaches the margin, so a leg just
+outside it gives the backward pass no curvature. Under `EachBox`, 352 of 362 failed line searches were blamed on
+such a leg, with zero multiplier and clearance like 0.01003. DDP's linearized dynamics predicted the step's states
+to 1e-7 (it knew the leg would move 0.08 blocks into the wall). The model just priced that move at nothing.
+
+What it looks like: the same as 1. The trace (`ETAS_DDP_TRACE=1`) prints the slope of the blamed leg before the
+step; 0 means this mode.
+
+Partial fix: `Opts::anticipate`, a band past the margin where an inactive leg still gives the backward pass its
+curvature `ρ g gᵀ`. The cost is unchanged. On the 527 with `EachBox`:
+
+| anticipate | crossing | searches that used every halving |
+|---|---|---|
+| 0 | 600.9375 | 466 |
+| 0.005 | 600.9317 | 426 |
+| 0.02 | 600.9656 | 0 |
+| 0.1 | 600.9904 | 3 |
+
+0.005 beats every push-then-release result so far. A wider band stops the failed searches but lands worse: ρ grows
+to 1e10 over the stages, so the borrowed curvature makes every wall in the band rigid and the steps go tiny.
+Curvature that doesn't grow with ρ, or a barrier, which has curvature before contact built into the cost, are
+untested.
 
 ## 2. Any change to the controls moves everything after it (shown)
 

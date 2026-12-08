@@ -175,6 +175,11 @@ pub struct Opts {
     pub pitch_lo: Option<Arc<Vec<f64>>>,
     /// How a leg's clearance combines the boxes near it. Only for the L (no `relax` or `joint`).
     pub clearance: Clearance,
+    /// Blocks past the margin within which an inactive leg still gives the backward pass its curvature, `rho g g'`.
+    /// why? PHR's price is flat until a leg reaches the margin, so DDP can't see a wall it is about to hit: it steps
+    /// into it and the line search halves to nothing (academy's 527 under `EachBox`, 2026-12-07: 352 of 362 failed
+    /// searches were on a leg inactive before the step). The cost is unchanged; only the model is warier.
+    pub anticipate: f64,
 }
 
 /// How a leg's clearance combines the boxes near it.
@@ -192,7 +197,7 @@ pub enum Clearance {
     /// `T ln n` under it), so a plan clear by it is clear.
     Soft(f64),
     /// Each box within `reach` of the margin its own constraint, with its own multiplier: exact, and no kink.
-    Pairs { reach: f64 },
+    EachBox { reach: f64 },
 }
 
 impl Default for Opts {
@@ -203,6 +208,7 @@ impl Default for Opts {
             joint: None,
             pitch_lo: None,
             clearance: Clearance::Min,
+            anticipate: 0.0,
             margin: 0.02,
             c0: 100.0,
             grow: 10.0,
@@ -234,8 +240,8 @@ pub struct Multipliers {
     pub walls: Vec<[f64; NL]>,
     /// Reach: per coordinate.
     pub goal: X,
-    /// [`Clearance::Pairs`]: per tick, `(leg, box, multiplier)` for each pair with one over 0.
-    pub pairs: Vec<Vec<(usize, usize, f64)>>,
+    /// [`Clearance::EachBox`]: per tick, `(leg, box, multiplier)` for each box near a leg with a multiplier over 0.
+    pub each_box: Vec<Vec<(usize, usize, f64)>>,
 }
 
 impl Multipliers {
@@ -244,7 +250,7 @@ impl Multipliers {
             rho,
             walls: vec![[0.0; NL]; n],
             goal: [0.0; 6],
-            pairs: vec![Vec::new(); n],
+            each_box: vec![Vec::new(); n],
         }
     }
 
@@ -254,13 +260,13 @@ impl Multipliers {
             rho: self.rho,
             walls: self.walls[k.min(self.walls.len())..].to_vec(),
             goal: self.goal,
-            pairs: self.pairs[k.min(self.pairs.len())..].to_vec(),
+            each_box: self.each_box[k.min(self.each_box.len())..].to_vec(),
         }
     }
 
-    /// [`Clearance::Pairs`]: tick `k`'s multiplier for leg `l` against box `b`.
-    fn pair(&self, k: usize, l: usize, b: usize) -> f64 {
-        self.pairs
+    /// [`Clearance::EachBox`]: tick `k`'s multiplier for leg `l` against box `b`.
+    fn box_multiplier(&self, k: usize, l: usize, b: usize) -> f64 {
+        self.each_box
             .get(k)
             .and_then(|v| v.iter().find(|p| p.0 == l && p.1 == b))
             .map_or(0.0, |p| p.2)
@@ -598,9 +604,9 @@ impl<'a> Problem<'a> {
         (least - t * sum.ln(), near)
     }
 
-    /// [`Clearance::Pairs`]: the boxes a leg of tick `k` is priced against: those within `reach` of the margin, and any
+    /// [`Clearance::EachBox`]: the boxes a leg of tick `k` is priced against: those within `reach` of the margin, and any
     /// with a multiplier.
-    fn pair_boxes(
+    fn near_boxes(
         &self,
         m: &Multipliers,
         k: usize,
@@ -610,7 +616,7 @@ impl<'a> Problem<'a> {
         reach: f64,
     ) -> Vec<(f64, usize)> {
         let mut near = self.walls.near(from, to, self.opts.margin + reach);
-        if let Some(v) = m.pairs.get(k) {
+        if let Some(v) = m.each_box.get(k) {
             for p in v.iter().filter(|p| p.0 == l && p.2 > 0.0) {
                 if !near.iter().any(|n| n.1 == p.1) {
                     near.push((leg_sdf(from, to, &self.walls.obstacle(p.1)), p.1));
@@ -644,16 +650,16 @@ impl<'a> Problem<'a> {
                     })
                     .sum()
             }
-            Clearance::Pairs { reach } => {
+            Clearance::EachBox { reach } => {
                 let (_, legs) = tick_legs(&self.kernel, x, u, self.relax_at(k));
                 (0..NL)
                     .filter(|&l| self.leg_held(l, k, n))
                     .flat_map(|l| {
-                        self.pair_boxes(m, k, l, legs[l][0], legs[l][1], reach)
+                        self.near_boxes(m, k, l, legs[l][0], legs[l][1], reach)
                             .into_iter()
                             .map(move |(d, b)| (l, d, b))
                     })
-                    .map(|(l, d, b)| phr(d, m.pair(k, l, b), m.rho, self.opts.margin).0)
+                    .map(|(l, d, b)| phr(d, m.box_multiplier(k, l, b), m.rho, self.opts.margin).0)
                     .sum()
             }
         }
@@ -938,7 +944,7 @@ impl<'a> Problem<'a> {
                     let [from, to] = leg;
                     let (_, a) = phr(c, m.walls[k][l], m.rho, self.opts.margin);
                     match nearest {
-                        Some(b) if a > 0.0 => {
+                        Some(b) if a > 0.0 || c < self.opts.margin + self.opts.anticipate => {
                             let b = &self.walls.obstacle(b);
                             let d = if self.off_axis() {
                                 segment_sdf(from, to, b)
@@ -956,7 +962,7 @@ impl<'a> Problem<'a> {
                     let [from, to] = sets[0].1[l];
                     let (c, near) = self.soft(t, re(&from), re(&to));
                     let (_, a) = phr(c, m.walls[k][l], m.rho, self.opts.margin);
-                    if a <= 0.0 {
+                    if a <= 0.0 && c >= self.opts.margin + self.opts.anticipate {
                         return (0.0, [0.0; 8]);
                     }
                     // d soft / d d_i is the softmax weight of box i
@@ -973,14 +979,14 @@ impl<'a> Problem<'a> {
                     (a, g)
                 })
                 .collect(),
-            Clearance::Pairs { reach } => held
+            Clearance::EachBox { reach } => held
                 .flat_map(|l| {
                     let [from, to] = sets[0].1[l];
-                    self.pair_boxes(m, k, l, re(&from), re(&to), reach)
+                    self.near_boxes(m, k, l, re(&from), re(&to), reach)
                         .into_iter()
                         .filter_map(move |(d, b)| {
-                            let (_, a) = phr(d, m.pair(k, l, b), m.rho, self.opts.margin);
-                            (a > 0.0)
+                            let (_, a) = phr(d, m.box_multiplier(k, l, b), m.rho, self.opts.margin);
+                            (a > 0.0 || d < self.opts.margin + self.opts.anticipate)
                                 .then(|| (a, grad(&leg_sdf(from, to, &self.walls.obstacle(b)))))
                         })
                         .collect::<Vec<_>>()
@@ -1082,13 +1088,12 @@ impl<'a> Problem<'a> {
                 }
             }
             // walls, Gauss-Newton
+            // an inactive leg in `anticipate`'s band comes with its gradient and a slope of 0: curvature only
             for (a, g) in &d.walls {
-                if *a > 0.0 {
-                    for i in 0..8 {
-                        qz[lift(i)] -= a * g[i];
-                        for j in 0..8 {
-                            qzz[lift(i)][lift(j)] += rho * g[i] * g[j];
-                        }
+                for i in 0..8 {
+                    qz[lift(i)] -= a * g[i];
+                    for j in 0..8 {
+                        qzz[lift(i)][lift(j)] += rho * g[i] * g[j];
                     }
                 }
             }
@@ -1227,7 +1232,7 @@ impl<'a> Problem<'a> {
             }
         }
         m.walls.resize(u.len(), [0.0; NL]);
-        m.pairs.resize(u.len(), Vec::new());
+        m.each_box.resize(u.len(), Vec::new());
         x
     }
 
@@ -1306,6 +1311,49 @@ impl<'a> Problem<'a> {
         let alpha = 1.0 / 64.0;
         let (nx, nu) = self.forward(x, u, ks, gains, alpha);
         let n = u.len();
+        // the model's own prediction of the step's states: the linearized dynamics fed the controls the pass flew, against
+        // what the rollout did; and each tick's one-step residual, the dynamics' own nonlinearity there
+        let mut dl = vec![[0.0f64; 6]; n + 1];
+        let mut resid: Vec<(f64, usize)> = Vec::with_capacity(n);
+        for k in 0..n {
+            let fz = self.derivs(m, k, &x[k], u[k]).fz;
+            let dx: [f64; 6] = std::array::from_fn(|i| nx[k][i] - x[k][i]);
+            let du = [nu[k][0] - u[k][0], nu[k][1] - u[k][1]];
+            let lin = |d: &[f64; 6], r: usize| {
+                (0..6).map(|i| fz[r][i] * d[i]).sum::<f64>() + fz[r][6] * du[0] + fz[r][7] * du[1]
+            };
+            dl[k + 1] = std::array::from_fn(|r| lin(&dl[k], r));
+            let one: [f64; 6] = std::array::from_fn(|r| nx[k + 1][r] - x[k + 1][r] - lin(&dx, r));
+            resid.push((
+                (0..3).map(|i| one[i] * one[i]).sum::<f64>().sqrt()
+                    + (3..6).map(|i| one[i] * one[i]).sum::<f64>().sqrt(),
+                k,
+            ));
+        }
+        let pos = |v: &[f64]| (0..3).map(|i| v[i] * v[i]).sum::<f64>().sqrt();
+        let first_off = (1..=n).find(|&k| {
+            let act: [f64; 6] = std::array::from_fn(|i| nx[k][i] - x[k][i]);
+            let e: [f64; 6] = std::array::from_fn(|i| act[i] - dl[k][i]);
+            pos(&e) > 1e-4 && pos(&e) > 0.5 * pos(&act)
+        });
+        resid.sort_by(|p, q| q.0.total_cmp(&p.0));
+        let top: Vec<String> = resid
+            .iter()
+            .take(3)
+            .map(|r| {
+                format!(
+                    "tick {} {:.1e} (pitch {:.2}°, dpitch {:.3}°)",
+                    r.1,
+                    r.0,
+                    u[r.1][1] / D2R,
+                    (nu[r.1][1] - u[r.1][1]) / D2R
+                )
+            })
+            .collect();
+        eprintln!(
+            "  model: first tick off by half {first_off:?}; worst one-step residuals {}",
+            top.join(", ")
+        );
         let order = |x: &X, nx: &X| ((nx[0] - x[0]).abs() >= (nx[2] - x[2]).abs()) as u8;
         let mut rows: Vec<(f64, usize)> = (0..n)
             .map(|k| {
@@ -1339,7 +1387,20 @@ impl<'a> Problem<'a> {
                     .count()
             });
             eprintln!(
-                "  blame tick {k} dcost {d:.3e} axes {gaps} leg {l} clear {:.5} -> {:.5} box {:?} -> {:?} xfirst {} -> {} moved {:.2e} at {:.2?}",
+                "  blame tick {k} dcost {d:.3e} slope before {:.2e} (multiplier {:.2e}, rho {:.0e}) predicted move {:.2e} axes {gaps} leg {l} clear {:.5} -> {:.5} box {:?} -> {:?} xfirst {} -> {} moved {:.2e} at {:.2?}",
+                {
+                    let lam = match (self.opts.clearance, a[l].1) {
+                        (Clearance::EachBox { .. }, Some(bx)) => m.box_multiplier(k, l, bx),
+                        _ => m.walls[k][l],
+                    };
+                    phr(a[l].0, lam, m.rho, self.opts.margin).1
+                },
+                match (self.opts.clearance, a[l].1) {
+                    (Clearance::EachBox { .. }, Some(bx)) => m.box_multiplier(k, l, bx),
+                    _ => m.walls[k][l],
+                },
+                m.rho,
+                pos(&dl[k]),
                 a[l].0,
                 b[l].0,
                 a[l].1
@@ -1383,19 +1444,20 @@ impl<'a> Problem<'a> {
                         *lam = (*lam + m.rho * (self.opts.margin - c)).max(0.0);
                     }
                 }
-                Clearance::Pairs { reach } => {
+                Clearance::EachBox { reach } => {
                     let (_, legs) =
                         tick_legs(&self.kernel, &plan.x[k], plan.u[k], self.relax_at(k));
                     let mut next = Vec::new();
                     for l in (0..NL).filter(|&l| self.leg_held(l, k, n)) {
-                        for (d, b) in self.pair_boxes(m, k, l, legs[l][0], legs[l][1], reach) {
-                            let lam = (m.pair(k, l, b) + m.rho * (self.opts.margin - d)).max(0.0);
+                        for (d, b) in self.near_boxes(m, k, l, legs[l][0], legs[l][1], reach) {
+                            let lam = (m.box_multiplier(k, l, b) + m.rho * (self.opts.margin - d))
+                                .max(0.0);
                             if lam > 0.0 {
                                 next.push((l, b, lam));
                             }
                         }
                     }
-                    m.pairs[k] = next;
+                    m.each_box[k] = next;
                 }
             }
         }
