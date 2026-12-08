@@ -252,17 +252,23 @@ fn gradient_through_a_rollout_matches_finite_differences() {
         Clearance::Min,
         Clearance::Soft(0.05),
         Clearance::EachBox { reach: 0.3 },
+        Clearance::Barrier { reach: 0.3 },
     ];
     for (clearance, (goal, rate, server)) in modes
         .iter()
         .flat_map(|c| rates.iter().cloned().map(move |r| (*c, r)))
     {
         pb.opts.clearance = clearance;
+        // a barrier is finite only clear of its margin: put the margin just under the plan's least clearance
+        pb.opts.margin = match clearance {
+            Clearance::Barrier { .. } => pb.worst(&x, &u) - 0.05,
+            _ => 0.5,
+        };
         pb.goal = goal;
         pb.opts.rate = rate;
         pb.opts.server = server;
         let (j, g) = pb.gradient(&m, &u);
-        let active = (0..n).any(|k| pb.worst(&x[k..k + 2], &u[k..k + 1]) < pb.opts.margin);
+        let active = (0..n).any(|k| pb.worst(&x[k..k + 2], &u[k..k + 1]) < pb.opts.margin + 0.3);
         assert!(active, "the walls should be active somewhere");
         let cost = |u: &[U]| pb.cost(&m, &pb.rollout(u), u);
         assert_eq!(j, cost(&u));

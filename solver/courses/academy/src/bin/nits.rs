@@ -9,8 +9,10 @@
 //! - `allow X0 Y0 Z0 X1 Y1 Z1`: drop every obstacle box inside this one, for what that wall makes the flight do.
 //! - `noserver`: don't hold the server's copy of the player clear, for what that constraint makes it do.
 //! - `clearance soft T` or `clearance each R`: combine the boxes near a leg by soft-min at temperature T, or price each
-//!   box within R of the margin on its own (`ddp::Clearance`), in place of the nearest box alone.
-//! - `anticipate B`: inactive legs within B blocks of the margin give the backward pass their curvature (`Opts`).
+//!   box within R of the margin on its own (`ddp::Clearance`), in place of the nearest box alone; `clearance barrier R`
+//!   prices each box within R by a log barrier instead.
+//! - `anticipate B [K]`: inactive legs within B blocks of the margin give the backward pass their curvature, at most K
+//!   (`Opts::anticipate`, `anticipate_rho`).
 //! - `rate W`: rotation priced at W over the whole horizon.
 //! - `margin M`: clearance, 0.01 by default, as `ideas prices`.
 //! - `seed NAME`: seed with `runs/nits/NAME.json`'s controls (solved from the same T0) in place of BASE's, to chain
@@ -48,6 +50,7 @@ struct Args {
     rate: f64,
     clearance: Clearance,
     anticipate: f64,
+    anticipate_rho: f64,
     margin: f64,
     noise: Option<(usize, f64, u64)>,
     seed: Option<String>,
@@ -63,6 +66,7 @@ fn parse(a: &[String]) -> Result<Args, String> {
         rate: 0.0,
         clearance: Clearance::Min,
         anticipate: 0.0,
+        anticipate_rho: f64::INFINITY,
         margin: 0.01,
         noise: None,
         seed: None,
@@ -103,6 +107,9 @@ fn parse(a: &[String]) -> Result<Args, String> {
             "clearance" => {
                 r.clearance = match a[i + 1].as_str() {
                     "soft" => Clearance::Soft(f(&a[i + 2])?),
+                    "barrier" => Clearance::Barrier {
+                        reach: f(&a[i + 2])?,
+                    },
                     "each" => Clearance::EachBox {
                         reach: f(&a[i + 2])?,
                     },
@@ -114,6 +121,10 @@ fn parse(a: &[String]) -> Result<Args, String> {
             "anticipate" => {
                 r.anticipate = f(&a[i + 1])?;
                 i += 2;
+                if let Some(k) = a.get(i).and_then(|s| s.parse::<f64>().ok()) {
+                    r.anticipate_rho = k;
+                    i += 1;
+                }
             }
             "rate" => {
                 r.rate = f(&a[i + 1])?;
@@ -260,6 +271,7 @@ fn solve(
             pitch_lo,
             clearance: a.clearance,
             anticipate: a.anticipate,
+            anticipate_rho: a.anticipate_rho,
             ..Opts::default()
         },
     };
@@ -411,7 +423,8 @@ fn write(
             let (i, y) = input_at(&best.plan.x[k], u, yaw);
             yaw = y;
             let x = &best.plan.x[k + 1];
-            let m: f64 = best.mult.walls.get(k).map_or(0.0, |m| m.iter().sum());
+            let m: f64 = best.mult.walls.get(k).map_or(0.0, |m| m.iter().sum::<f64>())
+                + best.mult.each_box.get(k).map_or(0.0, |v| v.iter().map(|p| p.2).sum::<f64>());
             serde_json::json!({"t": t0 + k, "yaw": y, "pitch": i.pitch, "pos": [x[0], x[1], x[2]], "vel": [x[3], x[4], x[5]], "mult": m, "u": [u[0], u[1]]})
         })
         .collect();

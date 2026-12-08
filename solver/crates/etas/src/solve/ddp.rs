@@ -180,6 +180,9 @@ pub struct Opts {
     /// into it and the line search halves to nothing (academy's 527 under `EachBox`, 2026-12-07: 352 of 362 failed
     /// searches were on a leg inactive before the step). The cost is unchanged; only the model is warier.
     pub anticipate: f64,
+    /// The most curvature an `anticipate` leg borrows, in place of `rho`. why? `rho` grows to 1e10 over the stages, and
+    /// at that a wall in the band reads rigid and the steps go tiny (0.02 blocks of band: 600.9656 against 600.9317).
+    pub anticipate_rho: f64,
 }
 
 /// How a leg's clearance combines the boxes near it.
@@ -198,6 +201,11 @@ pub enum Clearance {
     Soft(f64),
     /// Each box within `reach` of the margin its own constraint, with its own multiplier: exact, and no kink.
     EachBox { reach: f64 },
+    /// Each box within `reach` of the margin priced by a truncated log barrier, `mu (-ln z + z - 1)` for
+    /// `z = (d - margin) / reach` under 1, `mu = 1 / rho`, in place of the augmented Lagrangian. why? PHR's price is
+    /// flat until the margin, so DDP can't see a wall before it touches it; a barrier's curvature, `mu / (z reach)^2`, is
+    /// there before contact and grows toward it. The plan must start strictly clear of the margin.
+    Barrier { reach: f64 },
 }
 
 impl Default for Opts {
@@ -209,6 +217,7 @@ impl Default for Opts {
             pitch_lo: None,
             clearance: Clearance::Min,
             anticipate: 0.0,
+            anticipate_rho: f64::INFINITY,
             margin: 0.02,
             c0: 100.0,
             grow: 10.0,
@@ -453,6 +462,8 @@ fn wrap(d: f64) -> f64 {
 struct TickDerivs {
     fz: [[f64; 8]; 6],
     walls: Vec<(f64, [f64; 8])>,
+    /// Per entry of `walls`, its curvature weight where it isn't PHR's.
+    curv: Vec<Option<f64>>,
 }
 
 /// `z = (x, prev, u)`'s index of an index into `(x, u)`.
@@ -649,6 +660,26 @@ impl<'a> Problem<'a> {
                         .0
                     })
                     .sum()
+            }
+            Clearance::Barrier { reach } => {
+                let (_, legs) = tick_legs(&self.kernel, x, u, self.relax_at(k));
+                let mu = 1.0 / m.rho;
+                let mut j = 0.0;
+                for l in (0..NL).filter(|&l| self.leg_held(l, k, n)) {
+                    for (d, _) in self
+                        .walls
+                        .near(legs[l][0], legs[l][1], self.opts.margin + reach)
+                    {
+                        let z = (d - self.opts.margin) / reach;
+                        if z <= 0.0 {
+                            return f64::INFINITY;
+                        }
+                        if z < 1.0 {
+                            j += mu * (-z.ln() + z - 1.0);
+                        }
+                    }
+                }
+                j
             }
             Clearance::EachBox { reach } => {
                 let (_, legs) = tick_legs(&self.kernel, x, u, self.relax_at(k));
@@ -930,7 +961,29 @@ impl<'a> Problem<'a> {
         let n = m.walls.len();
         let held = (0..NL).filter(|&l| self.leg_held(l, k, n));
         let re = |p: &[DualSVec64<8>; 3]| p.map(|d| d.re);
+        let mut curv = Vec::new();
         let walls: Vec<(f64, [f64; 8])> = match self.opts.clearance {
+            Clearance::Barrier { reach } => {
+                let mu = 1.0 / m.rho;
+                let mut out = Vec::new();
+                for l in held {
+                    let [from, to] = sets[0].1[l];
+                    for (d, b) in self
+                        .walls
+                        .near(re(&from), re(&to), self.opts.margin + reach)
+                    {
+                        let z = ((d - self.opts.margin) / reach).max(1e-9);
+                        if z < 1.0 {
+                            out.push((
+                                mu * (1.0 / z - 1.0) / reach,
+                                grad(&leg_sdf(from, to, &self.walls.obstacle(b))),
+                            ));
+                            curv.push(Some(mu / (z * z * reach * reach)));
+                        }
+                    }
+                }
+                out
+            }
             Clearance::Min => held
                 .map(|l| {
                     // the model this leg reads worst under, as `clearances` picks it
@@ -993,7 +1046,8 @@ impl<'a> Problem<'a> {
                 })
                 .collect(),
         };
-        TickDerivs { fz, walls }
+        curv.resize(walls.len(), None);
+        TickDerivs { fz, walls, curv }
     }
 
     /// The augmented cost of `u` and its gradient, by the adjoint of the rollout (the
@@ -1089,11 +1143,17 @@ impl<'a> Problem<'a> {
             }
             // walls, Gauss-Newton
             // an inactive leg in `anticipate`'s band comes with its gradient and a slope of 0: curvature only
-            for (a, g) in &d.walls {
+            for ((a, g), c) in d.walls.iter().zip(&d.curv) {
+                // a leg in the band, not yet priced: `anticipate_rho` caps its borrowed curvature
+                let r = c.unwrap_or(if *a > 0.0 {
+                    rho
+                } else {
+                    rho.min(self.opts.anticipate_rho)
+                });
                 for i in 0..8 {
                     qz[lift(i)] -= a * g[i];
                     for j in 0..8 {
-                        qzz[lift(i)][lift(j)] += rho * g[i] * g[j];
+                        qzz[lift(i)][lift(j)] += r * g[i] * g[j];
                     }
                 }
             }
@@ -1444,6 +1504,7 @@ impl<'a> Problem<'a> {
                         *lam = (*lam + m.rho * (self.opts.margin - c)).max(0.0);
                     }
                 }
+                Clearance::Barrier { .. } => {}
                 Clearance::EachBox { reach } => {
                     let (_, legs) =
                         tick_legs(&self.kernel, &plan.x[k], plan.u[k], self.relax_at(k));
