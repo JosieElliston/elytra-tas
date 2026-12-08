@@ -255,6 +255,21 @@ impl Grid {
     }
 
     /// The cells within `radius` blocks of `p`.
+    /// Seeds for [`Grid::field_seeded`]: `value` at each free goal cell, infinite elsewhere. why? a field to a
+    /// gate whose crossings are worth different amounts, as the distance on from each, chains stretches.
+    pub fn goal_seed(&self, value: impl Fn([f64; 3]) -> f64 + Sync) -> Vec<f32> {
+        (0..self.free.len())
+            .into_par_iter()
+            .map(|k| {
+                if self.goal[k] {
+                    value(self.point(k)) as f32
+                } else {
+                    f32::INFINITY
+                }
+            })
+            .collect()
+    }
+
     pub fn ball(&self, p: [f64; 3], radius: f64) -> Vec<bool> {
         let mut w = vec![0.0f32; self.free.len()];
         self.penalize(&mut w, &[p], radius, 1.0);
@@ -374,7 +389,17 @@ pub struct Prim {
     /// the look is a big change wherever the look is, and these are small ones from anywhere; with
     /// [`Opts::rough`] the score picks between the two kinds.
     pub rel: bool,
+    /// Degrees the yaw jumps by on the first tick; only from a look at least [`DIVE`] down. why? looking
+    /// straight down, yaw moves nothing, so a dive can come out facing any way, as the 527 does (98 degrees in a
+    /// tick at its t241), which no yaw rate reaches in time.
+    pub jump: f64,
 }
+
+/// Finishes a [`Report`] keeps, the best.
+pub const FINISHES: usize = 2000;
+
+/// The least pitch a yaw [`Prim::jump`] is taken from, degrees.
+pub const DIVE: f64 = 89.0;
 
 /// How a step's look goes from where the last step left it to its primitive's. why not always `Step`? flights
 /// whose controls jump every step polish to blocky pitch, and the TAS's pitch is a slow wave.
@@ -438,6 +463,9 @@ pub struct Opts {
     pub sides: Option<Sides>,
     /// Stop once this many ticks past the first finish.
     pub past_first: usize,
+    /// The phase a flight must have reached for a crossing of the gate to finish it; before, a crossing is an
+    /// ordinary move. why? on a long course the finish's plane is crossed elsewhere on the way.
+    pub finish_phase: u8,
     pub cap: usize,
 }
 
@@ -689,7 +717,10 @@ pub fn beam(
             .enumerate()
             .flat_map_iter(|(pi, n)| {
                 o.prims.iter().enumerate().filter_map(move |(pk, p)| {
-                    let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
+                    if p.jump != 0.0 && n.pitch < DIVE {
+                        return None;
+                    }
+                    let (mut x, mut yaw, mut pitch) = (n.x, n.yaw + p.jump, n.pitch);
                     let (mut rate, mut dp, mut dpitch, mut rough) =
                         (n.rate, n.dp, n.dpitch, n.rough);
                     let (rate0, pitch0) = (n.rate, n.pitch);
@@ -765,7 +796,7 @@ pub fn beam(
                             }
                         }
                         u.push(c);
-                        if past(&nx) > 0.0 && past(&x) <= 0.0 {
+                        if phase >= o.finish_phase && past(&nx) > 0.0 && past(&x) <= 0.0 {
                             if !gate.in_window(&nx) {
                                 return None;
                             }
@@ -848,6 +879,10 @@ pub fn beam(
         layers.push(kept);
         t += o.hold;
     }
+    // only the best are rebuilt whole. why? on a long course every child past the first finish can finish too
+    // (455k at academy's t222 to the finish, 2026-12-08), and each whole flight is hundreds of states: gigabytes
+    done.sort_by(|a, b| a.0.total_cmp(&b.0));
+    done.truncate(FINISHES);
     let mut finishes: Vec<Finish> = done
         .into_iter()
         .map(|(value, layer, pi, last, class, pk)| {

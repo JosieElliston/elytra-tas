@@ -35,6 +35,30 @@
 //!   Keys: `samples`, `sigma`, `scale`, `seed`, `margin`, `width`, `rounds`, `sweeps`. With `view`, the shortest
 //!   through each opening drawn over the world, `runs/beam/taut_*.png`.
 //! - `between I J`: how wide an obstacle lies between routes `I` and `J` of `runs/beam/taut.json`.
+//! - `full NAME [key value]...`: the beam from the door state to the finish, scored through the gates of
+//!   `runs/routes/open.json` and any `via` (see `beam/full.rs`), its finishes polished to the finish, to
+//!   `runs/beam/full_NAME.json`; the best feasible one flown with port after the 527's way to the door, as
+//!   `runs/relax/beam_NAME`, for `ideas finish` and `slabland join`. `run`'s keys (not `through`, `route`,
+//!   `waypoint`, `taut`, `ball`, `energy`), and `horizon` (the score's: see `beam/full.rs`, 115), `look T` (read
+//!   the distance `T` ticks of coast on), `dive` (primitives straight down and yaw jumps from there,
+//!   `etas::search::Prim::jump`), `from T` (start at the 527's state `T` ticks past the door; nothing flown),
+//!   `cap` (ticks the beam may take, 700), `every N` and `show` (print every `N`th step, and its best states).
+//!
+//! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
+//! as it flies everywhere, so it follows the fields' way):
+//! - Scored by speed against the 527's at the same distance, every flight dies at the corner before g2 (t88-92): a
+//!   lead in speed counted whichever way it pointed. Scored by energy against the height the 527 has `horizon`
+//!   ticks on (as `run`'s `energy` to g2), flights pass the corner (521-522 at t104, the 527 526.9) and die in the
+//!   shaft past g2, too fast eastward to make its drop. From the 527's own states at t116, t140 and t222 alike the
+//!   beam falls 10-45 ticks behind within 40-100 ticks, in the turns after dives; waypoints on the 527 every 30
+//!   ticks don't help.
+//! - Two causes found. The score's distance ignores where the velocity points (`look 6` halves the loss). And the
+//!   527 turns while diving straight down, where yaw is free (98 degrees in a tick at t241; also t80-120,
+//!   t280, t320, t440), which no primitive could: `dive` adds it. With both, from t222: within 1.5 ticks of the
+//!   527 to t306, then behind again; best 327.7, polished (`price 10,3`) 325.7 against the 527's controls so
+//!   polished 305.5. The 527's states still score better than anything kept, so the search, not the score, loses.
+//! - Memory: one run peaks near 3 GB. Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
+//!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
 //! As of 2026-12-07 (commit after 4606c42), from the 527's door state, margin 0.008, no server legs (as `door`), the
 //! 527's own controls polished the same way reading 115.93:
@@ -141,6 +165,9 @@
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
+#[path = "beam/full.rs"]
+mod full;
+
 use std::path::Path;
 use std::time::Instant;
 
@@ -183,6 +210,8 @@ struct Reference {
     pitch: f64,
     /// The yaw rate and pitch rate the door state was flown with, degrees a tick.
     rates: [f64; 2],
+    /// The look of each input from two ticks before the door state on, `[yaw, pitch]` degrees.
+    looks: Vec<[f64; 2]>,
 }
 
 fn reference(dir: &Path) -> Result<Reference, String> {
@@ -207,6 +236,10 @@ fn reference(dir: &Path) -> Result<Reference, String> {
         yaw: i.yaw,
         pitch: i.pitch,
         rates: [i.yaw - h.yaw, i.pitch - h.pitch],
+        looks: rec.rows[exit - 2..]
+            .iter()
+            .map(|r| [r.input.yaw, r.input.pitch])
+            .collect(),
     })
 }
 
@@ -756,7 +789,7 @@ struct Out {
 /// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level; with `rel`, also
 /// the relative ones (`Prim::rel`). why these sizes? the 527 changes its pitch rate by up to about 5 degrees a
 /// tick a tick going into a dive, and its yaw rate by under 1.
-fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
+fn prims(kind: &str, snap: bool, rel: bool, dive: bool) -> Vec<Prim> {
     let (rates, pitches): (Vec<f64>, Vec<f64>) = match kind {
         "coarse" => (
             vec![-12.0, -5.0, -2.0, 0.0, 2.0, 5.0, 12.0],
@@ -784,6 +817,12 @@ fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
         "none" => (vec![], vec![]),
         _ => panic!("prims {kind}?"),
     };
+    // `dive`: straight down too, and from there a yaw jump of any multiple of 22.5 degrees (`Prim::jump`)
+    let pitches = if dive && !pitches.contains(&90.0) {
+        [pitches, vec![90.0]].concat()
+    } else {
+        pitches
+    };
     let level = snap.then_some((0.0, true));
     let mut ps: Vec<Prim> = rates
         .iter()
@@ -797,6 +836,7 @@ fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
                     pitch,
                     snap,
                     rel: false,
+                    jump: 0.0,
                 })
         })
         .collect();
@@ -808,8 +848,20 @@ fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
                     pitch,
                     snap: false,
                     rel: true,
+                    jump: 0.0,
                 });
             }
+        }
+    }
+    if dive {
+        for k in 1..16 {
+            ps.push(Prim {
+                rate: 0.0,
+                pitch: 90.0,
+                snap: false,
+                rel: false,
+                jump: k as f64 * 22.5 - if k > 8 { 360.0 } else { 0.0 },
+            });
         }
     }
     ps
@@ -827,24 +879,77 @@ fn apart(a: &[X], b: &[X]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// A key's value in `args` (`key value`), else `d`.
+fn arg(args: &[String], k: &str, d: f64) -> f64 {
+    args.iter()
+        .position(|a| a == k)
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
+}
+
+/// The beam's options from `args`' keys (as `run` lists them), starting at yaw and pitch rates `start`.
+fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
+    let get = |k: &str, d: f64| arg(args, k, d);
+    let kind = args
+        .iter()
+        .position(|a| a == "prims")
+        .and_then(|i| args.get(i + 1))
+        .map_or("coarse", |s| s.as_str());
+    BeamOpts {
+        prims: prims(
+            kind,
+            args.iter().any(|a| a == "snap"),
+            args.iter().any(|a| a == "rel"),
+            args.iter().any(|a| a == "dive"),
+        ),
+        hold: get("hold", 4.0) as usize,
+        pitch_step: get("pstep", 90.0),
+        carry: if args.iter().any(|a| a == "ramp") {
+            Carry::Ramp
+        } else if args.iter().any(|a| a == "tau") {
+            Carry::Damp(get("tau", 2.0))
+        } else {
+            Carry::Step
+        },
+        start,
+        rough: get("rough", 0.0),
+        margin: MARGIN,
+        width: get("width", 3000.0) as usize,
+        fine: [0.25, 0.02],
+        quota: (
+            get("quota", 2.0),
+            get("vquota", 0.1),
+            get("per", 4.0) as usize,
+        ),
+        reserve: (get("rcell", 4.0), get("slack", 15.0), get("rfrac", 0.5)),
+        sides: {
+            let (hist, ahead) = (
+                args.iter().any(|a| a == "history"),
+                get("ahead", 0.0) as usize,
+            );
+            (hist || ahead > 0).then(|| etas::search::Sides {
+                reach: get("reach", 0.5),
+                history: hist,
+                ahead,
+                per: get("cper", 2.0) as usize,
+                slack: get("slack", 15.0),
+                frac: get("rfrac", 0.5),
+            })
+        },
+        past_first: 12,
+        finish_phase: 0,
+        cap: 200,
+    }
+}
+
 /// A waypoint: the point, the field to it, and the distance from it on to the gate through the waypoints after it
 /// (0 where the field already counts it).
 type Waypoint = ([f64; 3], Field, f64);
 
 fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     let name = args.first().ok_or("run NAME")?;
-    let get = |k: &str, d: f64| -> f64 {
-        args.iter()
-            .position(|a| a == k)
-            .and_then(|i| args.get(i + 1))
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(d)
-    };
-    let kind = args
-        .iter()
-        .position(|a| a == "prims")
-        .and_then(|i| args.get(i + 1))
-        .map_or("coarse", |s| s.as_str());
+    let get = |k: &str, d: f64| arg(args, k, d);
     let r = reference(dir)?;
     let walls = walls_for(w, &r);
     // `waypoint K`: route K's most distinctive point `w`, the field to it, and the free field
@@ -1020,49 +1125,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             },
         },
     };
-    let o = BeamOpts {
-        prims: prims(
-            kind,
-            args.iter().any(|a| a == "snap"),
-            args.iter().any(|a| a == "rel"),
-        ),
-        hold: get("hold", 4.0) as usize,
-        pitch_step: get("pstep", 90.0),
-        carry: if args.iter().any(|a| a == "ramp") {
-            Carry::Ramp
-        } else if args.iter().any(|a| a == "tau") {
-            Carry::Damp(get("tau", 2.0))
-        } else {
-            Carry::Step
-        },
-        start: r.rates,
-        rough: get("rough", 0.0),
-        margin: MARGIN,
-        width: get("width", 3000.0) as usize,
-        fine: [0.25, 0.02],
-        quota: (
-            get("quota", 2.0),
-            get("vquota", 0.1),
-            get("per", 4.0) as usize,
-        ),
-        reserve: (get("rcell", 4.0), get("slack", 15.0), get("rfrac", 0.5)),
-        sides: {
-            let (hist, ahead) = (
-                args.iter().any(|a| a == "history"),
-                get("ahead", 0.0) as usize,
-            );
-            (hist || ahead > 0).then(|| etas::search::Sides {
-                reach: get("reach", 0.5),
-                history: hist,
-                ahead,
-                per: get("cper", 2.0) as usize,
-                slack: get("slack", 15.0),
-                frac: get("rfrac", 0.5),
-            })
-        },
-        past_first: 12,
-        cap: 200,
-    };
+    let o = beam_opts(args, r.rates);
     let (speed, gain, eff) = (get("speed", 1.85), get("gain", 0.0), get("eff", 0.54));
     let energy = args.iter().any(|a| a == "energy");
     // ticks to go. `energy`: the free distance at a fraction `eff` of the speed the flight's energy is worth
@@ -1435,11 +1498,12 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
 
 fn main() -> Result<(), String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (_course, world): (Course, World) = Course::load(dir)?;
+    let (course, world): (Course, World) = Course::load(dir)?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(|a| a.as_str()) {
         Some("field") => along(dir, &world),
         Some("run") => run(dir, &world, &args[1..]),
+        Some("full") => full::run(dir, &course, &world, &args[1..]),
         Some("routes") => list_routes(dir, &world, &args[1..]),
         Some("taut") => list_taut(dir, &world, &args[1..]),
         Some("between") => between(dir, &world, &args[1..]),
