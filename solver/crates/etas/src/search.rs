@@ -389,17 +389,11 @@ pub struct Prim {
     /// the look is a big change wherever the look is, and these are small ones from anywhere; with
     /// [`Opts::rough`] the score picks between the two kinds.
     pub rel: bool,
-    /// Degrees the yaw jumps by on the first tick; only from a look at least [`DIVE`] down. why? looking
-    /// straight down, yaw moves nothing, so a dive can come out facing any way, as the 527 does (98 degrees in a
-    /// tick at its t241), which no yaw rate reaches in time.
-    pub jump: f64,
 }
 
 /// Finishes a [`Report`] keeps, the best.
 pub const FINISHES: usize = 2000;
 
-/// The least pitch a yaw [`Prim::jump`] is taken from, degrees.
-pub const DIVE: f64 = 89.0;
 
 /// How a step's look goes from where the last step left it to its primitive's. why not always `Step`? flights
 /// whose controls jump every step polish to blocky pitch, and the TAS's pitch is a slow wave.
@@ -446,6 +440,11 @@ pub struct Opts {
     /// finishes' values). why? nothing else in the score tells a smooth flight from a jerky one, and the yaw
     /// rate's term fades to nothing as pitch nears vertical, where yaw hardly matters.
     pub rough: f64,
+    /// Yaw rates are arcs: degrees a tick the look moves sideways on the sphere, the yaw changing by `rate / cos
+    /// pitch` (at most 180). Pitch's steps stay as they are. why? horizontal and vertical velocity aren't
+    /// symmetric, so pitch's step shouldn't depend on yaw, but near vertical yaw moves the look little, and a
+    /// dive can come out facing any way (the 527 turns 98 degrees in a tick at its t241).
+    pub arc: bool,
     pub margin: f64,
     /// Flights kept each step.
     pub width: usize,
@@ -717,10 +716,7 @@ pub fn beam(
             .enumerate()
             .flat_map_iter(|(pi, n)| {
                 o.prims.iter().enumerate().filter_map(move |(pk, p)| {
-                    if p.jump != 0.0 && n.pitch < DIVE {
-                        return None;
-                    }
-                    let (mut x, mut yaw, mut pitch) = (n.x, n.yaw + p.jump, n.pitch);
+                    let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
                     let (mut rate, mut dp, mut dpitch, mut rough) =
                         (n.rate, n.dp, n.dpitch, n.rough);
                     let (rate0, pitch0) = (n.rate, n.pitch);
@@ -776,10 +772,16 @@ pub fn beam(
                                 }
                             }
                         }
-                        yaw += rate;
+                        // `arc`: the rate is the look's sideways move on the sphere, so the yaw it takes grows as
+                        // pitch nears vertical
+                        let c = pitch.to_radians().cos().abs();
+                        yaw += if o.arc {
+                            (rate / c.max(1e-9)).clamp(-180.0, 180.0)
+                        } else {
+                            rate
+                        };
                         let d = pitch - last_pitch;
-                        rough += (d - dp).abs()
-                            + pitch.to_radians().cos().abs() * (rate - last_rate).abs();
+                        rough += (d - dp).abs() + if o.arc { 1.0 } else { c } * (rate - last_rate).abs();
                         dp = d;
                         let c = control(lead_of(&x, yaw), pitch);
                         let (nx, corners) = step(k, &x, c);

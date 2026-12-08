@@ -40,8 +40,8 @@
 //!   `runs/beam/full_NAME.json`; the best feasible one flown with port after the 527's way to the door, as
 //!   `runs/relax/beam_NAME`, for `ideas finish` and `slabland join`. `run`'s keys (not `through`, `route`,
 //!   `waypoint`, `taut`, `ball`, `energy`), and `horizon` (the score's: see `beam/full.rs`, 115), `look T` (read
-//!   the distance `T` ticks of coast on), `dive` (primitives straight down and yaw jumps from there,
-//!   `etas::search::Prim::jump`), `from T` (start at the 527's state `T` ticks past the door; nothing flown),
+//!   the distance `T` ticks of coast on), `arc` (yaw rates as the look's sideways move on the sphere,
+//!   `etas::search::Opts::arc`, and pitch down to 90), `from T` (start at the 527's state `T` ticks past the door; nothing flown),
 //!   `cap` (ticks the beam may take, 700), `every N` and `show` (print every `N`th step, and its best states).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
@@ -54,10 +54,10 @@
 //!   ticks don't help.
 //! - Two causes found. The score's distance ignores where the velocity points (`look 6` halves the loss). And the
 //!   527 turns while diving straight down, where yaw is free (98 degrees in a tick at t241; also t80-120,
-//!   t280, t320, t440), which no primitive could: `dive` adds it. With both, from t222: within 1.5 ticks of the
-//!   527 to t306, then behind again; best 327.7, polished (`price 10,3`) 325.7 against the 527's controls so
-//!   polished 305.5. The 527's states still score better than anything kept, so the search, not the score, loses.
-//! - Memory: one run peaks near 3 GB. Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
+//!   t280, t320, t440), which no primitive could: `arc` allows it (a yaw jump from a dive, tried first, did the same). With
+//!   both, from t222: within 1.5 ticks of the 527 to t306, then behind again; best polished (`price 10,3`) 325.6
+//!   against the 527's controls so polished 305.5. The 527's states still score better than anything kept, so the search, not the score, loses.
+//! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
 //! As of 2026-12-07 (commit after 4606c42), from the 527's door state, margin 0.008, no server legs (as `door`), the
@@ -789,7 +789,7 @@ struct Out {
 /// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level; with `rel`, also
 /// the relative ones (`Prim::rel`). why these sizes? the 527 changes its pitch rate by up to about 5 degrees a
 /// tick a tick going into a dive, and its yaw rate by under 1.
-fn prims(kind: &str, snap: bool, rel: bool, dive: bool) -> Vec<Prim> {
+fn prims(kind: &str, snap: bool, rel: bool, arc: bool) -> Vec<Prim> {
     let (rates, pitches): (Vec<f64>, Vec<f64>) = match kind {
         "coarse" => (
             vec![-12.0, -5.0, -2.0, 0.0, 2.0, 5.0, 12.0],
@@ -817,8 +817,8 @@ fn prims(kind: &str, snap: bool, rel: bool, dive: bool) -> Vec<Prim> {
         "none" => (vec![], vec![]),
         _ => panic!("prims {kind}?"),
     };
-    // `dive`: straight down too, and from there a yaw jump of any multiple of 22.5 degrees (`Prim::jump`)
-    let pitches = if dive && !pitches.contains(&90.0) {
+    // `arc`: straight down too, where its yaw turns fastest
+    let pitches = if arc && !pitches.contains(&90.0) {
         [pitches, vec![90.0]].concat()
     } else {
         pitches
@@ -836,7 +836,6 @@ fn prims(kind: &str, snap: bool, rel: bool, dive: bool) -> Vec<Prim> {
                     pitch,
                     snap,
                     rel: false,
-                    jump: 0.0,
                 })
         })
         .collect();
@@ -848,20 +847,8 @@ fn prims(kind: &str, snap: bool, rel: bool, dive: bool) -> Vec<Prim> {
                     pitch,
                     snap: false,
                     rel: true,
-                    jump: 0.0,
                 });
             }
-        }
-    }
-    if dive {
-        for k in 1..16 {
-            ps.push(Prim {
-                rate: 0.0,
-                pitch: 90.0,
-                snap: false,
-                rel: false,
-                jump: k as f64 * 22.5 - if k > 8 { 360.0 } else { 0.0 },
-            });
         }
     }
     ps
@@ -901,7 +888,7 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
             kind,
             args.iter().any(|a| a == "snap"),
             args.iter().any(|a| a == "rel"),
-            args.iter().any(|a| a == "dive"),
+            args.iter().any(|a| a == "arc"),
         ),
         hold: get("hold", 4.0) as usize,
         pitch_step: get("pstep", 90.0),
@@ -914,6 +901,7 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
         },
         start,
         rough: get("rough", 0.0),
+        arc: args.iter().any(|a| a == "arc"),
         margin: MARGIN,
         width: get("width", 3000.0) as usize,
         fine: [0.25, 0.02],
