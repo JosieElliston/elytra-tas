@@ -56,7 +56,10 @@
 //!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `chain`: windows of `chainh` (20) ticks
 //!   solved onto its position, velocity free (`chaindir`: and heading, `etas::solve::ddp::Goal::Aim`, over
 //!   `dirscale`), until within `vtol` (0.03 b/t) of its velocity, then onto its whole state; `guess527` seeds
-//!   `rejointest`'s chains with the 527's controls; `follow`: a beam of `fwidth` (64) held to
+//!   `rejointest`'s chains with the 527's controls, which stop where a window can't land at `ckmin` (0) or more;
+//!   `grow`: as `chain`, but a stuck chain backs up `backup` (8) ticks and beams again from there (width
+//!   `subwidth` 1000, up to `subseglen` 150 ticks, no rejoin before `subminseg` 30, its best `subpick` 4 distinct
+//!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
 //!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
@@ -141,6 +144,13 @@
 //!   ahead and then on nothing, by the second dive (the flight's t106-109), even seeded with the 527's own
 //!   controls; landing on position alone also turns the velocity, so later windows land behind (-1 to -3). A
 //!   faster flight needs a line of its own through the second dive, which no library flight has.
+//!   Searching that line again where a chain sticks (`suffix grow`, from the 527's t16, t20, t50 on segB): no
+//!   flight. Chains that land behind (-1 to -3 a window) lose time all the way (1.02 b/t after 100 ticks), so a
+//!   chain now stops there. Sub-beams then rejoin at the first chance (8-9 ticks in) where the chain sticks at
+//!   once; held off 30 ticks, every rejoin they find is faster than the flight it rejoins, and its chain can't
+//!   land a window without falling behind; with rejoins only at nearly equal speed (`smax 0.05`), a sub-beam
+//!   must fly the second dive itself, and none finishes (0 in 300 ticks from the 527's t50, the second dive's
+//!   start). So wherever a flight must find its own line through a dive, it meets the beam's old failure there.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!

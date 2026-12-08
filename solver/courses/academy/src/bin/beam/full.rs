@@ -882,6 +882,20 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let vtol = get("vtol", 0.03);
         let chaindir = args.iter().any(|a| a == "chaindir");
         let dirscale = get("dirscale", 1.0);
+        // the least shift a chain's window may land at; below, the chain is stuck. why 0? a chain landing behind
+        // the flight it follows loses time window by window (from the 527's t16: -1, -3, -3, -3, to 1.02 b/t)
+        let ckmin = get("ckmin", 0.0) as i64;
+        // `suffix grow`: a stuck chain backs up `backup` ticks and beams again from there (width `subwidth`, its
+        // best `subpick` distinct rejoins), to depth `gdepth`, for the `nrec` best rejoins of each beam
+        let backup = get("backup", 8.0) as usize;
+        let subwidth = get("subwidth", 1000.0) as usize;
+        let subpick = get("subpick", 4.0) as usize;
+        let gdepth = get("gdepth", 2.0) as usize;
+        let nrec = get("nrec", 2.0) as usize;
+        // a sub-beam's least ticks before it may rejoin. why? it starts where a chain got stuck, and rejoining at
+        // once (8-9 ticks in) stuck again at the same place (2026-12-08)
+        let subminseg = get("subminseg", 30.0) as usize;
+        let subseglen = get("subseglen", 150.0) as usize;
         let follow = !args.iter().any(|a| a == "exactjoin");
         let (kmin, kmax) = (get("kmin", -3.0) as i64, get("kmax", 6.0) as i64);
         let fmin = args.iter().position(|a| a == "fscore").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "min");
@@ -1071,7 +1085,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             // the velocity agrees with `g`'s there within `vtol`, when a window lands on its whole state and `g`'s
             // controls finish; or a last solve to the finish. why? landing on a slower flight's whole state at once
             // sheds the speed a better dive won (the 527's at t16-20 landed at no shift), 2026-12-08
-            let chain = |x0: X, g: usize, tt: usize, guess: Option<&[U]>| -> Result<(Vec<U>, String), String> {
+            let chain = |x0: X, g: usize, tt: usize, guess: Option<&[U]>| -> Result<(Vec<U>, String), (String, Vec<U>)> {
                 let fl = &lib_r[g];
                 let n = fl.u.len();
                 let (mut x, mut idx) = (x0, tt);
@@ -1089,7 +1103,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     }
                     let top = if exact { kmax } else { (kprev + 2).min(kmax) };
                     let mut landed = None;
-                    for k in (kmin..=top).rev() {
+                    for k in (ckmin..=top).rev() {
                         let j = (idx + h) as i64 + k;
                         if j <= idx as i64 + 1 || j as usize >= n {
                             continue;
@@ -1127,7 +1141,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             ks.push(99);
                             continue;
                         }
-                        return Err(format!("chain stuck at {g}@{idx} after {:?}", ks));
+                        return Err((format!("chain stuck at {g}@{idx} after {:?}", ks), u));
                     };
                     u.extend_from_slice(&plan.u);
                     x = *plan.x.last().unwrap();
@@ -1150,10 +1164,82 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 };
                 let sol = pb.solve(&fl.u[idx..]);
                 if !sol.feasible {
-                    return Err(format!("chain's end missed at {g}@{idx} after {ks:?}"));
+                    return Err((format!("chain's end missed at {g}@{idx} after {ks:?}"), u));
                 }
                 u.extend_from_slice(&sol.plan.u);
                 Ok((u, format!(" {g}@{tt} chain {ks:?} to the finish")))
+            };
+            // a flight from `s` under `us`: where it ends up, and if it finishes (holding the last control up to 40
+            // ticks past `us`), its ticks from `s` (secant-timed) and the controls that takes
+            let walk = |s: &Start, us: &[U]| -> (Start, Option<(f64, usize)>) {
+                let (mut x, mut ph, mut near) = (s.x, s.ph, s.yaw);
+                let mut looks = vec![[s.yaw, s.pitch], [s.yaw, s.pitch]];
+                let mut end_s: Option<Start> = None;
+                let n = us.len();
+                for k in 0..n + 40 {
+                    if k == n {
+                        let (l1, l0) = (looks[looks.len() - 1], looks[looks.len() - 2]);
+                        end_s = Some(Start { x, ph, yaw: l1[0], pitch: l1[1], rates: [l1[0] - l0[0], l1[1] - l0[1]] });
+                        if n == 0 {
+                            break;
+                        }
+                    }
+                    let c = us[k.min(n - 1)];
+                    let (inp, yaw) = input_at(&x, &c, near);
+                    near = yaw;
+                    looks.push([yaw, inp.pitch as f64]);
+                    let nx = step(&Generic::default(), &x, c).0;
+                    if ph >= last && past(&nx) > 0.0 && past(&x) <= 0.0 {
+                        let v = (k + 1) as f64 - past(&nx) / (fin.sign * nx[3 + fin.axis]).max(0.05);
+                        let e = end_s.unwrap_or(Start { x: nx, ph, yaw, pitch: inp.pitch as f64, rates: [0.0; 2] });
+                        return (e, Some((v, k + 1)));
+                    }
+                    ph = advance(&x, &nx, ph);
+                    x = nx;
+                }
+                (end_s.unwrap_or(*s), None)
+            };
+            let mut sub = so.clone();
+            sub.width = subwidth;
+            sub.cap = subseglen;
+            sub.past_first = subseglen;
+            let sub_end = |x: &X, nx: &X, ph: u8, tick: usize| -> End {
+                if ph >= last && past(nx) > 0.0 && past(x) <= 0.0 {
+                    if !fin.in_window(nx) {
+                        return End::Die;
+                    }
+                    return End::Done(-past(nx) / (fin.sign * nx[3 + fin.axis]).max(0.05));
+                }
+                if tick < subminseg {
+                    return End::Go;
+                }
+                join_dir(nx, advance(x, nx, ph)).map_or(End::Go, |j| End::Fork(j.0))
+            };
+            let sub_beam = |s: &Start| -> Vec<(Vec<U>, Vec<X>)> {
+                let mut o = sub.clone();
+                o.start = s.rates;
+                let rep = beam_ends(&Generic::default(), &walls, s.x, s.ph, s.yaw, s.pitch, &o, score_s, advance, |_, _| Vec::new(), sub_end);
+                if args.iter().any(|a| a == "growdebug") {
+                    let st: Vec<String> = rep.steps.iter().zip(&rep.scores).map(|(q, sc)| format!("{}/{}/{} {:.0}", q[0], q[1], q[2], sc[0])).collect();
+                    println!("      sub-beam steps (expanded/cleared/kept best-score): {}", st.join(", "));
+                }
+                rep.finishes
+                    .into_iter()
+                    .map(|f| (f.u, f.x))
+                    .collect()
+            };
+            let chain_g = |x0: X, g: usize, tt: usize| chain(x0, g, tt, None).map(|c| c.0).map_err(|e| e.1);
+            let gctx = Grow {
+                beam: &sub_beam,
+                chain: &chain_g,
+                join: &join_dir,
+                walk: &walk,
+                pick: subpick,
+                apart: stapart,
+                backup,
+                depth: gdepth,
+                nrec,
+                debug: args.iter().any(|a| a == "growdebug"),
             };
             // `rejointest T,...`: the 527's own state at tick T rejoined by heading and given the shifted seam, as a
             // segment's end would be: which flight, how far off, and what whole time it makes (the 527's: `arrive`)
@@ -1217,7 +1303,16 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         }
                         format!("{val:.2}{how}")
                     });
-                    println!("  rejointest t{t}: chained {}", ch.unwrap_or_else(|e| e));
+                    println!("  rejointest t{t}: chained {}", ch.unwrap_or_else(|e| e.0));
+                    if args.iter().any(|a| a == "growtest") {
+                        let (l1, l0) = (r.looks[from + 1 + t], r.looks[from + t]);
+                        let s0 = Start { x, ph, yaw: l1[0], pitch: l1[1], rates: [l1[0] - l0[0], l1[1] - l0[1]] };
+                        let tg = Instant::now();
+                        match grow_from(&gctx, &s0, &[], 0, 0) {
+                            Some((v, _, how)) => println!("  rejointest t{t}: grown {:.2} by {how} ({:.1}s)", t as f64 + v, tg.elapsed().as_secs_f64()),
+                            None => println!("  rejointest t{t}: grown nothing ({:.1}s)", tg.elapsed().as_secs_f64()),
+                        }
+                    }
                     println!(
                         "  rejointest t{t}: flight {g} ({:.2}) at t{tt}, {:.2} blocks off, heading {:.1} deg, speed {:.3} against {:.3}; estimate {:.1}; shift {:?} -> whole {:.2} (the 527 {arrive:.2}, that flight {:.2})",
                         lib[g].value,
@@ -1387,7 +1482,18 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     let finished = ph >= last && past(&xe) > 0.0;
                     let pred = a as f64 + f.value;
                     let mut how = String::new();
-                    if !finished && mode == "chain" {
+                    if !finished && mode == "grow" {
+                        let s0 = Start { x: fl.x[a], ph: phases[fi][a], yaw: lk[a - 1][0], pitch: lk[a - 1][1], rates: so.start };
+                        let rank = picked.iter().position(|&p| p == i).unwrap_or(0);
+                        match grow_from(&gctx, &s0, &f.u, rank, 0) {
+                            Some((_, gu, h)) => {
+                                u.truncate(a);
+                                u.extend_from_slice(&gu);
+                                how = format!(" {h}");
+                            }
+                            None => return (pred, None, "no suffix".into()),
+                        }
+                    } else if !finished && mode == "chain" {
                         let Some((_, g, tt)) = join_dir(&xe, ph) else {
                             return (pred, None, "no rejoin".into());
                         };
@@ -1396,7 +1502,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                 u.extend_from_slice(&cu);
                                 how = h;
                             }
-                            Err(e) => return (pred, None, e),
+                            Err(e) => return (pred, None, e.0),
                         }
                     } else if !finished && mode == "shift" {
                         // the seam onto a later state of the rejoined flight: `seam` ticks solved to land on its
@@ -1959,6 +2065,105 @@ fn write_flight(
         r.failures.first(),
     );
     tr.write(&dir.join(format!("runs/relax/{name}.traj.jsonl")))
+}
+
+/// A beam's start: state, phase, look, and the look's change over the last tick (degrees).
+#[derive(Clone, Copy)]
+struct Start {
+    x: X,
+    ph: u8,
+    yaw: f64,
+    pitch: f64,
+    rates: [f64; 2],
+}
+
+/// What `seg`'s `suffix grow` needs: a segment beam from a start (its finishes' controls and states, best first),
+/// a chain onto a library flight (its controls to the finish, or as far as it got), the rejoin, and a walk.
+struct Grow<'a> {
+    beam: &'a (dyn Fn(&Start) -> Vec<(Vec<U>, Vec<X>)> + Sync),
+    chain: &'a (dyn Fn(X, usize, usize) -> Result<Vec<U>, Vec<U>> + Sync),
+    join: &'a (dyn Fn(&X, u8) -> Option<(f64, usize, usize)> + Sync),
+    walk: &'a (dyn Fn(&Start, &[U]) -> (Start, Option<(f64, usize)>) + Sync),
+    pick: usize,
+    apart: f64,
+    backup: usize,
+    depth: usize,
+    nrec: usize,
+    debug: bool,
+}
+
+/// The best flight to the finish from `s` by a segment beam and what follows its rejoins ([`grow_from`]): its
+/// ticks, controls, and how.
+fn grow(g: &Grow, s: &Start, depth: usize) -> Option<(f64, Vec<U>, String)> {
+    let fins = (g.beam)(s);
+    if g.debug {
+        println!("{:w$}grow at depth {depth}: {} finishes from ({:.1} {:.1} {:.1}), speed {:.2}", "", fins.len(), s.x[0], s.x[1], s.x[2], (s.x[3] * s.x[3] + s.x[4] * s.x[4] + s.x[5] * s.x[5]).sqrt(), w = 4 * depth + 4);
+    }
+    let mut picked: Vec<usize> = Vec::new();
+    for (i, f) in fins.iter().enumerate() {
+        if picked.len() >= g.pick {
+            break;
+        }
+        if picked.iter().all(|&j| super::apart(&f.1, &fins[j].1) > g.apart) {
+            picked.push(i);
+        }
+    }
+    picked
+        .par_iter()
+        .enumerate()
+        .filter_map(|(rank, &i)| grow_from(g, s, &fins[i].0, rank, depth))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// The rest of a flight from `s` whose first controls `fu` end at a rejoin (or the finish): the chain onto the
+/// rejoined flight; or where the chain gets stuck, `backup` ticks back from there, another segment beam ([`grow`]),
+/// if `depth` and the rejoin's `rank` allow. why? a beam search that takes existing flights where it can, and
+/// searches again where it can't (a faster dive needs its own line through the next one, 2026-12-08).
+fn grow_from(g: &Grow, s: &Start, fu: &[U], rank: usize, depth: usize) -> Option<(f64, Vec<U>, String)> {
+    let (e, fin) = (g.walk)(s, fu);
+    if let Some((v, n)) = fin {
+        let mut u = fu.to_vec();
+        while u.len() < n {
+            u.push(*u.last().unwrap());
+        }
+        u.truncate(n);
+        return Some((v, u, "finish".into()));
+    }
+    let Some((_, fl, tt)) = (g.join)(&e.x, e.ph) else {
+        if g.debug {
+            println!("{:w$}rank {rank}: no rejoin at the segment's end", "", w = 4 * depth + 6);
+        }
+        return None;
+    };
+    let mut u = fu.to_vec();
+    let r = (g.chain)(e.x, fl, tt);
+    if g.debug {
+        println!("{:w$}rank {rank}: segment {} ticks, rejoins {fl}@{tt}, chain {}", "", fu.len(), match &r { Ok(c) => format!("ok, {} ticks", c.len()), Err(p) => format!("stuck after {} ticks", p.len()) }, w = 4 * depth + 6);
+    }
+    match r {
+        Ok(cu) => {
+            u.extend_from_slice(&cu);
+            let (_, fin) = (g.walk)(s, &u);
+            let (v, n) = fin?;
+            while u.len() < n {
+                u.push(*u.last().unwrap());
+            }
+            u.truncate(n);
+            Some((v, u, format!("{fl}@{tt}")))
+        }
+        Err(part) => {
+            if depth >= g.depth || rank >= g.nrec {
+                return None;
+            }
+            u.extend_from_slice(&part);
+            let keep = u.len().saturating_sub(g.backup).max(1);
+            let (s2, _) = (g.walk)(s, &u[..keep]);
+            let (v2, u2, how2) = grow(g, &s2, depth + 1)?;
+            u.truncate(keep);
+            u.extend_from_slice(&u2);
+            Some((keep as f64 + v2, u, format!("{fl}@{tt} stuck after {} ticks, then ({how2})", keep)))
+        }
+    }
 }
 
 #[derive(Serialize)]
