@@ -9,6 +9,8 @@
 //! ticks on, over the lesser of `horizon` and the ticks left.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -853,7 +855,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let i527 = args.iter().any(|a| a == "with527").then(|| {
             let pb = problem(end + 60);
             let sol = polish(&pb, &r.u[..end + 2]);
-            lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u });
+            lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u, carry: None });
             println!("with527: the 527 is flight {}, {:.2}", lib.len() - 1, lib.last().unwrap().value);
             lib.len() - 1
         });
@@ -897,7 +899,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let subminseg = get("subminseg", 30.0) as usize;
         let subseglen = get("subseglen", 150.0) as usize;
         let follow = !args.iter().any(|a| a == "exactjoin");
-        let (kmin, kmax) = (get("kmin", -3.0) as i64, get("kmax", 6.0) as i64);
+        // why `seam` 60 and `kmin` -15? a faster rejoin can then bleed its speed and land behind, and the flight, though
+        // worse, is kept for later rounds to improve: 40 rounds from libA reach 312.6 and 315.6, not 319.7 and 316.9
+        // (seeds 1, 2); a 30-tick seam can't shed the speed at any shift (2026-12-08)
+        let (kmin, kmax) = (get("kmin", -15.0) as i64, get("kmax", 6.0) as i64);
         let fmin = args.iter().position(|a| a == "fscore").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "min");
         let wd = get("wd", 10.0);
         let fpen = get("fpen", 4.0);
@@ -905,7 +910,15 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let ntab = get("ntab", 40.0) as usize;
         let sep = get("apart", 0.3);
         let temp = get("temp", 1.0);
-        let seam = get("seam", 30.0) as usize;
+        let seam = get("seam", 60.0) as usize;
+        // `carry P`: with chance P a round branches off a flight whose segment rejoined faster (by `cgain` b/t)
+        // than the flight it rejoined, `cback` ticks or fewer before that rejoin, each such flight at most `cuses`
+        // times. why? the seam then bleeds the speed, but a later round from inside the segment might carry it further
+        // before bleeding it again; it added nothing measurable (2026-12-08)
+        let pcarry = get("carry", 0.0);
+        let cgain = get("cgain", 0.02);
+        let cback = get("cback", 15.0) as usize;
+        let cuses = get("cuses", 3.0) as u32;
         let mut rng = (get("seed", 1.0) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut rand = move || {
             rng ^= rng << 13;
@@ -1341,11 +1354,33 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 }
             }
             let fi = forced.map_or(fi, |f| f.0);
-            let fl = &lib[fi];
-            let fv = fl.value;
-            let span = fl.u.len().saturating_sub(minseg + 3).max(1);
+            let span = lib[fi].u.len().saturating_sub(minseg + 3).max(1);
             let a = 2 + ((rand() * span as f64) as usize).min(span - 1);
             let a = forced.map_or(a, |f| f.1);
+            // `carry`: off a flight that rejoined faster, just before its rejoin
+            let carried: Vec<usize> = (0..lib.len()).filter(|&i| lib[i].carry.as_ref().is_some_and(|c| c.1.load(Relaxed) < cuses)).collect();
+            let (fi, a, how_b) = if forced.is_none() && !carried.is_empty() && rand() < pcarry {
+                let cb = carried.iter().map(|&i| lib[i].value).fold(f64::INFINITY, f64::min);
+                let ws: f64 = carried.iter().map(|&i| (-(lib[i].value - cb) / temp).exp()).sum();
+                let mut pick = rand() * ws;
+                let mut ci = carried[0];
+                for &i in &carried {
+                    pick -= (-(lib[i].value - cb) / temp).exp();
+                    if pick <= 0.0 {
+                        ci = i;
+                        break;
+                    }
+                }
+                let c = lib[ci].carry.as_ref().unwrap();
+                c.1.fetch_add(1, Relaxed);
+                let at = c.0.min(lib[ci].u.len().saturating_sub(minseg + 3)).max(3);
+                let lo = at.saturating_sub(cback).max(2);
+                (ci, lo + ((rand() * (at - lo) as f64) as usize).min(at - lo - 1), " carry")
+            } else {
+                (fi, a, "")
+            };
+            let fl = &lib[fi];
+            let fv = fl.value;
             let lk = looks_from(&fl.u, &fl.x, r.yaw);
             so.start = [lk[a - 1][0] - lk[a - 2][0], lk[a - 1][1] - lk[a - 2][1]];
             let fin_end = |x: &X, nx: &X, ph: u8| -> Option<End> {
@@ -1466,6 +1501,20 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     picked.push(i);
                 }
             }
+            // where each picked one rejoins, if faster than the flight it rejoins (`carry`)
+            let carry_of: Vec<Option<usize>> = picked
+                .iter()
+                .map(|&i| {
+                    let f = &rep.finishes[i];
+                    let xe = *f.x.last().unwrap();
+                    let mut ph = phases[fi][a];
+                    for k in 1..f.x.len() {
+                        ph = advance(&f.x[k - 1], &f.x[k], ph);
+                    }
+                    let (_, g, tt) = join_dir(&xe, ph)?;
+                    (speed(&xe) - speed(&lib[g].x[tt]) > cgain).then_some(a + f.u.len())
+                })
+                .collect();
             // each a whole flight: the branch's prefix, the segment, and a suffix to the finish
             let t_suf = Instant::now();
             let whole: Vec<(f64, Option<(f64, Vec<U>)>, String)> = picked
@@ -1686,8 +1735,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     None => lib.len() < libmax || v < worst,
                 };
                 if add {
-                    lib.push(LibFlight { value: v, x: plan.x, u: plan.u });
-                    note.push('+');
+                    let carry = (pcarry > 0.0).then_some(carry_of[i]).flatten().map(|c| (c, Arc::new(AtomicU32::new(0))));
+                    let carried = carry.is_some();
+                    lib.push(LibFlight { value: v, x: plan.x, u: plan.u, carry });
+                    note.push(if carried { '*' } else { '+' });
                     if lib.len() > libmax {
                         let w = (0..lib.len()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
                         lib.remove(w);
@@ -1698,7 +1749,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let fails: Vec<String> = whole.iter().filter(|w| w.1.is_none()).map(|w| w.2.clone()).collect();
             let best = lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min);
             println!(
-                "  #{it:3} from {fi} ({fv:.2}) at t{a}: {} finishes, {} followed ({suf_s:.1}s), {} failed {:?}, {:.1}s; {} | library {} best {best:.2}",
+                "  #{it:3} from {fi} ({fv:.2}) at t{a}{how_b}: {} finishes, {} followed ({suf_s:.1}s), {} failed {:?}, {:.1}s; {} | library {} best {best:.2}",
                 rep.finishes.len(),
                 picked.len(),
                 fails.len(),
@@ -1884,6 +1935,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     value: pb.value(&sol.plan.x),
                     x: sol.plan.x,
                     u: sol.plan.u,
+                    carry: None,
                 })
             })
             .collect();
@@ -2205,4 +2257,8 @@ pub struct LibFlight {
     pub value: f64,
     pub x: Vec<X>,
     pub u: Vec<U>,
+    /// `seg carry`: the tick its segment rejoined at, faster than the flight it rejoined, and the times a round
+    /// has branched there since
+    #[serde(skip)]
+    pub carry: Option<(usize, Arc<AtomicU32>)>,
 }

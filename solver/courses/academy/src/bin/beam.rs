@@ -52,8 +52,8 @@
 //!   `seg N` (with `lib`): N rounds of improving the library by segments instead of one beam (`beam/full.rs`
 //!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), the
 //!   rejoin's `rpos` (0.5 blocks), `rang` (5 degrees), `slower` (0.02) and `smax` (0.4 b/t), `credit` (30),
-//!   `stitch` (16) and `stapart` (0.1), the suffix (`suffix shift`, default: `seam` ticks, 30, solved onto the
-//!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `chain`: windows of `chainh` (20) ticks
+//!   `stitch` (16) and `stapart` (0.1), the suffix (`suffix shift`, default: `seam` ticks, 60, solved onto the
+//!   rejoined flight's state `kmax` (6) down to `kmin` (-15) ticks on; `chain`: windows of `chainh` (20) ticks
 //!   solved onto its position, velocity free (`chaindir`: and heading, `etas::solve::ddp::Goal::Aim`, over
 //!   `dirscale`), until within `vtol` (0.03 b/t) of its velocity, then onto its whole state; `guess527` seeds
 //!   `rejointest`'s chains with the 527's controls, which stop where a window can't land at `ckmin` (0) or more;
@@ -62,7 +62,7 @@
 //!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
 //!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
@@ -151,6 +151,13 @@
 //!   land a window without falling behind; with rejoins only at nearly equal speed (`smax 0.05`), a sub-beam
 //!   must fly the second dive itself, and none finishes (0 in 300 ticks from the 527's t50, the second dive's
 //!   start). So wherever a flight must find its own line through a dive, it meets the beam's old failure there.
+//! - Letting the seam bleed speed (2026-12-08, from libA, 40 rounds; `seam 60 kmin -15`, the defaults since): a
+//!   faster rejoin is seamed onto the rejoined flight's state up to 15 ticks behind, and the flight (worse than
+//!   its parent, e.g. 331.7 from 327.0) is kept; later rounds branch off it. Best after 40 rounds, seeds 1 and 2:
+//!   old (`seam 30 kmin -3`) 319.70 and 316.88; `seam 60 kmin -15` 312.60 and 315.59; `seam 60 kmin -3` 320.57
+//!   (seed 1); `seam 30 kmin -15` the same as old (a 30-tick seam can't shed the speed at all, so no seam lands
+//!   further back: they fail instead). Seams then land 1-10 ticks behind. Branching half the rounds just before
+//!   such a flight's faster rejoin (`carry 0.5`) adds nothing: 312.38 and 317.61. Rounds take 6 s instead of 4.5.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
