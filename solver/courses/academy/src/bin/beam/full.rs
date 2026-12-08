@@ -1061,6 +1061,64 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 });
                 if fmin { best } else { near.1 + fpen * near.0 }
             };
+            // `rejointest T,...`: the 527's own state at tick T rejoined by heading and given the shifted seam, as a
+            // segment's end would be: which flight, how far off, and what whole time it makes (the 527's: `arrive`)
+            if let Some(i) = args.iter().position(|a| a == "rejointest") {
+                for t in args[i + 1].split(',').map(|q| q.parse::<usize>().expect("rejointest T,...")) {
+                    let x = r.x[t];
+                    let ph = along[t].1;
+                    let Some((est_g, g, tt)) = join_dir(&x, ph) else {
+                        let mut near = (f64::INFINITY, 0usize, 0usize);
+                        near_states(&x, ph, &mut |fl, tl| {
+                            let s = &lib_r[fl].x[tl];
+                            let p = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                            if p < near.0 {
+                                near = (p, fl, tl);
+                            }
+                        });
+                        let s = &lib_r[near.1].x[near.2];
+                        let c = (3..6).map(|q| x[q] * s[q]).sum::<f64>() / (speed(&x) * speed(s)).max(1e-9);
+                        println!("  rejointest t{t}: no rejoin; nearest {:.2} blocks, heading off {:.1} deg, speed {:.3} against {:.3}", near.0, c.min(1.0).acos().to_degrees(), speed(&x), speed(s));
+                        continue;
+                    };
+                    let s = &lib_r[g].x[tt];
+                    let c = (3..6).map(|q| x[q] * s[q]).sum::<f64>() / (speed(&x) * speed(s)).max(1e-9);
+                    let n = lib[g].u.len();
+                    let h = seam.min(n.saturating_sub(tt + 2 + kmax.max(0) as usize));
+                    let mut found = None;
+                    for k in (kmin..=kmax).rev() {
+                        let idx = (tt + h) as i64 + k;
+                        if idx <= tt as i64 + 2 || idx as usize >= n {
+                            continue;
+                        }
+                        let idx = idx as usize;
+                        let pb = Problem {
+                            kernel: Generic::default(),
+                            walls: &walls,
+                            x0: x,
+                            goal: Goal::Reach { target: lib[g].x[idx], scale: [1.0; 6] },
+                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                        };
+                        if pb.solve(&lib[g].u[tt..tt + h]).feasible {
+                            found = Some((k, idx));
+                            break;
+                        }
+                    }
+                    println!(
+                        "  rejointest t{t}: flight {g} ({:.2}) at t{tt}, {:.2} blocks off, heading {:.1} deg, speed {:.3} against {:.3}; estimate {:.1}; shift {:?} -> whole {:.2} (the 527 {arrive:.2}, that flight {:.2})",
+                        lib[g].value,
+                        (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt(),
+                        c.min(1.0).acos().to_degrees(),
+                        speed(&x),
+                        speed(s),
+                        t as f64 + est_g,
+                        found.map(|f| f.0),
+                        found.map_or(f64::NAN, |(_, idx)| (t + h) as f64 + lib[g].value - idx as f64),
+                        lib[g].value
+                    );
+                }
+                return Ok(());
+            }
             // the branch: a flight weighted by `exp(-(value - best) / temp)`, a tick uniform
             let best0 = lib[by_value[0]].value;
             let wsum: f64 = lib.iter().map(|f| (-(f.value - best0) / temp).exp()).sum();

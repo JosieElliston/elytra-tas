@@ -56,7 +56,8 @@
 //!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`;
+//!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
 //!   527) and `looks A,B` (the 527's look and the best flight's, ticks A to B). For experiments only: `with527`
@@ -128,7 +129,10 @@
 //!   and a wider beam, 1000, doesn't help): 320.20 in 244 s. Suffixes by `shift`: 319.70 in 174 s (the old
 //!   segments: about 322.3 after 40 rounds, 321.1 in 174 s); of 91 kept suffixes, 19 landed 1-2 ticks ahead of the
 //!   rejoined flight, 68 level. Branched before the first dive, rejoins carry no speed worth keeping (shift 0),
-//!   and the best still loses 1.5 ticks there.
+//!   and the best still loses 1.5 ticks there. Why (`rejointest`, segB): the 527's states at t16 and t20 do
+//!   rejoin (flight 1, 0.4-0.5 blocks off, heading 3.5 degrees) but 0.1-0.25 b/t faster, and no shifted seam lands
+//!   on that flight's state from there (-3 to +6 ticks); at t110 and t140 they rejoin and seam to 305.6 and 305.0
+//!   (the 527 304.9). So the better dive is lost to the suffix, which must match speed exactly.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
