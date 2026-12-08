@@ -614,6 +614,118 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
     };
     // `liberr`: the score's error along each library flight (t + score - its ticks), over the flight and from
     // one step (`hold` ticks) to the next
+    // `splits K`: the best K library flights against the 527, by when each first gets as near the finish (the
+    // fields' distance to go) as the 527 is at its tick t: their lag there, and how far apart they are
+    let n_splits = get("splits", 0.0) as usize;
+    if n_splits > 0 {
+        // a flight's ticks to first reach each distance, as (distance least so far, tick) falling
+        let reach = |xs: &[X]| -> Vec<(f64, f64)> {
+            let mut ph = 0u8;
+            let mut least = f64::INFINITY;
+            let mut out = Vec::new();
+            for t in 0..xs.len() {
+                if t > 0 {
+                    ph = advance(&xs[t - 1], &xs[t], ph);
+                }
+                let d = dist(&xs[t], ph);
+                if d.is_finite() && d < least {
+                    if let Some(&(d0, t0)) = out.last() {
+                        // the tick it crosses each distance, interpolated
+                        let _ = (d0, t0);
+                    }
+                    least = d;
+                    out.push((d, t as f64));
+                }
+            }
+            out
+        };
+        let at = |rs: &[(f64, f64)], d: f64| -> f64 {
+            let k = rs.partition_point(|r| r.0 > d);
+            if k == 0 {
+                return rs[0].1;
+            }
+            if k >= rs.len() {
+                return f64::NAN;
+            }
+            let (a, b) = (rs[k - 1], rs[k]);
+            a.1 + (a.0 - d) / (a.0 - b.0).max(1e-9) * (b.1 - a.1)
+        };
+        let mut order: Vec<usize> = (0..libs.len()).collect();
+        order.sort_by(|&a, &b| libs[a].value.total_cmp(&libs[b].value));
+        let rs: Vec<Vec<(f64, f64)>> = order.iter().take(n_splits).map(|&i| reach(&libs[i].x)).collect();
+        let r527 = reach(&r.x[..=end + 1]);
+        println!(
+            "splits: the 527's tick, its distance to go; each flight's lag (ticks behind the 527 to get as near), blocks from the 527 then, and its energy over the 527's (as speed at the 527's height, b/t); flights {}",
+            order.iter().take(n_splits).map(|&i| format!("{:.2}", libs[i].value)).collect::<Vec<_>>().join(" ")
+        );
+        let step = get("splitstep", 5.0) as usize;
+        let mut t = 0;
+        while t <= end {
+            let d = at(&r527, r527.iter().filter(|q| q.1 <= t as f64).map(|q| q.0).fold(f64::INFINITY, f64::min));
+            let d527 = r527.iter().filter(|q| q.1 <= t as f64).map(|q| q.0).fold(f64::INFINITY, f64::min);
+            let _ = d;
+            let cols: Vec<String> = order
+                .iter()
+                .take(n_splits)
+                .zip(&rs)
+                .map(|(&i, rr)| {
+                    let tl = at(rr, d527);
+                    let x = &libs[i].x[(tl.round() as usize).min(libs[i].x.len() - 1)];
+                    let gap = (0..3).map(|q| (x[q] - r.x[t][q]).powi(2)).sum::<f64>().sqrt();
+                    let sp = |x: &X| (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt();
+                    // energy as the speed it's worth at the 527's height
+                    let e = |x: &X| (sp(x).powi(2) + 2.0 * gg * (x[1] - r.x[t][1])).max(0.0).sqrt();
+                    format!("{:+6.1} {gap:5.1} {:+6.3}", tl - t as f64, e(x) - sp(&r.x[t]))
+                })
+                .collect();
+            // the nearest library state to the 527's (position, and velocity times `w`), and that much without
+            // the velocity: could the 527 rejoin the library here?
+            let x = &r.x[t];
+            let (mut m, mut mp) = (f64::INFINITY, f64::INFINITY);
+            for fl in &libs {
+                for s in &fl.x {
+                    let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    if (p + wv * wv * v).sqrt() < m {
+                        m = (p + wv * wv * v).sqrt();
+                        mp = p.sqrt();
+                    }
+                }
+            }
+            println!(
+                "  t{t:3} {d527:6.1} at ({:6.1} {:6.1} {:6.1}) | {} | nearest library state {m:5.2} ({mp:4.2} blocks)",
+                r.x[t][0],
+                r.x[t][1],
+                r.x[t][2],
+                cols.join(" | ")
+            );
+            t += step;
+        }
+        // `looks A,B`: the 527's look and the best flight's, tick by tick, from A to B (the best's at the tick it's
+        // as near the finish)
+        if let Some(i) = args.iter().position(|a| a == "looks") {
+            let v: Vec<usize> = args[i + 1].split(',').map(|q| q.parse().expect("looks A,B")).collect();
+            let b = &libs[order[0]];
+            let mut near = r.yaw;
+            let lb: Vec<[f64; 2]> = b.u.iter().zip(&b.x).map(|(u, x)| {
+                let (inp, yaw) = input_at(x, u, near);
+                near = yaw;
+                [yaw, inp.pitch as f64]
+            }).collect();
+            println!("looks: the 527's tick, its yaw and pitch, speed | the best's tick, yaw and pitch, speed");
+            for t in v[0]..=v[1] {
+                let d527 = r527.iter().filter(|q| q.1 <= t as f64).map(|q| q.0).fold(f64::INFINITY, f64::min);
+                let tl = at(&rs[0], d527).round() as usize;
+                let sp = |x: &X| (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt();
+                let l5 = r.looks[from + t + 2];
+                let lbt = lb.get(tl).copied().unwrap_or([f64::NAN; 2]);
+                println!(
+                    "  t{t:3} {:8.1} {:6.1} {:5.2} | t{tl:3} {:8.1} {:6.1} {:5.2}",
+                    l5[0], l5[1], sp(&r.x[t]), lbt[0], lbt[1], sp(&b.x[tl.min(b.x.len() - 1)])
+                );
+            }
+        }
+    }
     if args.iter().any(|a| a == "liberr") {
         let hold = get("hold", 4.0) as usize;
         println!("liberr ({est}): flight value | error mean, min, max | step-to-step change rms | the worst ticks");

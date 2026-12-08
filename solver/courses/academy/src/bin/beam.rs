@@ -53,7 +53,9 @@
 //!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), `rejoin`
 //!   (0.5, position plus `w` times velocity), `seam` (30: ticks solved to land on the rejoined flight), `stitch`
 //!   (4), `libmax` (40), `apart`, `pbest` (0.5: how often to branch off the best flight), `seed`, `segdebug`;
-//!   `est near` scores by the nearest library state within `tube`, else the tables.
+//!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
+//!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
+//!   527) and `looks A,B` (the 527's look and the best flight's, ticks A to B).
 //! - `libtest LIB TEST`: how well library flights predict others' ticks to go (`beam/lib.rs`).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
@@ -96,6 +98,15 @@
 //!   near t0-40, t80-120 and t240-280 often find no rejoin (52 of 300). Two things stitching needed: replaying
 //!   the rejoined flight's controls from a state 0.15-0.5 off hits a wall 10-35 ticks on (so `seam`), and the
 //!   polish of a clean stitch can end under the loose margin (so the stitch itself is kept if better).
+//! - Where segB's best (310.99) loses to the 527 (`splits`, `looks`; 2026-12-08): on the 527's route throughout
+//!   (within 1.6 blocks), it loses in the two vertical dives, t10-25 (+1.6 ticks: it pitches down 3 ticks late and
+//!   pulls back up mid-dive) and t85-100 (+1.8: it noses up first, dives 3 ticks late, stays vertical 4 longer),
+//!   and comes out slower (0.2-0.3 b/t at the bottom). Its energy then stays about 0.05 b/t short to t190 (+2.5
+//!   more, bled slowly), and level from there (no more lost). And from t10 to t155 the 527 never comes within the
+//!   rejoin radius (0.5) of any library state (0.6-2.3): a faster way through a dive can't rejoin a slower
+//!   flight within a segment, so segments can't find it. The library is one family: its 40 flights span 1.2 ticks.
+//!   Stitching is cheap (rounds take 3 s with or without it); `stitch 16` stitches no more than 4, since few
+//!   finishes are 0.5 blocks apart.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
