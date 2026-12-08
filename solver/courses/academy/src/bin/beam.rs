@@ -98,8 +98,8 @@
 //!   relative alone (`prims none rel`) 116.72 and, `rough 0.002`, 116.37. The charge does pick relative steps over
 //!   absolute steps (6 of 30 to 14 as it grows), seldom over ramps, whose own changes are already gradual. Steps
 //!   with `rough 0.01` cruise the most like the 527 (smooth, 10-30). In every run the beam dives (pitch to 89)
-//!   at t92-100 and the polish moves it to t88-90, where the 527 dives over t84-92: the beam's dive is late, and
-//!   that is where it loses most against the polish. Single runs differ by up to a tick from small changes.
+//!   at t92-100 and the polish moves it to t88-90, where the 527 dives over t84-92: the beam's dive is late, and that is
+//!   probably where it loses most against the polish. Single runs differ by up to a tick from small changes.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
