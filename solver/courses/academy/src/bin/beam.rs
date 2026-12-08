@@ -7,9 +7,10 @@
 //! - `run NAME [key value]...`: the beam and its polish, to `runs/beam/NAME.json`. Keys: `width`, `hold`,
 //!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
 //!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
-//!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `speed` (the estimate's
+//!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `rel` (flag: also relative
+//!   primitives, `etas::search::Prim::rel`), `speed` (the estimate's
 //!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `prims`
-//!   (`coarse`, `fine`, or `smooth`: `fine` with pitch up to 89), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
+//!   (`coarse`, `fine`, `smooth`: `fine` with pitch up to 89, or `none`, for `rel` alone), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
 //!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
 //!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`), `route K` (score by the
@@ -91,6 +92,14 @@
 //!   only the steps' 1.0-1.4 lost to the charge stands out: it holds pitch for 30 ticks, and puts off the
 //!   pull-up to 90, the biggest change of all, which the polish then makes in a tick or two at t88-90 whatever
 //!   the beam did. `ramp rough 0.002` cruises nearest the 527's shape, a wave about 15.
+//! - With relative primitives too (`rel`, 2026-12-08; same; best polished, roughness to t90, steps of 30 the best
+//!   flight took relative): steps 115.42, 697, 6; `rough 0.002` 115.77, 321, 11; `0.005` 115.50, 228, 11; `0.01`
+//!   115.59, 163, 14; ramps 116.03, 623, 3; `0.002` 116.83, 343, 5; `0.005` 114.78, 264, 5; `0.01` 115.89, 325, 4;
+//!   relative alone (`prims none rel`) 116.72 and, `rough 0.002`, 116.37. The charge does pick relative steps over
+//!   absolute steps (6 of 30 to 14 as it grows), seldom over ramps, whose own changes are already gradual. Steps
+//!   with `rough 0.01` cruise the most like the 527 (smooth, 10-30). In every run the beam dives (pitch to 89)
+//!   at t92-100 and the polish moves it to t88-90, where the 527 dives over t84-92: the beam's dive is late, and
+//!   that is where it loses most against the polish. Single runs differ by up to a tick from small changes.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -685,6 +694,8 @@ struct Flown {
     look: Vec<[f64; 2]>,
     /// The beam's.
     beam_look: Vec<[f64; 2]>,
+    /// The beam's primitive each step: yaw rate, pitch, and whether relative.
+    prims: Vec<(f64, f64, bool)>,
 }
 
 #[derive(Serialize)]
@@ -700,8 +711,10 @@ struct Out {
     flights: Vec<Flown>,
 }
 
-/// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level.
-fn prims(kind: &str, snap: bool) -> Vec<Prim> {
+/// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level; with `rel`, also
+/// the relative ones (`Prim::rel`). why these sizes? the 527 changes its pitch rate by up to about 5 degrees a
+/// tick a tick going into a dive, and its yaw rate by under 1.
+fn prims(kind: &str, snap: bool, rel: bool) -> Vec<Prim> {
     let (rates, pitches): (Vec<f64>, Vec<f64>) = match kind {
         "coarse" => (
             vec![-12.0, -5.0, -2.0, 0.0, 2.0, 5.0, 12.0],
@@ -726,19 +739,38 @@ fn prims(kind: &str, snap: bool) -> Vec<Prim> {
                 75.0, 89.0,
             ],
         ),
+        "none" => (vec![], vec![]),
         _ => panic!("prims {kind}?"),
     };
     let level = snap.then_some((0.0, true));
-    rates
+    let mut ps: Vec<Prim> = rates
         .iter()
         .flat_map(|&rate| {
             pitches
                 .iter()
                 .map(|&p| (p, false))
                 .chain(level)
-                .map(move |(pitch, snap)| Prim { rate, pitch, snap })
+                .map(move |(pitch, snap)| Prim {
+                    rate,
+                    pitch,
+                    snap,
+                    rel: false,
+                })
         })
-        .collect()
+        .collect();
+    if rel {
+        for rate in [-1.0, -0.3, 0.0, 0.3, 1.0] {
+            for pitch in [-6.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 6.0] {
+                ps.push(Prim {
+                    rate,
+                    pitch,
+                    snap: false,
+                    rel: true,
+                });
+            }
+        }
+    }
+    ps
 }
 
 fn path(x: &[X]) -> Vec<[f64; 3]> {
@@ -940,7 +972,11 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         },
     };
     let o = BeamOpts {
-        prims: prims(kind, args.iter().any(|a| a == "snap")),
+        prims: prims(
+            kind,
+            args.iter().any(|a| a == "snap"),
+            args.iter().any(|a| a == "rel"),
+        ),
         hold: get("hold", 4.0) as usize,
         pitch_step: get("pstep", 90.0),
         carry: if args.iter().any(|a| a == "ramp") {
@@ -1220,6 +1256,14 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 polished_path: path(&sol.plan.x),
                 look,
                 beam_look,
+                prims: fin
+                    .prims
+                    .iter()
+                    .map(|&k| {
+                        let p = o.prims[k as usize];
+                        (p.rate, p.pitch, p.rel)
+                    })
+                    .collect(),
             }
         })
         .collect();

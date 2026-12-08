@@ -331,6 +331,11 @@ pub struct Prim {
     pub pitch: f64,
     /// Pitch jumps to `pitch` on the first tick, whatever `pitch_step` or `carry` say.
     pub snap: bool,
+    /// Relative: `rate` and `pitch` are what the yaw rate and pitch rate change by each tick, degrees a tick
+    /// a tick, from where the last step left them, whatever `carry` says. why? an absolute target far from
+    /// the look is a big change wherever the look is, and these are small ones from anywhere; with
+    /// [`Opts::rough`] the score picks between the two kinds.
+    pub rel: bool,
 }
 
 /// How a step's look goes from where the last step left it to its primitive's. why not always `Step`? flights
@@ -529,6 +534,8 @@ struct Node {
     dpitch: f64,
     /// The roughness so far, as [`Opts::rough`] charges it.
     rough: f64,
+    /// The index of the last step's primitive.
+    prim: u16,
     score: f64,
     /// The caller's phase: see [`beam`]'s `advance`.
     phase: u8,
@@ -554,6 +561,8 @@ pub struct Finish {
     pub x: Vec<X>,
     /// Its history class ([`Sides`]), 0 without.
     pub class: u64,
+    /// The index in [`Opts::prims`] of each step's primitive.
+    pub prims: Vec<u16>,
 }
 
 pub struct Report {
@@ -579,7 +588,7 @@ fn past_of(gate: &Gate) -> impl Fn(&X) -> f64 + Sync {
 /// step's controls up to the crossing.
 enum Kid {
     Live(Node),
-    Done(f64, u32, Vec<U>, u64),
+    Done(f64, u32, Vec<U>, u64, u16),
 }
 
 /// The beam from `x0` (looking `yaw`, `pitch` degrees) to `gate`. `score` ranks flights at equal ticks: an
@@ -609,6 +618,7 @@ pub fn beam(
         dp: o.start[1],
         dpitch: o.start[1],
         rough: 0.0,
+        prim: 0,
         score: score(&x0, 0),
         phase: 0,
         parent: 0,
@@ -621,7 +631,7 @@ pub fn beam(
     }]];
     let mut classes = Vec::new();
     // value, layer of the parent, parent, the last step's controls
-    let mut done: Vec<(f64, usize, u32, Vec<U>, u64)> = Vec::new();
+    let mut done: Vec<(f64, usize, u32, Vec<U>, u64, u16)> = Vec::new();
     let mut steps = Vec::new();
     let mut scores = Vec::new();
     let mut kept_x = Vec::new();
@@ -636,7 +646,7 @@ pub fn beam(
             .par_iter()
             .enumerate()
             .flat_map_iter(|(pi, n)| {
-                o.prims.iter().filter_map(move |p| {
+                o.prims.iter().enumerate().filter_map(move |(pk, p)| {
                     let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
                     let (mut rate, mut dp, mut dpitch, mut rough) =
                         (n.rate, n.dp, n.dpitch, n.rough);
@@ -651,32 +661,45 @@ pub fn beam(
                             pitch = p.pitch;
                             dpitch = 0.0;
                         }
-                        match o.carry {
-                            Carry::Step => {
-                                rate = p.rate;
-                                pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
+                        if p.rel {
+                            if i == 0 {
+                                dpitch = dp;
                             }
-                            Carry::Ramp => {
-                                let f = (i + 1) as f64 / o.hold as f64;
-                                rate = rate0 + (p.rate - rate0) * f;
-                                if !p.snap {
-                                    let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
-                                    pitch = pitch0 + (target - pitch0) * f;
+                            rate += p.rate;
+                            dpitch += p.pitch;
+                            pitch += dpitch;
+                            if pitch.abs() > PITCH_MAX {
+                                pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                dpitch = 0.0;
+                            }
+                        } else {
+                            match o.carry {
+                                Carry::Step => {
+                                    rate = p.rate;
+                                    pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
                                 }
-                            }
-                            Carry::Damp(tau) => {
-                                let w = 1.0 / tau;
-                                // the yaw rate settles faster as pitch nears vertical, where yaw matters
-                                // less, and at once there: no step in it as pitch passes
-                                let wy = w / pitch.to_radians().cos().abs().max(1e-3);
-                                rate = p.rate + (rate - p.rate) * (-wy).exp();
-                                let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
-                                let (e, v) = damp(pitch - target, dpitch, w);
-                                pitch = target + e;
-                                dpitch = v;
-                                if pitch.abs() > PITCH_MAX {
-                                    pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
-                                    dpitch = 0.0;
+                                Carry::Ramp => {
+                                    let f = (i + 1) as f64 / o.hold as f64;
+                                    rate = rate0 + (p.rate - rate0) * f;
+                                    if !p.snap {
+                                        let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                        pitch = pitch0 + (target - pitch0) * f;
+                                    }
+                                }
+                                Carry::Damp(tau) => {
+                                    let w = 1.0 / tau;
+                                    // the yaw rate settles faster as pitch nears vertical, where yaw matters
+                                    // less, and at once there: no step in it as pitch passes
+                                    let wy = w / pitch.to_radians().cos().abs().max(1e-3);
+                                    rate = p.rate + (rate - p.rate) * (-wy).exp();
+                                    let target = p.pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                    let (e, v) = damp(pitch - target, dpitch, w);
+                                    pitch = target + e;
+                                    dpitch = v;
+                                    if pitch.abs() > PITCH_MAX {
+                                        pitch = pitch.clamp(-PITCH_MAX, PITCH_MAX);
+                                        dpitch = 0.0;
+                                    }
                                 }
                             }
                         }
@@ -706,7 +729,7 @@ pub fn beam(
                             }
                             let rate = normal[0] * nx[3] + normal[1] * nx[4] + normal[2] * nx[5];
                             let value = (t + i + 1) as f64 - past(&nx) / rate.max(0.05);
-                            return Some(Kid::Done(value, pi as u32, u, hash));
+                            return Some(Kid::Done(value, pi as u32, u, hash, pk as u16));
                         }
                         phase = advance(&x, &nx, phase);
                         x = nx;
@@ -730,6 +753,7 @@ pub fn beam(
                         dp,
                         dpitch,
                         rough,
+                        prim: pk as u16,
                         score: s,
                         phase,
                         parent: pi as u32,
@@ -748,9 +772,9 @@ pub fn beam(
         for kid in kids {
             match kid {
                 Kid::Live(n) => next.push(n),
-                Kid::Done(v, pi, u, h) => {
+                Kid::Done(v, pi, u, h, pk) => {
                     first.get_or_insert(t);
-                    done.push((v, layers.len() - 1, pi, u, h));
+                    done.push((v, layers.len() - 1, pi, u, h, pk));
                 }
             }
         }
@@ -784,12 +808,14 @@ pub fn beam(
     }
     let mut finishes: Vec<Finish> = done
         .into_iter()
-        .map(|(value, layer, pi, last, class)| {
+        .map(|(value, layer, pi, last, class, pk)| {
             let mut parts = vec![last];
+            let mut prims = vec![pk];
             let (mut l, mut i) = (layer, pi as usize);
             while l > 0 {
                 let n = &layers[l][i];
                 parts.push(n.u.clone());
+                prims.push(n.prim);
                 i = n.parent as usize;
                 l -= 1;
             }
@@ -798,7 +824,14 @@ pub fn beam(
             for c in &u {
                 x.push(step(k, x.last().unwrap(), *c).0);
             }
-            Finish { value, u, x, class }
+            prims.reverse();
+            Finish {
+                value,
+                u,
+                x,
+                class,
+                prims,
+            }
         })
         .collect();
     finishes.sort_by(|a, b| a.value.total_cmp(&b.value));
