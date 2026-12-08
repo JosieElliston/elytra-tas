@@ -8,7 +8,8 @@
 //!   blocks a tick), `gain` (its ticks per block a tick of speed), `polish` (flights to polish), `prims`
 //!   (`coarse` or `fine`), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
-//!   opening `K` only, as `field` lists them).
+//!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
+//!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`).
 //!
 //! As of 2026-12-07 (commit after 4606c42), from the 527's door state, margin 0.008, no server legs (as `door`), the
 //! 527's own controls polished the same way reading 115.93:
@@ -23,6 +24,13 @@
 //!   found (20+ ticks slower). About 6 s a beam (`prims fine`, width 3000, hold 4) and 4 s a field.
 //! - The beam's value ranks flights loosely (its 13th polishes best), and the polish keeps the primitives'
 //!   steps in pitch: DDP moves controls that barely matter only a little (docs/optimizer-failure-modes.md, 6).
+//! - Open (no `through`), diversified by class (`history`, `ahead`; 2026-12-07), slit A still dies: best polished
+//!   131.9 by history, 135.7-138.5 ahead 30 or both, against 131.9 with neither, and the nearest kept state is 12
+//!   blocks off the 527's by t40, sooner than with neither. Compared by conflicting sides, 1-6 classes a step are
+//!   within the reserve's slack by history (hashed as sets, thousands, up to 125k among a step's children), 6-114
+//!   ahead, which are mostly which block of the north wall a coast would hit. Before the wall a flight is in open
+//!   air, so neither descriptor tells an A-bound flight from a C-bound one; what kept A alive under `through` was a
+//!   score that wants A, so its flights line up.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -408,6 +416,20 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             get("per", 4.0) as usize,
         ),
         reserve: (get("rcell", 4.0), get("slack", 15.0), get("rfrac", 0.5)),
+        sides: {
+            let (hist, ahead) = (
+                args.iter().any(|a| a == "history"),
+                get("ahead", 0.0) as usize,
+            );
+            (hist || ahead > 0).then(|| etas::search::Sides {
+                reach: get("reach", 0.5),
+                history: hist,
+                ahead,
+                per: get("cper", 2.0) as usize,
+                slack: get("slack", 15.0),
+                frac: get("rfrac", 0.5),
+            })
+        },
         past_first: 12,
         cap: 200,
     };
@@ -466,6 +488,10 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                     .min_by(|a, b| a.0.total_cmp(&b.0))
                     .map_or((f64::NAN, f64::NAN), |m| (m.1, m.2))
             });
+            println!(
+                "  t{t:3} classes: {} among children, {} kept",
+                rep.classes[i][0], rep.classes[i][1]
+            );
             println!(
                 "  t{t:3} nearest the 527: {:.2} blocks, {:.3} b/t",
                 near.0, near.1
@@ -537,6 +563,9 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             }
         })
         .collect();
+    let fin_classes: std::collections::HashSet<u64> =
+        rep.finishes.iter().map(|f| f.class).collect();
+    println!("finishes: {} classes", fin_classes.len());
     for (k, fl) in flights.iter().enumerate() {
         println!(
             "  #{k:2}: beam {:7.2}  polished {:7.2} {}",

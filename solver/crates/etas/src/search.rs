@@ -8,12 +8,16 @@
 //!
 //! - [`Field`]: the free-space distance to a goal, by Dijkstra over a voxel grid
 //! - [`beam`]: the beam over control primitives, a yaw rate held while pitch goes to a target
+//! - [`Sides`]: a flight's class by which side of each nearby box it passes, for the beam's diversity
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
+use std::sync::Arc;
 
 use rayon::prelude::*;
 use sim::generic::Generic;
+use sim::generic::ghost::{HALF_WIDTH, HEIGHT};
+use world::Aabb;
 
 use crate::solve::ddp::{U, X, control, lead_of, step};
 use crate::solve::gate::Gate;
@@ -174,9 +178,133 @@ pub struct Opts {
     /// `reserve.1` of the step's best, up to `reserve.2` of `width`. why? the score is greedy: a route the long
     /// way round reads worse for most of it, and with no reserve the beam drops it before it pays.
     pub reserve: (f64, f64, f64),
+    /// Diversity by class ([`Sides`]); replaces `reserve` when set.
+    pub sides: Option<Sides>,
     /// Stop once this many ticks past the first finish.
     pub past_first: usize,
     pub cap: usize,
+}
+
+/// A flight's class: for each box its sweep comes within `reach` of, the face of the box it is outside of at its
+/// closest approach. Two flights differ in class where they pass some box on different sides; a box no flight
+/// came near says nothing, so a flight far from every wall is in no class yet. why this, not homotopy? paths over
+/// and under a beam are homotopic, but DDP can't move one into the other: what separates its basins is which side
+/// of each box a leg is on, corners of the L-shaped move included.
+///
+/// Comparing flights: they differ only if some box both came near is passed on different sides (`conflict`); a box
+/// only one came near says nothing. why not a hash of the (box, side) set? which blocks of a wall a flight comes
+/// within `reach` of varies flight to flight, and hashed as a set that made thousands of classes a step, up to 125k
+/// among a step's children (2026-12-07). Conflict isn't transitive, so the beam picks representatives greedily, best
+/// first: a flight starts a class if it conflicts with every representative so far, else joins the first it doesn't.
+///
+/// `history`: the sides the flight has passed ("why it is"). `ahead > 0`: the sides a coast holding its last look
+/// for `ahead` ticks would pass, and the box it would hit ("where it's going"). The beam keeps the best `per`
+/// flights of each class within `slack` of the step's best, up to `frac` of its width.
+#[derive(Debug, Clone, Copy)]
+pub struct Sides {
+    pub reach: f64,
+    pub history: bool,
+    pub ahead: usize,
+    pub per: usize,
+    pub slack: f64,
+    pub frac: f64,
+}
+
+/// Each box's side at closest approach and the distance there.
+type SideMap = HashMap<u32, (u8, f32)>;
+
+/// The side of `b` the gliding box at `p` (feet) is outside of most, `2 axis + (0 below, 1 above)`, and by how much.
+fn side_at(b: &Aabb, p: [f64; 3]) -> (u8, f64) {
+    let lo = [p[0] - HALF_WIDTH, p[1], p[2] - HALF_WIDTH];
+    let hi = [p[0] + HALF_WIDTH, p[1] + HEIGHT, p[2] + HALF_WIDTH];
+    let mut best = (0u8, f64::NEG_INFINITY);
+    let mut second = f64::NEG_INFINITY;
+    for i in 0..3 {
+        for (sd, sep) in [(0u8, b.min[i] - hi[i]), (1, lo[i] - b.max[i])] {
+            if sep > best.1 {
+                second = best.1;
+                best = (2 * i as u8 + sd, sep);
+            } else if sep > second {
+                second = sep;
+            }
+        }
+    }
+    // why ambiguous? past a box's edge diagonally, which face is "the" side flips with a hair's change
+    if second > -AMBIGUOUS {
+        (AMBIGUOUS_SIDE, best.1)
+    } else {
+        best
+    }
+}
+
+/// Blocks: a side counts only when the runner-up face is at least this far behind; else the side is
+/// `AMBIGUOUS_SIDE`, which conflicts with nothing.
+const AMBIGUOUS: f64 = 0.1;
+const AMBIGUOUS_SIDE: u8 = 7;
+
+/// Whether two flights pass some box both came near on sides that differ, neither ambiguous.
+fn conflict(a: &Node, b: &Node) -> bool {
+    let get = |n: &Node, k: &u32| n.delta.get(k).or_else(|| n.sides.get(k)).map(|e| e.0);
+    let differs = |x: &Node, y: &Node| {
+        x.delta
+            .keys()
+            .chain(x.sides.keys())
+            .any(|k| match (get(x, k), get(y, k)) {
+                (Some(p), Some(q)) => p != q && p != AMBIGUOUS_SIDE && q != AMBIGUOUS_SIDE,
+                _ => false,
+            })
+    };
+    differs(a, b)
+}
+
+/// The point of an axis-aligned leg nearest `b`, along the axis it moves on.
+fn nearest_on_leg(b: &Aabb, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+    let mut p = from;
+    for i in 0..3 {
+        if from[i] != to[i] {
+            let off = if i == 1 { HEIGHT / 2.0 } else { 0.0 };
+            let mid = (b.min[i] + b.max[i]) / 2.0 - off;
+            p[i] = mid.clamp(from[i].min(to[i]), from[i].max(to[i]));
+        }
+    }
+    p
+}
+
+fn mix(box_: u32, side: u8) -> u64 {
+    let mut z = ((box_ as u64) << 3 | side as u64).wrapping_add(0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
+}
+
+/// Record a leg's near boxes into `delta` over `base`, keeping each box's closest approach; `hash` follows the
+/// (box, side) set.
+fn note_leg(
+    walls: &Walls,
+    reach: f64,
+    from: [f64; 3],
+    to: [f64; 3],
+    base: &SideMap,
+    delta: &mut SideMap,
+    hash: &mut u64,
+) {
+    for (d, n) in walls.near(from, to, reach) {
+        if d >= reach {
+            continue;
+        }
+        let b = walls.obstacle(n);
+        let (side, _) = side_at(&b, nearest_on_leg(&b, from, to));
+        let n = n as u32;
+        let old = delta.get(&n).or_else(|| base.get(&n)).copied();
+        if old.is_some_and(|o| o.1 <= d as f32) {
+            continue;
+        }
+        if let Some(o) = old {
+            *hash ^= mix(n, o.0);
+        }
+        *hash ^= mix(n, side);
+        delta.insert(n, (side, d as f32));
+    }
 }
 
 /// A flight in the beam: its state, its look, and how it got here.
@@ -189,6 +317,14 @@ struct Node {
     parent: u32,
     /// The controls of the last step, `(lead, pitch)` radians.
     u: Vec<U>,
+    /// Its sides so far: its parent's, then this step's changes until it is kept.
+    sides: Arc<SideMap>,
+    delta: SideMap,
+    /// The history's hash, and the class the beam diversifies on.
+    hash: u64,
+    class: u64,
+    /// With `Sides::ahead`: the sides its coast passes, and the box it hits (side `HIT`).
+    coast: SideMap,
 }
 
 /// A flight that reached the gate.
@@ -198,6 +334,8 @@ pub struct Finish {
     pub value: f64,
     pub u: Vec<U>,
     pub x: Vec<X>,
+    /// Its history class ([`Sides`]), 0 without.
+    pub class: u64,
 }
 
 pub struct Report {
@@ -208,6 +346,9 @@ pub struct Report {
     pub scores: Vec<[f64; 2]>,
     /// Per step: the states kept, best first.
     pub kept: Vec<Vec<X>>,
+    /// Per step: distinct class hashes among the children, and the classes kept (with `Sides::history`, the
+    /// representatives found within the reserve's slack).
+    pub classes: Vec<[usize; 2]>,
 }
 
 fn past_of(gate: &Gate) -> impl Fn(&X) -> f64 + Sync {
@@ -220,7 +361,7 @@ fn past_of(gate: &Gate) -> impl Fn(&X) -> f64 + Sync {
 /// step's controls up to the crossing.
 enum Kid {
     Live(Node),
-    Done(f64, u32, Vec<U>),
+    Done(f64, u32, Vec<U>, u64),
 }
 
 /// The beam from `x0` (looking `yaw`, `pitch` degrees) to `gate`. `score` ranks flights at equal ticks: an
@@ -246,9 +387,15 @@ pub fn beam(
         score: score(&x0),
         parent: 0,
         u: vec![],
+        sides: Arc::new(SideMap::new()),
+        delta: SideMap::new(),
+        hash: 0,
+        class: 0,
+        coast: SideMap::new(),
     }]];
+    let mut classes = Vec::new();
     // value, layer of the parent, parent, the last step's controls
-    let mut done: Vec<(f64, usize, u32, Vec<U>)> = Vec::new();
+    let mut done: Vec<(f64, usize, u32, Vec<U>, u64)> = Vec::new();
     let mut steps = Vec::new();
     let mut scores = Vec::new();
     let mut kept_x = Vec::new();
@@ -266,6 +413,8 @@ pub fn beam(
                 o.prims.iter().filter_map(move |p| {
                     let (mut x, mut yaw, mut pitch) = (n.x, n.yaw, n.pitch);
                     let mut u = Vec::with_capacity(o.hold);
+                    let mut delta = SideMap::new();
+                    let mut hash = n.hash;
                     for i in 0..o.hold {
                         yaw += p.rate;
                         pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
@@ -276,6 +425,13 @@ pub fn beam(
                                 return None;
                             }
                         }
+                        if let Some(sd) = o.sides.filter(|sd| sd.history) {
+                            for l in corners.windows(2) {
+                                note_leg(
+                                    walls, sd.reach, l[0], l[1], &n.sides, &mut delta, &mut hash,
+                                );
+                            }
+                        }
                         u.push(c);
                         if past(&nx) > 0.0 && past(&x) <= 0.0 {
                             if !gate.in_window(&nx) {
@@ -283,18 +439,33 @@ pub fn beam(
                             }
                             let rate = normal[0] * nx[3] + normal[1] * nx[4] + normal[2] * nx[5];
                             let value = (t + i + 1) as f64 - past(&nx) / rate.max(0.05);
-                            return Some(Kid::Done(value, pi as u32, u));
+                            return Some(Kid::Done(value, pi as u32, u, hash));
                         }
                         x = nx;
                     }
                     let s = score(&x);
-                    s.is_finite().then_some(Kid::Live(Node {
+                    if !s.is_finite() {
+                        return None;
+                    }
+                    let mut class = hash;
+                    let mut ahead = SideMap::new();
+                    if let Some(sd) = o.sides.filter(|sd| sd.ahead > 0) {
+                        let (h, m) = coast(k, walls, sd, x, yaw, pitch);
+                        class = class.rotate_left(17) ^ h;
+                        ahead = m;
+                    }
+                    Some(Kid::Live(Node {
                         x,
                         yaw,
                         pitch,
                         score: s,
                         parent: pi as u32,
                         u,
+                        sides: n.sides.clone(),
+                        delta,
+                        hash,
+                        class,
+                        coast: ahead,
                     }))
                 })
             })
@@ -304,13 +475,29 @@ pub fn beam(
         for kid in kids {
             match kid {
                 Kid::Live(n) => next.push(n),
-                Kid::Done(v, pi, u) => {
+                Kid::Done(v, pi, u, h) => {
                     first.get_or_insert(t);
-                    done.push((v, layers.len() - 1, pi, u));
+                    done.push((v, layers.len() - 1, pi, u, h));
                 }
             }
         }
-        let kept = prune(next, o);
+        let all: std::collections::HashSet<u64> = next.iter().map(|n| n.class).collect();
+        let (mut kept, n_reps) = prune(next, o);
+        let few: std::collections::HashSet<u64> = kept.iter().map(|n| n.class).collect();
+        classes.push([
+            all.len(),
+            if o.sides.is_some() { n_reps } else { few.len() },
+        ]);
+        // the kept flights' sides, materialized: the parent's with this step's changes
+        if o.sides.is_some_and(|sd| sd.history) {
+            kept.par_iter_mut().for_each(|n| {
+                if !n.delta.is_empty() {
+                    let mut m = (*n.sides).clone();
+                    m.extend(n.delta.drain());
+                    n.sides = Arc::new(m);
+                }
+            });
+        }
         steps.push([live.len(), n_kids, kept.len()]);
         let lo = kept.iter().map(|n| n.score).fold(f64::INFINITY, f64::min);
         let hi = kept
@@ -324,7 +511,7 @@ pub fn beam(
     }
     let mut finishes: Vec<Finish> = done
         .into_iter()
-        .map(|(value, layer, pi, last)| {
+        .map(|(value, layer, pi, last, class)| {
             let mut parts = vec![last];
             let (mut l, mut i) = (layer, pi as usize);
             while l > 0 {
@@ -338,7 +525,7 @@ pub fn beam(
             for c in &u {
                 x.push(step(k, x.last().unwrap(), *c).0);
             }
-            Finish { value, u, x }
+            Finish { value, u, x, class }
         })
         .collect();
     finishes.sort_by(|a, b| a.value.total_cmp(&b.value));
@@ -347,11 +534,50 @@ pub fn beam(
         steps,
         scores,
         kept: kept_x,
+        classes,
     }
 }
 
+/// The class hash of a coast from `x` holding the look `(yaw, pitch)` for `sd.ahead` ticks: the sides it passes,
+/// and the box it would hit.
+fn coast(k: &Generic, walls: &Walls, sd: Sides, mut x: X, yaw: f64, pitch: f64) -> (u64, SideMap) {
+    let base = SideMap::new();
+    let mut delta = SideMap::new();
+    let mut hash = 0x5bd1e995u64;
+    for _ in 0..sd.ahead {
+        let c = control(lead_of(&x, yaw), pitch);
+        let (nx, corners) = step(k, &x, c);
+        for l in corners.windows(2) {
+            if !walls.covers(l[1]) {
+                return (hash, delta);
+            }
+            let (d, n) = walls.clearance(l[0], l[1]);
+            if d < 0.0 {
+                let n = n.unwrap_or(u32::MAX as usize) as u32;
+                delta.insert(n, (HIT, 0.0));
+                return (hash ^ mix(n, HIT), delta);
+            }
+            note_leg(walls, sd.reach, l[0], l[1], &base, &mut delta, &mut hash);
+        }
+        x = nx;
+    }
+    (hash, delta)
+}
+
+/// A coast's side for the box it hits.
+const HIT: u8 = 6;
+
+/// Whether two flights' coasts pass some box both came near on different sides, or one hits a box the other passes.
+fn conflict_ahead(a: &Node, b: &Node) -> bool {
+    a.coast.iter().any(|(k, e)| {
+        b.coast
+            .get(k)
+            .is_some_and(|f| e.0 != f.0 && e.0 != AMBIGUOUS_SIDE && f.0 != AMBIGUOUS_SIDE)
+    })
+}
+
 /// A step's survivors: the best per fine cell, then at most the quota per coarse cell, then the best `width`.
-fn prune(mut kids: Vec<Node>, o: &Opts) -> Vec<Node> {
+fn prune(mut kids: Vec<Node>, o: &Opts) -> (Vec<Node>, usize) {
     kids.sort_by(|a, b| a.score.total_cmp(&b.score));
     let cell = |x: &X, a: f64, b: f64| -> [i64; 6] {
         std::array::from_fn(|i| (x[i] / if i < 3 { a } else { b }).floor() as i64)
@@ -360,15 +586,42 @@ fn prune(mut kids: Vec<Node>, o: &Opts) -> Vec<Node> {
     let mut coarse: HashMap<[i64; 6], usize> = HashMap::new();
     let mut out = Vec::new();
     let mut taken = vec![false; kids.len()];
+    let mut n_reps = 0;
     if let Some(best) = kids.first().map(|n| n.score) {
-        let mut seen: HashMap<[i64; 3], ()> = HashMap::new();
-        let cap = (o.reserve.2 * o.width as f64) as usize;
+        let mut seen: HashMap<[i64; 3], usize> = HashMap::new();
+        let mut reps: Vec<usize> = Vec::new();
+        let n_reps = &mut n_reps;
+        let (per, slack, frac) = o.sides.map_or((1, o.reserve.1, o.reserve.2), |sd| {
+            (sd.per, sd.slack, sd.frac)
+        });
+        let cap = (frac * o.width as f64) as usize;
         for (i, n) in kids.iter().enumerate() {
-            if out.len() >= cap || n.score > best + o.reserve.1 {
+            if out.len() >= cap || n.score > best + slack {
                 break;
             }
-            let c = cell(&n.x, o.reserve.0, 1.0);
-            if seen.insert([c[0], c[1], c[2]], ()).is_none() {
+            let key = match o.sides {
+                Some(sd) => {
+                    let differ = |a: &Node, b: &Node| {
+                        (sd.history && conflict(a, b)) || (sd.ahead > 0 && conflict_ahead(a, b))
+                    };
+                    let r = reps
+                        .iter()
+                        .position(|&j: &usize| !differ(&kids[j], n))
+                        .unwrap_or_else(|| {
+                            reps.push(i);
+                            reps.len() - 1
+                        });
+                    [r as i64, 0, 0]
+                }
+                None => {
+                    let c = cell(&n.x, o.reserve.0, 1.0);
+                    [c[0], c[1], c[2]]
+                }
+            };
+            *n_reps = reps.len();
+            let q = seen.entry(key).or_insert(0);
+            if *q < per && !fine.contains_key(&cell(&n.x, o.fine[0], o.fine[1])) {
+                *q += 1;
                 fine.insert(cell(&n.x, o.fine[0], o.fine[1]), ());
                 *coarse.entry(cell(&n.x, o.quota.0, o.quota.1)).or_insert(0) += 1;
                 taken[i] = true;
@@ -390,5 +643,5 @@ fn prune(mut kids: Vec<Node>, o: &Opts) -> Vec<Node> {
         *q += 1;
         out.push(n);
     }
-    out
+    (out, n_reps)
 }
