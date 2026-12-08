@@ -41,6 +41,20 @@ one to the other. The trace blames each failed line search on the legs whose wal
 Consequence: a test that needs the solver to move can read "no change" because the solver can't move. Removing a
 contacted block (`allow`) gave 600.9454 to four decimals at every spot tried. Treat "no change" as no evidence.
 
+Fix, partial: `Opts::clearance` (`ddp::Clearance`), as of 2026-12-07 20:40 EST.
+- **`Pairs`** makes each box near a leg its own constraint with its own multiplier, so there's no min to kink. It's
+  exact. From the 527's own seed it reaches 600.9375 with no push, against 600.9454. It cuts the searches that use up
+  every halving from 624 to 466, and takes 13 s against 9 s.
+- **`Soft(T)`**, a soft-min over the boxes near a leg, never reads over the true clearance. So it costs time
+  until T is scheduled down: +0.06 ticks at T 0.01, and at T 0.001 it is no better than the min.
+
+What's left: under `Pairs`, pushes still move the result about ±0.005 (rotation priced at 0.1 then released:
+600.9332). 349 of the 362 worst blames are on a box's flat face, where clearance is linear in position. There a
+step that moves a leg 0.003–0.009 blocks drops its clearance by about as much. So what's wrong is the predicted
+motion of the state, not the clearance model. That rules out the curvature of distance around a box edge (1/margin)
+as the cause. The worst spot is t484–486, the corner of (49, 2, -172) cleared by one tick's second horizontal leg
+and the next tick's vertical leg.
+
 ## 2. Any change to the controls moves everything after it (shown)
 
 The solve is single-shooting: it flies the controls open loop, so a change early in the run moves every later

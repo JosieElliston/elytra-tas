@@ -283,6 +283,42 @@ impl Walls {
         best
     }
 
+    /// Every obstacle a leg's sweep is nearer than `within` to, by `leg_sdf`, with the nearest one always in (a deep
+    /// cube included). For a clearance with no kink where the nearest box changes: see `ddp::Clearance`.
+    pub fn near(&self, from: [f64; 3], to: [f64; 3], within: f64) -> Vec<(f64, usize)> {
+        let nearest = self.clearance(from, to);
+        let mut out = Vec::new();
+        let (a, b) = search_box(from, to, self.range);
+        let ca: [i32; 3] = std::array::from_fn(|i| (a[i].floor() as i32).max(self.glo[i]));
+        let cb: [i32; 3] = std::array::from_fn(|i| {
+            (b[i].floor() as i32).min(self.glo[i] + self.dims[i] as i32 - 1)
+        });
+        let near: [f64; 3] = std::array::from_fn(|i| from[i].min(to[i]));
+        let far: [f64; 3] = std::array::from_fn(|i| from[i].max(to[i]));
+        if ca[0] <= cb[0] {
+            for y in ca[1]..=cb[1] {
+                for z in ca[2]..=cb[2] {
+                    let first = index(self.glo, self.dims, [ca[0], y, z]);
+                    let last = index(self.glo, self.dims, [cb[0], y, z]);
+                    let row = self.starts[first] as usize..self.starts[last + 1] as usize;
+                    for &n in &self.filed[row] {
+                        let mut one = (f64::INFINITY, None);
+                        measure(near, far, &self.boxes[n as usize], n as usize, &mut one);
+                        if one.0 < within && !out.iter().any(|o: &(f64, usize)| o.1 == n as usize) {
+                            out.push((one.0, n as usize));
+                        }
+                    }
+                }
+            }
+        }
+        if let (d, Some(n)) = nearest {
+            if !out.iter().any(|o| o.1 == n) {
+                out.push((d, n));
+            }
+        }
+        out
+    }
+
     /// [`Walls::clearance`] by `segment_sdf`, for a move off the axes.
     pub fn segment_clearance(&self, from: [f64; 3], to: [f64; 3]) -> (f64, Option<usize>) {
         let (a, b) = search_box(from, to, self.range);

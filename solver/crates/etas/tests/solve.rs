@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use etas::solve::ddp::{Goal, Multipliers, Opts, Problem, Rate, U, X, control, server_hits};
+use etas::solve::ddp::{
+    Clearance, Goal, Multipliers, Opts, Problem, Rate, U, X, control, server_hits,
+};
 use etas::solve::gate::{Gate, ValueTable};
 use etas::solve::refly::refly;
 use etas::solve::walls::Walls;
@@ -246,7 +248,16 @@ fn gradient_through_a_rollout_matches_finite_differences() {
         ),
         (reach, Rate::default(), true),
     ];
-    for (goal, rate, server) in rates {
+    let modes = [
+        Clearance::Min,
+        Clearance::Soft(0.05),
+        Clearance::Pairs { reach: 0.3 },
+    ];
+    for (clearance, (goal, rate, server)) in modes
+        .iter()
+        .flat_map(|c| rates.iter().cloned().map(move |r| (*c, r)))
+    {
+        pb.opts.clearance = clearance;
         pb.goal = goal;
         pb.opts.rate = rate;
         pb.opts.server = server;
@@ -267,13 +278,16 @@ fn gradient_through_a_rollout_matches_finite_differences() {
                 worst = worst.max(err);
                 assert!(
                     err < 1e-5,
-                    "{:?} tick {k} control {c}: adjoint {} fd {fd}",
+                    "{:?} {clearance:?} tick {k} control {c}: adjoint {} fd {fd}",
                     pb.goal,
                     g[k][c]
                 );
             }
         }
-        println!("{:?}: worst relative error {worst:.2e}", pb.goal);
+        println!(
+            "{:?} {clearance:?}: worst relative error {worst:.2e}",
+            pb.goal
+        );
     }
 }
 

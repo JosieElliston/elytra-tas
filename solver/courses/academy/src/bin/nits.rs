@@ -8,6 +8,8 @@
 //! - `forbid X0 Y0 Z0 X1 Y1 Z1`: a box the solve must stay out of, to push a stretch onto another line.
 //! - `allow X0 Y0 Z0 X1 Y1 Z1`: drop every obstacle box inside this one, for what that wall makes the flight do.
 //! - `noserver`: don't hold the server's copy of the player clear, for what that constraint makes it do.
+//! - `clearance soft T` or `clearance pairs R`: combine the boxes near a leg by soft-min at temperature T, or price each
+//!   box within R of the margin on its own (`ddp::Clearance`), in place of the nearest box alone.
 //! - `rate W`: rotation priced at W over the whole horizon.
 //! - `margin M`: clearance, 0.01 by default, as `ideas prices`.
 //! - `seed NAME`: seed with `runs/nits/NAME.json`'s controls (solved from the same T0) in place of BASE's, to chain
@@ -28,7 +30,9 @@ use std::sync::Arc;
 
 use etas::course::Course;
 use etas::solve::bounces::{SCALE, flight, state_at};
-use etas::solve::ddp::{Goal, Opts, Problem, Rate, U, control, input_at, lead_of, rotation};
+use etas::solve::ddp::{
+    Clearance, Goal, Opts, Problem, Rate, U, control, input_at, lead_of, rotation,
+};
 use etas::solve::smooth::DELTA;
 use etas::solve::walls::Walls;
 use etas::trajectory::Trajectory;
@@ -41,6 +45,7 @@ struct Args {
     allow: Vec<Aabb>,
     server: bool,
     rate: f64,
+    clearance: Clearance,
     margin: f64,
     noise: Option<(usize, f64, u64)>,
     seed: Option<String>,
@@ -54,6 +59,7 @@ fn parse(a: &[String]) -> Result<Args, String> {
         allow: vec![],
         server: true,
         rate: 0.0,
+        clearance: Clearance::Min,
         margin: 0.01,
         noise: None,
         seed: None,
@@ -90,6 +96,17 @@ fn parse(a: &[String]) -> Result<Args, String> {
             "noserver" => {
                 r.server = false;
                 i += 1;
+            }
+            "clearance" => {
+                r.clearance = match a[i + 1].as_str() {
+                    "soft" => Clearance::Soft(f(&a[i + 2])?),
+                    "pairs" => Clearance::Pairs {
+                        reach: f(&a[i + 2])?,
+                    },
+                    "min" => Clearance::Min,
+                    o => return Err(format!("clearance {o}?")),
+                };
+                i += if r.clearance == Clearance::Min { 2 } else { 3 };
             }
             "rate" => {
                 r.rate = f(&a[i + 1])?;
@@ -234,6 +251,7 @@ fn solve(
                 Rate::default()
             },
             pitch_lo,
+            clearance: a.clearance,
             ..Opts::default()
         },
     };
