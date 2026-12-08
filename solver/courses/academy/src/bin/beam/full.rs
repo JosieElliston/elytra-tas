@@ -833,8 +833,9 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
     // flight (at least `minseg` ticks in, same phase) where it is within `rpos` blocks, heading within `rang`
     // degrees, and no slower than it (by `slower`) nor more than `smax` faster; a rejoin forks a finish and the
     // flight goes on, so a poor flight in the library ends nothing. The `stitch` best distinct rejoins (`stapart`
-    // blocks apart) each get a real suffix: a narrow beam (`fwidth`) to the finish held within `ftube` of the
-    // library and scored by its ticks to go there, with the library's controls as tails. The `npol` best real
+    // blocks apart) each get a real suffix: by default a `seam`-tick solve onto the rejoined flight's state up to
+    // `kmax` ticks further on than it would be, then its controls (`suffix follow`: a narrow beam, `fwidth`, held
+    // within `ftube` of the library, scored by its ticks to go there, the library's controls as tails). The `npol` best real
     // flights are polished whole (smoothed: `price`, default 10,3) and kept if feasible and better than the
     // library's worst, or than one within `apart`; the library holds `libmax`. why the suffix by following? a faster
     // way through a dive can't rejoin a slower flight's state, and its controls replayed at another speed drift
