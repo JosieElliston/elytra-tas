@@ -49,6 +49,11 @@
 //!   (blocks each gate's window is widened by, 10), `libdebug`, `liberr` (the score's error along each library
 //!   flight), `diag` (each step's kept scores against how their lineages ended, every finish counted, and the
 //!   library's best flight's score there) and `trace T,...` (the lineage of the best kept at tick `T`, to its end).
+//!   `seg N` (with `lib`): N rounds of improving the library by segments instead of one beam (`beam/full.rs`
+//!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), `rejoin`
+//!   (0.5, position plus `w` times velocity), `seam` (30: ticks solved to land on the rejoined flight), `stitch`
+//!   (4), `libmax` (40), `apart`, `pbest` (0.5: how often to branch off the best flight), `seed`, `segdebug`;
+//!   `est near` scores by the nearest library state within `tube`, else the tables.
 //! - `libtest LIB TEST`: how well library flights predict others' ticks to go (`beam/lib.rs`).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
@@ -85,6 +90,11 @@
 //!   same: the 527 reads within 0.5 of its 304.9, but leaders reading 302.9 at t20 die, and the beam ends near
 //!   327. Most leaders' lineages end within 3 steps, outscored by their cousins, not at walls; at almost every step
 //!   just 1 of the 3000 kept has any finishing descendant.
+//! - Segments (`seg`, 2026-12-08; `lib libA est table`, `prims fine arc`, no `look`): 120 rounds (6.5 min, 3.9 GB
+//!   peak) take the library's best from 326.98 to 316.91 and still falling (the 527 from there: 304.9). Rounds
+//!   branched near t0-40 and t80-120 sometimes find no rejoin (8 of 120). Two things stitching needed: replaying
+//!   the rejoined flight's controls from a state 0.15-0.5 off hits a wall 10-35 ticks on (so `seam`), and the
+//!   polish of a clean stitch can end under the loose margin (so the stitch itself is kept if better).
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!

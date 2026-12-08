@@ -715,11 +715,49 @@ pub fn beam_tails(
     advance: impl Fn(&X, &X, u8) -> u8 + Sync,
     tails: impl Fn(&X, u8) -> Vec<Vec<U>> + Sync,
 ) -> Report {
+    let past = past_of(gate);
+    let normal = gate.normal();
+    let end = |x: &X, nx: &X, phase: u8, _: usize| {
+        if phase >= o.finish_phase && past(nx) > 0.0 && past(x) <= 0.0 {
+            if !gate.in_window(nx) {
+                return End::Die;
+            }
+            let rate = normal[0] * nx[3] + normal[1] * nx[4] + normal[2] * nx[5];
+            return End::Done(-past(nx) / rate.max(0.05));
+        }
+        End::Go
+    };
+    beam_ends(k, walls, x0, 0, yaw, pitch, o, score, advance, tails, end)
+}
+
+/// What a move `x` to `nx` (in phase `phase`, before the move, ending tick `tick` from the start) does to a flight in [`beam_ends`]: nothing, kills
+/// it, or finishes it with this many ticks more after the move's tick (negative: the secant time back to a plane).
+pub enum End {
+    Go,
+    Die,
+    Done(f64),
+}
+
+/// [`beam_tails`] from a state in phase `phase0`, a flight ending where `end` says: e.g. at a gate, or on
+/// rejoining a finished flight (a finish's value is then its ticks plus `end`'s).
+#[allow(clippy::too_many_arguments)]
+pub fn beam_ends(
+    k: &Generic,
+    walls: &Walls,
+    x0: X,
+    phase0: u8,
+    yaw: f64,
+    pitch: f64,
+    o: &Opts,
+    score: impl Fn(&X, u8) -> f64 + Sync,
+    advance: impl Fn(&X, &X, u8) -> u8 + Sync,
+    tails: impl Fn(&X, u8) -> Vec<Vec<U>> + Sync,
+    end: impl Fn(&X, &X, u8, usize) -> End + Sync,
+) -> Report {
     let tails = &tails;
     let advance = &advance;
     let score = &score;
-    let past = &past_of(gate);
-    let normal = gate.normal();
+    let end = &end;
     let mut layers: Vec<Vec<Node>> = vec![vec![Node {
         x: x0,
         yaw,
@@ -729,8 +767,8 @@ pub fn beam_tails(
         dpitch: o.start[1],
         rough: 0.0,
         prim: 0,
-        score: score(&x0, 0),
-        phase: 0,
+        score: score(&x0, phase0),
+        phase: phase0,
         parent: 0,
         u: vec![],
         sides: Arc::new(SideMap::new()),
@@ -862,13 +900,13 @@ pub fn beam_tails(
                             }
                         }
                         u.push(c);
-                        if phase >= o.finish_phase && past(&nx) > 0.0 && past(&x) <= 0.0 {
-                            if !gate.in_window(&nx) {
-                                return None;
+                        match end(&x, &nx, phase, t + i + 1) {
+                            End::Go => {}
+                            End::Die => return None,
+                            End::Done(more) => {
+                                let value = (t + i + 1) as f64 + more;
+                                return Some(Kid::Done(value, pi as u32, u, hash, pk as u16));
                             }
-                            let rate = normal[0] * nx[3] + normal[1] * nx[4] + normal[2] * nx[5];
-                            let value = (t + i + 1) as f64 - past(&nx) / rate.max(0.05);
-                            return Some(Kid::Done(value, pi as u32, u, hash, pk as u16));
                         }
                         phase = advance(&x, &nx, phase);
                         x = nx;
