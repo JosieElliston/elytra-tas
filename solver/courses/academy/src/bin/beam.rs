@@ -475,6 +475,9 @@ fn apart(a: &[X], b: &[X]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// A waypoint: the point, the field to it, and the distance from it on to the gate through the waypoints after it.
+type Waypoint = ([f64; 3], Field, f64);
+
 fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     let name = args.first().ok_or("run NAME")?;
     let get = |k: &str, d: f64| -> f64 {
@@ -657,7 +660,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             Ok([v[0], v[1], v[2]])
         })
         .collect::<Result<_, _>>()?;
-    let (ways, after): (Vec<([f64; 3], Field, f64)>, Option<Field>) = if !hand.is_empty() {
+    let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() {
         let g = grid(&walls);
         let free = g.field(None);
         let to: Vec<Field> = hand
