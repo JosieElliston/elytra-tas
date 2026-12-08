@@ -677,7 +677,8 @@ fn past_of(gate: &Gate) -> impl Fn(&X) -> f64 + Sync {
 /// A child of a step: a flight still going, or one that crossed the gate during it, with its value and the
 /// step's controls up to the crossing.
 enum Kid {
-    Live(Node),
+    /// A flight going on, and the finish it forked on the way ([`End::Fork`]): value, controls up to it.
+    Live(Node, Option<(f64, usize)>),
     Done(f64, u32, Vec<U>, u64, u16),
 }
 
@@ -731,11 +732,14 @@ pub fn beam_tails(
 }
 
 /// What a move `x` to `nx` (in phase `phase`, before the move, ending tick `tick` from the start) does to a flight in [`beam_ends`]: nothing, kills
-/// it, or finishes it with this many ticks more after the move's tick (negative: the secant time back to a plane).
+/// it, or finishes it with this many ticks more after the move's tick (negative: the secant time back to a plane);
+/// or `Fork`: a finish so valued, the flight going on too (at most one a step). why fork? a flight that rejoins a
+/// finished one may find a better to rejoin later, so a poor flight in the library shouldn't end it.
 pub enum End {
     Go,
     Die,
     Done(f64),
+    Fork(f64),
 }
 
 /// [`beam_tails`] from a state in phase `phase0`, a flight ending where `end` says: e.g. at a gate, or on
@@ -810,6 +814,7 @@ pub fn beam_ends(
                     let mut delta = SideMap::new();
                     let mut hash = n.hash;
                     let mut phase = n.phase;
+                    let mut fork: Option<(f64, usize)> = None;
                     for i in 0..o.hold {
                         let (last_pitch, last_rate) = (pitch, rate);
                         if let Some(tu) = tail {
@@ -907,13 +912,21 @@ pub fn beam_ends(
                                 let value = (t + i + 1) as f64 + more;
                                 return Some(Kid::Done(value, pi as u32, u, hash, pk as u16));
                             }
+                            End::Fork(more) => {
+                                if fork.is_none() {
+                                    fork = Some(((t + i + 1) as f64 + more, u.len()));
+                                }
+                            }
                         }
                         phase = advance(&x, &nx, phase);
                         x = nx;
                     }
                     let s = score(&x, phase) + o.rough * rough;
                     if !s.is_finite() {
-                        return None;
+                        return fork.map(|(v, m)| {
+                            u.truncate(m);
+                            Kid::Done(v, pi as u32, u, hash, pk as u16)
+                        });
                     }
                     let mut class = hash;
                     let mut ahead = SideMap::new();
@@ -940,14 +953,14 @@ pub fn beam_ends(
                         hash,
                         class,
                         coast: ahead,
-                    }))
+                    }, fork))
                 })
             })
             .collect();
         let n_kids = kids.len();
         let mut n_live = vec![0u32; live.len()];
         for kid in &kids {
-            if let Kid::Live(n) = kid {
+            if let Kid::Live(n, _) = kid {
                 n_live[n.parent as usize] += 1;
             }
         }
@@ -955,7 +968,13 @@ pub fn beam_ends(
         let mut next = Vec::new();
         for kid in kids {
             match kid {
-                Kid::Live(n) => next.push(n),
+                Kid::Live(n, fork) => {
+                    if let Some((v, m)) = fork {
+                        first.get_or_insert(t);
+                        done.push((v, layers.len() - 1, n.parent, n.u[..m].to_vec(), n.hash, n.prim));
+                    }
+                    next.push(n)
+                }
                 Kid::Done(v, pi, u, h, pk) => {
                     first.get_or_insert(t);
                     done.push((v, layers.len() - 1, pi, u, h, pk));

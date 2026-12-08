@@ -50,9 +50,13 @@
 //!   flight), `diag` (each step's kept scores against how their lineages ended, every finish counted, and the
 //!   library's best flight's score there) and `trace T,...` (the lineage of the best kept at tick `T`, to its end).
 //!   `seg N` (with `lib`): N rounds of improving the library by segments instead of one beam (`beam/full.rs`
-//!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), `rejoin`
-//!   (0.5, position plus `w` times velocity), `seam` (30: ticks solved to land on the rejoined flight), `stitch`
-//!   (4), `libmax` (40), `apart`, `pbest` (0.5: how often to branch off the best flight), `seed`, `segdebug`;
+//!   says how), its library written to `runs/beam/library/NAME.json`; with `seglen` (60), `minseg` (8), the
+//!   rejoin's `rpos` (0.5 blocks), `rang` (5 degrees), `slower` (0.02) and `smax` (0.4 b/t), `credit` (30),
+//!   `stitch` (16) and `stapart` (0.1), the suffix (`suffix shift`, default: `seam` ticks, 30, solved onto the
+//!   rejoined flight's state `kmax` (6) down to `kmin` (-3) ticks on; `follow`: a beam of `fwidth` (64) held to
+//!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
+//!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
+//!   weights), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`;
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
 //!   527) and `looks A,B` (the 527's look and the best flight's, ticks A to B). For experiments only: `with527`
@@ -114,6 +118,17 @@
 //!   the 527 304.9) and no kept state has a finishing descendant past t14.
 //!   Stitching is cheap (rounds take 3 s with or without it); `stitch 16` stitches no more than 4, since few
 //!   finishes are 0.5 blocks apart.
+//! - Segments, second version (2026-12-08; from libA, 40 rounds each): a rejoin by position and heading (the
+//!   flight no slower), forked so the flight goes on; real suffixes; the library up to 1000; branches weighted by
+//!   value; polish smoothed (`price 10,3`, which alone takes libA's best 326.98 to 325.5); segments at the loose
+//!   margin (a branch off a flight kept there had no child at the full one). Suffixes by `follow`: at first 5-15
+//!   ticks behind even the flight they started on (scored by the least ticks to go within a block, which reads a
+//!   state between flights as the best of them); scored by the nearest state by position and heading plus `fpen`
+//!   4 a block, they match or beat it, but off the library they lose 3-8 (the library's controls no longer apply,
+//!   and a wider beam, 1000, doesn't help): 320.20 in 244 s. Suffixes by `shift`: 319.70 in 174 s (the old
+//!   segments: about 322.3 after 40 rounds, 321.1 in 174 s); of 91 kept suffixes, 19 landed 1-2 ticks ahead of the
+//!   rejoined flight, 68 level. Branched before the first dive, rejoins carry no speed worth keeping (shift 0),
+//!   and the best still loses 1.5 ticks there.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!

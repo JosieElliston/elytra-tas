@@ -795,7 +795,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
     let prices: Vec<f64> = args
         .iter()
         .position(|a| a == "price")
-        .map_or(vec![0.0], |i| {
+        .map_or(if get("seg", 0.0) > 0.0 { vec![10.0, 3.0] } else { vec![0.0] }, |i| {
             args[i + 1]
                 .split(',')
                 .map(|v| v.parse().expect("price A,B,..."))
@@ -828,13 +828,19 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         }
         pb.solve(&u)
     };
-    // `seg N`: N rounds of improving the library by segments. Each round branches off a library flight at a random
-    // tick, beams up to `seglen` ticks, and ends a flight where it rejoins any library flight (within `rejoin`, at
-    // least `minseg` ticks in, in the same phase) or finishes; the best few (`stitch`) are stitched (the flight's
-    // controls before the branch, the segment's, the rejoined flight's after), polished whole, and kept if
-    // feasible and better than the library's worst (or one within `apart`). why? a beam's flights share all but
-    // their last 15-20 steps (`diag`), so only a short stretch keeps its variety, and a rejoin is scored by a
-    // finished flight's own ticks, not a guess (2026-12-08)
+    // `seg N`: N rounds of improving the library by segments. Each round branches off a library flight (weighted
+    // by `exp(-(value - best) / temp)`) at a random tick and beams up to `seglen` ticks. A flight rejoins a library
+    // flight (at least `minseg` ticks in, same phase) where it is within `rpos` blocks, heading within `rang`
+    // degrees, and no slower than it (by `slower`) nor more than `smax` faster; a rejoin forks a finish and the
+    // flight goes on, so a poor flight in the library ends nothing. The `stitch` best distinct rejoins (`stapart`
+    // blocks apart) each get a real suffix: a narrow beam (`fwidth`) to the finish held within `ftube` of the
+    // library and scored by its ticks to go there, with the library's controls as tails. The `npol` best real
+    // flights are polished whole (smoothed: `price`, default 10,3) and kept if feasible and better than the
+    // library's worst, or than one within `apart`; the library holds `libmax`. why the suffix by following? a faster
+    // way through a dive can't rejoin a slower flight's state, and its controls replayed at another speed drift
+    // into walls; why direction only? the better way is faster than every flight it could rejoin (2026-12-08).
+    // `follow 0`: the old way, rejoining within `rejoin` of a state (position, and velocity times `w`), ending
+    // there, and a `seam`-tick solve onto the flight's state
     let seg_iters = get("seg", 0.0) as usize;
     if seg_iters > 0 {
         let mut lib: Vec<LibFlight> = libs.clone();
@@ -858,10 +864,28 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let seglen = get("seglen", 60.0) as usize;
         let minseg = get("minseg", 8.0) as usize;
         let rejoin = get("rejoin", 0.5);
-        let n_st = get("stitch", 4.0) as usize;
-        let libmax = get("libmax", 40.0) as usize;
+        let rpos = get("rpos", 0.5);
+        let rcos = get("rang", 5.0).to_radians().cos();
+        let slower = get("slower", 0.02);
+        let smax = get("smax", 0.4);
+        let credit = get("credit", 30.0);
+        let n_st = get("stitch", 16.0) as usize;
+        let stapart = get("stapart", 0.1);
+        let npol = get("npol", 4.0) as usize;
+        let fwidth = get("fwidth", 64.0) as usize;
+        let ftube = get("ftube", 1.0).min(tube);
+        // `suffix shift` (default), `follow` or `seam` (the old: needs `exactjoin`); `exactjoin`: rejoin within
+        // `rejoin` of a state, ending the flight there
+        let mode = args.iter().position(|a| a == "suffix").and_then(|i| args.get(i + 1)).map_or("shift", |v| v.as_str());
+        let follow = !args.iter().any(|a| a == "exactjoin");
+        let (kmin, kmax) = (get("kmin", -3.0) as i64, get("kmax", 6.0) as i64);
+        let fmin = args.iter().position(|a| a == "fscore").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "min");
+        let wd = get("wd", 10.0);
+        let fpen = get("fpen", 4.0);
+        let libmax = get("libmax", 1000.0) as usize;
+        let ntab = get("ntab", 40.0) as usize;
         let sep = get("apart", 0.3);
-        let pbest = get("pbest", 0.5);
+        let temp = get("temp", 1.0);
         let seam = get("seam", 30.0) as usize;
         let mut rng = (get("seed", 1.0) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut rand = move || {
@@ -880,10 +904,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             }
             .feasible(plan)
         };
-        let look_of = |fl: &LibFlight| -> Vec<[f64; 2]> {
-            let mut near = r.yaw;
-            fl.u.iter()
-                .zip(&fl.x)
+        let looks_from = |us: &[U], xs: &[X], near0: f64| -> Vec<[f64; 2]> {
+            let mut near = near0;
+            us.iter()
+                .zip(xs)
                 .map(|(u, x)| {
                     let (inp, yaw) = input_at(x, u, near);
                     near = yaw;
@@ -901,24 +925,19 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             )
             .map_err(|e| e.to_string())
         };
+        let speed = |x: &X| (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt();
         let mut so = beam_opts(args, [0.0, 0.0]);
         so.finish_phase = last;
         so.cap = seglen;
         so.past_first = seglen;
-        if args.iter().any(|a| a == "segdebug") {
-            for (i, fl) in lib.iter().enumerate().take(6) {
-                let pb = problem(fl.u.len() + 60);
-                let xs = pb.rollout(&fl.u);
-                let off = xs.iter().zip(&fl.x).map(|(a, b)| (0..6).map(|q| (a[q] - b[q]).abs()).fold(0.0, f64::max)).fold(0.0, f64::max);
-                let bad: Vec<usize> = (0..fl.u.len()).filter(|&k| pb.worst(&xs[k..k + 2], &fl.u[k..k + 1]) < MARGIN).collect();
-                println!("  lib {i}: value {:.2}, replay off by {off:.2e}, worst {:.4} (stored {:.4}), feasible {}, below the margin at {} ticks {:?}", fl.value, pb.worst(&xs, &fl.u), pb.worst(&fl.x, &fl.u), loose_ok(&pb, &DPlan { x: xs.clone(), u: fl.u.clone() }), bad.len(), &bad[..bad.len().min(8)]);
-            }
-        }
+        // segments and suffixes at the margin the library is kept at. why? a flight kept at the loose margin may
+        // pass nearer a wall than the full one, and a branch there had no child at all (2026-12-08)
+        so.margin = MARGIN - LOOSE;
         let t_all = Instant::now();
         println!("seg: {} flights, best {:.2}", lib.len(), lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min));
         for it in 0..seg_iters {
             let t_it = Instant::now();
-            // the library's index: phases, looks, tables, states hashed by `tube`-block cells
+            // the library's index: phases, the best `ntab` flights' tables, states hashed by `tube`-block cells
             let phases: Vec<Vec<u8>> = lib
                 .iter()
                 .map(|fl| {
@@ -929,7 +948,9 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     v
                 })
                 .collect();
-            let tables: Vec<Table> = lib.iter().map(|fl| table_of(&fl.x, fl.value).0).collect();
+            let mut by_value: Vec<usize> = (0..lib.len()).collect();
+            by_value.sort_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value));
+            let tables: Vec<Table> = by_value.iter().take(ntab).map(|&i| table_of(&lib[i].x, lib[i].value).0).collect();
             let mut cells: std::collections::HashMap<(i32, i32, i32), Vec<(u32, u32)>> =
                 std::collections::HashMap::new();
             for (f, fl) in lib.iter().enumerate() {
@@ -938,38 +959,72 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 }
             }
             let lib_r = &lib;
-            // the best rejoin within `r` of `x` in phase `ph`: ticks to go, flight, tick
-            let join = |x: &X, ph: u8, r: f64| -> Option<(f64, usize, usize)> {
+            // each library state near `x` in phase `ph` (cells within a block of `x`'s): flight, tick
+            let near_states = |x: &X, ph: u8, f: &mut dyn FnMut(usize, usize)| {
                 let (a, b, c) = key(x);
-                let mut best: Option<(f64, usize, usize)> = None;
                 for i in a - 1..=a + 1 {
                     for j in b - 1..=b + 1 {
                         for k in c - 1..=c + 1 {
-                            for &(f, t) in cells.get(&(i, j, k)).into_iter().flatten() {
-                                let (f, t) = (f as usize, t as usize);
-                                if phases[f][t] != ph {
-                                    continue;
-                                }
-                                let s = &lib_r[f].x[t];
-                                let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
-                                let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
-                                if (p + wv * wv * v).sqrt() > r {
-                                    continue;
-                                }
-                                let v2 = (3..6).map(|q| s[q] * s[q]).sum::<f64>().max(1e-9);
-                                let along = (0..3).map(|q| (x[q] - s[q]) * s[q + 3]).sum::<f64>() / v2;
-                                let togo = lib_r[f].value - t as f64 - along;
-                                if best.is_none_or(|b| togo < b.0) {
-                                    best = Some((togo, f, t));
+                            for &(fl, t) in cells.get(&(i, j, k)).into_iter().flatten() {
+                                let (fl, t) = (fl as usize, t as usize);
+                                if phases[fl][t] == ph {
+                                    f(fl, t);
                                 }
                             }
                         }
                     }
                 }
+            };
+            // a library state's ticks to go, less `x`'s offset along its velocity
+            let togo_at = |x: &X, fl: usize, t: usize| {
+                let s = &lib_r[fl].x[t];
+                let v2 = (3..6).map(|q| s[q] * s[q]).sum::<f64>().max(1e-9);
+                let along = (0..3).map(|q| (x[q] - s[q]) * s[q + 3]).sum::<f64>() / v2;
+                lib_r[fl].value - t as f64 - along
+            };
+            // the old rejoin: within `r` of a state, position and velocity times `w`
+            let join_state = |x: &X, ph: u8, r: f64| -> Option<(f64, usize, usize)> {
+                let mut best: Option<(f64, usize, usize)> = None;
+                near_states(x, ph, &mut |fl, t| {
+                    let s = &lib_r[fl].x[t];
+                    let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    if (p + wv * wv * v).sqrt() <= r {
+                        let g = togo_at(x, fl, t);
+                        if best.is_none_or(|b| g < b.0) {
+                            best = Some((g, fl, t));
+                        }
+                    }
+                });
+                best
+            };
+            // the rejoin by direction: within `rpos`, heading within `rang`, as fast within `slower` to `smax` faster;
+            // valued by its ticks to go less a guess at the lead the speed is worth over `credit` ticks (for ranking
+            // which rejoins to follow; the suffix decides)
+            let join_dir = |x: &X, ph: u8| -> Option<(f64, usize, usize)> {
+                let sx = speed(x);
+                let mut best: Option<(f64, usize, usize)> = None;
+                near_states(x, ph, &mut |fl, t| {
+                    let s = &lib_r[fl].x[t];
+                    let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                    let ss = speed(s);
+                    if p > rpos || ss > sx + slower || sx - ss > smax {
+                        return;
+                    }
+                    let c = (3..6).map(|q| x[q] * s[q]).sum::<f64>() / (sx * ss).max(1e-9);
+                    if c < rcos {
+                        return;
+                    }
+                    let g = togo_at(x, fl, t);
+                    let g = g - g.min(credit) * (1.0 - ss / sx.max(1e-9));
+                    if best.is_none_or(|b| g < b.0) {
+                        best = Some((g, fl, t));
+                    }
+                });
                 best
             };
             let score_s = |x: &X, ph: u8| -> f64 {
-                let near = if est == "near" { join(x, ph, tube).map(|j| j.0) } else { None };
+                let near = if est == "near" { join_state(x, ph, tube).map(|j| j.0) } else { None };
                 near.unwrap_or_else(|| {
                     let d = seen(x, ph);
                     if !d.is_finite() {
@@ -978,30 +1033,74 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     tables.iter().map(|tb| read(tb, x, d)).fold(f64::INFINITY, f64::min)
                 })
             };
-            // the branch
-            let bi = (0..lib.len()).min_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
-            let fi = if rand() < pbest { bi } else { ((rand() * lib.len() as f64) as usize).min(lib.len() - 1) };
+            // the suffix's score: `fscore min`, the least ticks to go of the library states within `ftube`; `near`
+            // (default), the nearest's by position and heading (`wd` blocks a radian), plus `fpen` ticks a block of
+            // that distance. why not the least? it reads a state between flights as the best of them, whichever way
+            // it heads, and the suffix fell 5-15 ticks behind the flight it started on (2026-12-08)
+            let follow_score = |x: &X, ph: u8| -> f64 {
+                let mut best = f64::INFINITY;
+                let mut near = (f64::INFINITY, 0.0);
+                let sx = speed(x).max(1e-9);
+                near_states(x, ph, &mut |fl, t| {
+                    let s = &lib_r[fl].x[t];
+                    let p2 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>();
+                    if p2 > ftube * ftube {
+                        return;
+                    }
+                    if fmin {
+                        best = best.min(togo_at(x, fl, t));
+                        return;
+                    }
+                    let ss = speed(s).max(1e-9);
+                    let dd = (3..6).map(|q| (x[q] / sx - s[q] / ss).powi(2)).sum::<f64>();
+                    let m = (p2 + wd * wd * dd).sqrt();
+                    if m < near.0 {
+                        near = (m, togo_at(x, fl, t));
+                    }
+                });
+                if fmin { best } else { near.1 + fpen * near.0 }
+            };
+            // the branch: a flight weighted by `exp(-(value - best) / temp)`, a tick uniform
+            let best0 = lib[by_value[0]].value;
+            let wsum: f64 = lib.iter().map(|f| (-(f.value - best0) / temp).exp()).sum();
+            let mut pick = rand() * wsum;
+            let mut fi = by_value[0];
+            for (i, f) in lib.iter().enumerate() {
+                pick -= (-(f.value - best0) / temp).exp();
+                if pick <= 0.0 {
+                    fi = i;
+                    break;
+                }
+            }
             let fi = forced.map_or(fi, |f| f.0);
             let fl = &lib[fi];
             let fv = fl.value;
             let span = fl.u.len().saturating_sub(minseg + 3).max(1);
             let a = 2 + ((rand() * span as f64) as usize).min(span - 1);
             let a = forced.map_or(a, |f| f.1);
-            let lk = look_of(fl);
+            let lk = looks_from(&fl.u, &fl.x, r.yaw);
             so.start = [lk[a - 1][0] - lk[a - 2][0], lk[a - 1][1] - lk[a - 2][1]];
-            let end = |x: &X, nx: &X, ph: u8, tick: usize| -> End {
+            let fin_end = |x: &X, nx: &X, ph: u8| -> Option<End> {
                 if ph >= last && past(nx) > 0.0 && past(x) <= 0.0 {
                     if !fin.in_window(nx) {
-                        return End::Die;
+                        return Some(End::Die);
                     }
-                    return End::Done(-past(nx) / (fin.sign * nx[3 + fin.axis]).max(0.05));
+                    return Some(End::Done(-past(nx) / (fin.sign * nx[3 + fin.axis]).max(0.05)));
+                }
+                None
+            };
+            let end = |x: &X, nx: &X, ph: u8, tick: usize| -> End {
+                if let Some(e) = fin_end(x, nx, ph) {
+                    return e;
                 }
                 if tick < minseg {
                     return End::Go;
                 }
-                match join(nx, advance(x, nx, ph), rejoin) {
-                    Some((togo, _, _)) => End::Done(togo),
-                    None => End::Go,
+                let nph = advance(x, nx, ph);
+                if follow {
+                    join_dir(nx, nph).map_or(End::Go, |j| End::Fork(j.0))
+                } else {
+                    join_state(nx, nph, rejoin).map_or(End::Go, |j| End::Done(j.0))
                 }
             };
             let rep = beam_ends(
@@ -1048,40 +1147,173 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     );
                 }
             }
-            // the best few, apart, stitched
+            // `followtest`: the suffix from the branch state itself (no segment), against the branch flight's ticks
+            if args.iter().any(|a| a == "followtest") {
+                let mut fo = so.clone();
+                fo.width = fwidth;
+                fo.cap = 600;
+                fo.past_first = 2;
+                fo.start = so.start;
+                let score_f = |x: &X, ph: u8| follow_score(x, ph);
+                let tails_f = |x: &X, ph: u8| -> Vec<Vec<U>> {
+                    let mut c: Vec<(f64, usize, usize)> = Vec::new();
+                    near_states(x, ph, &mut |fl, t| {
+                        let s = &lib_r[fl].x[t];
+                        let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                        if p <= snap && t + so.hold <= lib_r[fl].u.len() {
+                            c.push((p, fl, t));
+                        }
+                    });
+                    c.sort_by(|p, q| p.0.total_cmp(&q.0));
+                    let mut seen_f = Vec::new();
+                    let mut out = Vec::new();
+                    for (_, fl, t) in c {
+                        if out.len() >= n_tails || seen_f.contains(&fl) {
+                            continue;
+                        }
+                        seen_f.push(fl);
+                        out.push(lib_r[fl].u[t..t + so.hold].to_vec());
+                    }
+                    out
+                };
+                let fr = beam_ends(&Generic::default(), &walls, fl.x[a], phases[fi][a], lk[a - 1][0], lk[a - 1][1], &fo, score_f, advance, tails_f,
+                    |x: &X, nx: &X, ph: u8, _: usize| fin_end(x, nx, ph).unwrap_or(End::Go));
+                let tl = fr.finishes.first().map_or(0, |f| f.prims.iter().filter(|&&p| p == etas::search::TAIL).count());
+                println!(
+                    "  followtest from {fi} at t{a}: the flight {:.2}, followed {:.2} ({} finishes, tails on {tl} of {} steps)",
+                    fv,
+                    fr.finishes.first().map_or(f64::NAN, |f| a as f64 + f.value),
+                    fr.finishes.len(),
+                    fr.finishes.first().map_or(0, |f| f.prims.len())
+                );
+                continue;
+            }
+            // the best distinct rejoins
             let mut picked: Vec<usize> = Vec::new();
             for (i, f) in rep.finishes.iter().enumerate() {
                 if picked.len() >= n_st {
                     break;
                 }
-                if picked.iter().all(|&j| apart(&f.x, &rep.finishes[j].x) > 0.5) {
+                if picked.iter().all(|&j| apart(&f.x, &rep.finishes[j].x) > stapart) {
                     picked.push(i);
                 }
             }
-            let stitched: Vec<(f64, Vec<U>, String)> = picked
-                .iter()
+            // each a whole flight: the branch's prefix, the segment, and a suffix to the finish
+            let t_suf = Instant::now();
+            let whole: Vec<(f64, Option<(f64, Vec<U>)>, String)> = picked
+                .par_iter()
                 .map(|&i| {
                     let f = &rep.finishes[i];
-                    let xe = f.x.last().unwrap();
+                    let xe = *f.x.last().unwrap();
                     let mut ph = phases[fi][a];
                     for k in 1..f.x.len() {
                         ph = advance(&f.x[k - 1], &f.x[k], ph);
                     }
                     let mut u: Vec<U> = lib[fi].u[..a].to_vec();
                     u.extend_from_slice(&f.u);
-                    let how = match join(xe, ph, rejoin) {
-                        Some((_, g, tt)) if !(ph >= last && past(xe) > 0.0) => {
+                    let finished = ph >= last && past(&xe) > 0.0;
+                    let pred = a as f64 + f.value;
+                    let mut how = String::new();
+                    if !finished && mode == "shift" {
+                        // the seam onto a later state of the rejoined flight: `seam` ticks solved to land on its
+                        // state `k` ticks on from where it would be, the most `k` (from `kmax` down to `kmin`) that
+                        // lands; then its controls. why? a faster flight gets there sooner, and landing on a
+                        // finished flight's state exactly gives a real suffix
+                        let Some((_, g, tt)) = join_dir(&xe, ph) else {
+                            return (pred, None, "no rejoin".into());
+                        };
+                        let n = lib[g].u.len();
+                        let h = seam.min(n.saturating_sub(tt + 2 + kmax.max(0) as usize));
+                        let mut found = None;
+                        if h >= 4 {
+                            for k in (kmin..=kmax).rev() {
+                                let idx = (tt + h) as i64 + k;
+                                if idx <= tt as i64 + 2 || idx as usize >= n {
+                                    continue;
+                                }
+                                let idx = idx as usize;
+                                let pb = Problem {
+                                    kernel: Generic::default(),
+                                    walls: &walls,
+                                    x0: xe,
+                                    goal: Goal::Reach { target: lib[g].x[idx], scale: [1.0; 6] },
+                                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                };
+                                let sol = pb.solve(&lib[g].u[tt..tt + h]);
+                                if sol.feasible {
+                                    found = Some((k, sol.plan.u, idx));
+                                    break;
+                                }
+                            }
+                        }
+                        match found {
+                            Some((k, su, idx)) => {
+                                u.extend_from_slice(&su);
+                                u.extend_from_slice(&lib[g].u[idx..]);
+                                how = format!(" {g}@{tt}{k:+}");
+                            }
+                            None => return (pred, None, format!("no seam {g}@{tt}")),
+                        }
+                    } else if !finished && mode == "follow" {
+                        // the suffix: a narrow beam held to the library's tube, scored by its ticks to go there
+                        let sl = looks_from(&f.u, &f.x, lk[a - 1][0]);
+                        let (l1, l0) = (sl[sl.len() - 1], if sl.len() > 1 { sl[sl.len() - 2] } else { lk[a - 1] });
+                        let mut fo = so.clone();
+                        fo.width = fwidth;
+                        fo.cap = 600;
+                        fo.past_first = 2;
+                        fo.start = [l1[0] - l0[0], l1[1] - l0[1]];
+                        let score_f = |x: &X, ph: u8| follow_score(x, ph);
+                        let tails_f = |x: &X, ph: u8| -> Vec<Vec<U>> {
+                            let mut c: Vec<(f64, usize, usize)> = Vec::new();
+                            near_states(x, ph, &mut |fl, t| {
+                                let s = &lib_r[fl].x[t];
+                                let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                                if p <= snap && t + so.hold <= lib_r[fl].u.len() {
+                                    c.push((p, fl, t));
+                                }
+                            });
+                            c.sort_by(|p, q| p.0.total_cmp(&q.0));
+                            let mut seen_f = Vec::new();
+                            let mut out = Vec::new();
+                            for (_, fl, t) in c {
+                                if out.len() >= n_tails || seen_f.contains(&fl) {
+                                    continue;
+                                }
+                                seen_f.push(fl);
+                                out.push(lib_r[fl].u[t..t + so.hold].to_vec());
+                            }
+                            out
+                        };
+                        let fr = beam_ends(
+                            &Generic::default(),
+                            &walls,
+                            xe,
+                            ph,
+                            l1[0],
+                            l1[1],
+                            &fo,
+                            score_f,
+                            advance,
+                            tails_f,
+                            |x: &X, nx: &X, ph: u8, _: usize| fin_end(x, nx, ph).unwrap_or(End::Go),
+                        );
+                        match fr.finishes.first() {
+                            Some(s) => u.extend_from_slice(&s.u),
+                            None => return (pred, None, "no suffix".into()),
+                        }
+                    } else if !finished {
+                        if let Some((_, g, tt)) = join_state(&xe, ph, rejoin) {
                             // the seam: `seam` ticks from the rejoin solved to land on the flight's state there
                             // exactly, then its controls. why? its controls alone, from a state 0.15 off, drift
                             // into a wall within 10-35 ticks, too deep for the polish to come back from
                             let h = seam.min(lib[g].u.len().saturating_sub(tt + 2));
-                            let mut note = String::new();
                             let mut from_t = tt;
                             if h >= 4 {
                                 let pb = Problem {
                                     kernel: Generic::default(),
                                     walls: &walls,
-                                    x0: *xe,
+                                    x0: xe,
                                     goal: Goal::Reach { target: lib[g].x[tt + h], scale: [1.0; 6] },
                                     opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
                                 };
@@ -1090,16 +1322,14 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     u.extend_from_slice(&sol.plan.u);
                                     from_t = tt + h;
                                 } else {
-                                    note = format!(", seam missed by {:.1e}", pb.value(&sol.plan.x));
+                                    how = format!(" seam missed by {:.1e}", pb.value(&sol.plan.x));
                                 }
                             }
                             u.extend_from_slice(&lib[g].u[from_t..]);
-                            format!("{g}@{tt}{note}")
                         }
-                        _ => "finish".into(),
-                    };
+                    }
                     // cut at the finish crossing, or carried on holding the last control to it. why? the gate goal
-                    // wants the plan to end at the crossing, and the rejoined flight's timing is a tick or so off
+                    // wants the plan to end at the crossing
                     let mut xs = r.x[0];
                     let mut k = 0;
                     let mut ph = 0u8;
@@ -1119,74 +1349,70 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         }
                     }
                     u.truncate(k);
-                    let how = if crossed { how } else { format!("{how}, no finish") };
-                    let how = format!("{how} [seg t{a}..t{}]", a + f.u.len());
-                    (a as f64 + f.value, u, how)
+                    if !crossed {
+                        return (pred, None, format!("no finish{how}"));
+                    }
+                    let pb = problem(u.len() + 60);
+                    let raw = DPlan { x: pb.rollout(&u), u: u.clone() };
+                    if !loose_ok(&pb, &raw) {
+                        return (pred, None, format!("hits {:.3}{how}", pb.worst(&raw.x, &raw.u)));
+                    }
+                    (pred, Some((pb.value(&raw.x), u)), how)
                 })
                 .collect();
-            let polished: Vec<(f64, DPlan, bool)> = stitched
+            let suf_s = t_suf.elapsed().as_secs_f64();
+            // the best real ones polished, smoothed
+            let mut real: Vec<usize> = (0..whole.len()).filter(|&i| whole[i].1.is_some()).collect();
+            real.sort_by(|&p, &q| whole[p].1.as_ref().unwrap().0.total_cmp(&whole[q].1.as_ref().unwrap().0));
+            real.truncate(npol);
+            let polished: Vec<(usize, f64, DPlan, bool)> = real
                 .par_iter()
-                .map(|(_, u, _)| {
+                .map(|&i| {
+                    let u = &whole[i].1.as_ref().unwrap().1;
                     let pb = problem(u.len() + 60);
                     let sol = polish(&pb, u);
                     let ok = loose_ok(&pb, &sol.plan);
-                    if args.iter().any(|a| a == "segdebug") {
-                        let x0s = pb.rollout(u);
-                        let bad: Vec<usize> = (0..u.len()).filter(|&k| pb.worst(&x0s[k..k + 2], &u[k..k + 1]) < 0.0).collect();
-                        println!("      stitched hits from t{:?} to t{:?} ({} ticks)", bad.first(), bad.last(), bad.len());
-                        println!(
-                            "      stitched: worst {:.4}, value {:.2}; polished: worst {:.4}, value {:.2}, solve says feasible {}, len {} -> {}",
-                            pb.worst(&x0s, u),
-                            pb.value(&x0s),
-                            pb.worst(&sol.plan.x, &sol.plan.u),
-                            pb.value(&sol.plan.x),
-                            sol.feasible,
-                            u.len(),
-                            sol.plan.u.len()
-                        );
-                    }
-                    // the stitched flight itself if the polish left it worse or infeasible. why? from a seam clear
-                    // at 0.0076 the polish came back at 0.004, under the loose margin, for no time (2026-12-08)
-                    let raw = DPlan { x: pb.rollout(u), u: u.clone() };
-                    let raw_ok = loose_ok(&pb, &raw);
-                    let (pv, rv) = (pb.value(&sol.plan.x), pb.value(&raw.x));
-                    if raw_ok && (!ok || rv < pv) {
-                        (rv, raw, true)
+                    if ok {
+                        (i, pb.value(&sol.plan.x), sol.plan, true)
                     } else {
-                        (pv, sol.plan, ok)
+                        // the flight as followed, if the polish left it infeasible
+                        let raw = DPlan { x: pb.rollout(u), u: u.clone() };
+                        (i, pb.value(&raw.x), raw, false)
                     }
                 })
                 .collect();
             let worst = lib.iter().map(|f| f.value).fold(f64::NEG_INFINITY, f64::max);
             let mut notes = Vec::new();
-            for ((pred, _, how), (v, plan, ok)) in stitched.iter().zip(polished) {
-                let mut note = format!("{pred:.1}->{v:.2}{} via {how}", if ok { "" } else { "!" });
-                if ok {
-                    let close = lib.iter().position(|g| apart(&g.x, &plan.x) <= sep);
-                    let add = match close {
-                        Some(c) if v < lib[c].value - 1e-3 => {
-                            lib.remove(c);
-                            true
-                        }
-                        Some(_) => false,
-                        None => lib.len() < libmax || v < worst,
-                    };
-                    if add {
-                        lib.push(LibFlight { value: v, x: plan.x, u: plan.u });
-                        note.push('+');
-                        if lib.len() > libmax {
-                            let w = (0..lib.len()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
-                            lib.remove(w);
-                        }
+            for (i, v, plan, smooth) in polished {
+                let (pred, r0, how) = (&whole[i].0, whole[i].1.as_ref().unwrap().0, &whole[i].2);
+                let mut note = format!("{pred:.1}->{r0:.2}->{v:.2}{}{how}", if smooth { "" } else { " (unpolished)" });
+                let close = lib.iter().position(|g| apart(&g.x, &plan.x) <= sep);
+                let add = match close {
+                    Some(c) if v < lib[c].value - 1e-3 => {
+                        lib.remove(c);
+                        true
+                    }
+                    Some(_) => false,
+                    None => lib.len() < libmax || v < worst,
+                };
+                if add {
+                    lib.push(LibFlight { value: v, x: plan.x, u: plan.u });
+                    note.push('+');
+                    if lib.len() > libmax {
+                        let w = (0..lib.len()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
+                        lib.remove(w);
                     }
                 }
                 notes.push(note);
             }
+            let fails: Vec<String> = whole.iter().filter(|w| w.1.is_none()).map(|w| w.2.clone()).collect();
             let best = lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min);
             println!(
-                "  #{it:3} from {fi} ({:.2}) at t{a}: {} finishes, {:.1}s; {} | library {} best {best:.2}",
-                fv,
+                "  #{it:3} from {fi} ({fv:.2}) at t{a}: {} finishes, {} followed ({suf_s:.1}s), {} failed {:?}, {:.1}s; {} | library {} best {best:.2}",
                 rep.finishes.len(),
+                picked.len(),
+                fails.len(),
+                &fails[..fails.len().min(3)],
                 t_it.elapsed().as_secs_f64(),
                 notes.join(", "),
                 lib.len()
