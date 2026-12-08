@@ -36,7 +36,8 @@
 
 - plans that take damage on purpose. recordings already can (the server's velocity overwrite is an out-of-model event); plans can't, since the server computes damage on its own copy of the physics, which disagrees slightly, and it arrives a few ticks late at a time that varies
 - fireworks, in the single-rocket mode
-- route search: what proposes routes when no recording exists
+- route search: what proposes routes when no recording exists. As of 9621af4: high-level routes are hand waypoints (academy `beam run ... via X Y Z`), with `beam taut ... view` as a visual guide for placing them and `taut K follow corridor` as the automatic baseline; revisit automatic routing on a map with more high-level options (canyon)
+- smoother beam primitives: the beam's (`etas::search::beam`, academy `beam`) hold a yaw rate and snap pitch to a target (`pstep` 90), and DDP keeps the steps, so polished pitch is blocky. Human and TAS data lerp yaw and snap pitch, often to level
 - run `check_runs.py` to completion (it hadn't been as of 2026-11-04 19:40 EST)
 - the second curvature ablation's hook
 - designed but never needed yet: `Secant` collision (the segment between tick positions, for when the L's sub-tick detail costs more than it's worth), specialized kernels, direct shooting, the tunnel DP, multistart wrappers, a polyline sketch seeder
