@@ -121,6 +121,23 @@ impl Grid {
         self.field_to(&self.goal, weight)
     }
 
+    /// Weights that make steps near walls dearer: `1 + extra (1 - c / reach)` for a cell whose box clears the
+    /// walls by `c` under `reach` blocks, else 1. why? a field's shortest ways hug walls, and a flight aimed along
+    /// one is aimed at a wall.
+    pub fn near_walls(&self, walls: &Walls, reach: f64, extra: f64) -> Vec<f32> {
+        (0..self.free.len())
+            .into_par_iter()
+            .map(|k| {
+                if !self.free[k] {
+                    return 1.0;
+                }
+                let p = self.point(k);
+                let c = walls.clearance(p, p).0;
+                (1.0 + extra * (1.0 - c / reach).max(0.0)) as f32
+            })
+            .collect()
+    }
+
     /// [`Grid::field`] to the cells of `goal` instead of the grid's own.
     pub fn field_to(&self, goal: &[bool], weight: Option<&[f32]>) -> Field {
         let seed: Vec<f32> = goal

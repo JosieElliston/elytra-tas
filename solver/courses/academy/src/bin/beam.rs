@@ -22,7 +22,8 @@
 //!   from the others, `w`; scored by the free distance through `w` until a move passes within `pass`
 //!   blocks of it, then by the free distance), `via X Y Z` (repeatable: hand-placed waypoints, passed in order,
 //!   scored likewise; with `ball`, each a ball of `wr` blocks (1.5), scored by the free distance through any of
-//!   it and on through the rest, and passed on entering it), `taut K` with `follow M` (follow route `K` of `runs/beam/taut.json`: `corners`, its corners as
+//!   it and on through the rest, and passed on entering it), `near R` and `extra E` (every field's steps within
+//!   `R` blocks of a wall cost up to `1 + E` times more; for the open field and `via`), `taut K` with `follow M` (follow route `K` of `runs/beam/taut.json`: `corners`, its corners as
 //!   waypoints, one within `gap` blocks of the last kept left out; `needed`, only the corners the free descent from
 //!   the last waypoint misses by `pass`; `corridor`, as `route`'s `corridor`).
 //! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
@@ -130,6 +131,13 @@
 //!   smooth wave like the 527's (60), 0.7 faster than the 527's own controls so polished (115.29-115.30): a
 //!   high price first irons out even a step seed's bumps, so the seed matters little. `polish 48` finds no
 //!   more: only 18 finishes are 2 blocks apart.
+//! - Steps near walls dearer in every field (`near R extra E`, 2026-12-08; `rel ramp rough 0.005`, `price 10,3`;
+//!   over the 9 placements above: best feasible, median, then distinct binding sets (which boxes a polished flight
+//!   comes within 0.05 of the margin of) per run and over all 9): the waypoint aimed at its middle, unweighted,
+//!   114.59 at three placements, median 114.92, 8.0 and 27; weighted `near 1 extra 1`, median 117.30, 3.6 and 13:
+//!   slower and fewer routes. Balls, `near 1 extra 1` median 116.34 (56 sets over all), `near 1.5 extra 3` 116.02
+//!   (51): more routes, all slower. Open, no waypoint (through C): 132.9 unweighted, 140.7 and 136.5 weighted. So
+//!   pushing flights off walls puts the beam in no better basin here.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -725,6 +733,9 @@ struct Flown {
     look: Vec<[f64; 2]>,
     /// The beam's.
     beam_look: Vec<[f64; 2]>,
+    /// Where the polished flight binds: per tick whose legs come within 0.05 blocks of the margin, the tick and
+    /// the box nearest. why? flights that bind on different boxes are different routes, which a time alone hides.
+    binds: Vec<(usize, usize)>,
     /// The beam's primitive each step: yaw rate, pitch, and whether relative.
     prims: Vec<(f64, f64, bool)>,
 }
@@ -934,6 +945,12 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         .position(|a| a == "follow")
         .and_then(|i| args.get(i + 1))
         .map(|s| s.as_str());
+    // `near R extra E`: every field's steps within R blocks of a wall cost up to 1 + E times more. why? a field's
+    // shortest ways hug walls, so the score aims flights at them; this may put the beam in better basins
+    let near: Option<Vec<f32>> = args
+        .iter()
+        .any(|a| a == "near")
+        .then(|| grid(&walls).near_walls(&walls, get("near", 1.0), get("extra", 1.0)));
     let f = match args
         .iter()
         .position(|a| a == "through")
@@ -999,7 +1016,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                     );
                     f
                 }
-                _ => field(&walls),
+                _ => grid(&walls).field(near.as_deref()),
             },
         },
     };
@@ -1120,11 +1137,15 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     let wr = get("wr", 1.5);
     let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() && !centered {
         let g = grid(&walls);
-        let free = g.field(None);
+        let free = g.field(near.as_deref());
         // last first: each the distance through its ball, then on through the ones after it
         let mut fields: Vec<Field> = Vec::new();
         for &w in hand.iter().rev() {
-            let f = g.through(&g.ball(w, wr), fields.last().unwrap_or(&free), None);
+            let f = g.through(
+                &g.ball(w, wr),
+                fields.last().unwrap_or(&free),
+                near.as_deref(),
+            );
             fields.push(f);
         }
         fields.reverse();
@@ -1144,10 +1165,10 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         )
     } else if !hand.is_empty() {
         let g = grid(&walls);
-        let free = g.field(None);
+        let free = g.field(near.as_deref());
         let to: Vec<Field> = hand
             .par_iter()
-            .map(|&w| g.field_to(&g.ball(w, 1.0), None))
+            .map(|&w| g.field_to(&g.ball(w, 1.0), near.as_deref()))
             .collect();
         let mut rest = vec![free.at(*hand.last().unwrap()); hand.len()];
         for i in (0..hand.len() - 1).rev() {
@@ -1341,6 +1362,22 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                     .collect()
             };
             let look = looks(&sol.plan.u, &sol.plan.x);
+            let binds = sol
+                .plan
+                .x
+                .iter()
+                .zip(&sol.plan.u)
+                .enumerate()
+                .filter_map(|(t, (x, u))| {
+                    let (_, corners) = etas::solve::ddp::step(&Generic::default(), x, *u);
+                    corners
+                        .windows(2)
+                        .map(|l| walls.clearance(l[0], l[1]))
+                        .filter(|c| c.0 < MARGIN + 0.05)
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                        .and_then(|c| c.1.map(|b| (t, b)))
+                })
+                .collect();
             let beam_look = looks(&fin.u, &fin.x);
             Flown {
                 beam: fin.value,
@@ -1349,6 +1386,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                 path: path(&fin.x),
                 polished_path: path(&sol.plan.x),
                 look,
+                binds,
                 beam_look,
                 prims: fin
                     .prims
