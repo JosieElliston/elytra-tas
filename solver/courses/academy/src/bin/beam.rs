@@ -46,7 +46,9 @@
 //!   `keep K` and `apart` (the library), `lib A,B` with `est` (`527`, `free`, `lib`: nearest state in a `tube`,
 //!   else `free`; `table`: the best of the library flights' tables), `eff`, `ahead`, `marky` (`free`'s), `snap` and
 //!   `tails` (tails taken within `snap`, up to `tails`), `pad` (blocks round the 527's path, 14), `gatepad`
-//!   (blocks each gate's window is widened by, 10), `libdebug`.
+//!   (blocks each gate's window is widened by, 10), `libdebug`, `liberr` (the score's error along each library
+//!   flight), `diag` (each step's kept scores against how their lineages ended, every finish counted, and the
+//!   library's best flight's score there) and `trace T,...` (the lineage of the best kept at tick `T`, to its end).
 //! - `libtest LIB TEST`: how well library flights predict others' ticks to go (`beam/lib.rs`).
 //!
 //! The full course (`full`, 2026-12-08; from the door the 527 takes 526.94 ticks; its distance to go falls as fast
@@ -73,6 +75,16 @@
 //!   its library. Tails (`etas::search::beam_tails`) work (alone they follow a flight exactly) but are seldom
 //!   taken. The world is the 527's path padded 14 blocks: library flights leave it, and padded 24 the fields find
 //!   shortcuts where the course folds back (380.9).
+//! - Why the beam loses its library (`diag`, `trace`, `liberr`; 2026-12-08, same setup): the score is not too
+//!   pessimistic on the good flight but too optimistic on flights that can't make the next turn. At the dive and
+//!   turn about 20 ticks in (the 527's t241), thousands of kept states read up to 7 ticks better than the library
+//!   flight (`table`, `look 0`, which reads that flight exactly: 327.0 at every step), all with more speed toward
+//!   the turn, and none has a descendant that finishes; the library would rank 2997th of 3000, nothing near it
+//!   survives, and the beam ends at 413. `look 6` damps it (the beam 335) but reads the library 1.4 ticks rms
+//!   noisier a step and up to 6 high where it swings wide of the fields' way (t204). The 527's own table does the
+//!   same: the 527 reads within 0.5 of its 304.9, but leaders reading 302.9 at t20 die, and the beam ends near
+//!   327. Most leaders' lineages end within 3 steps, outscored by their cousins, not at walls; at almost every step
+//!   just 1 of the 3000 kept has any finishing descendant.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!

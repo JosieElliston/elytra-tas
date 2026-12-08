@@ -654,6 +654,15 @@ pub struct Report {
     pub scores: Vec<[f64; 2]>,
     /// Per step: the states kept, best first.
     pub kept: Vec<Vec<X>>,
+    /// Per step: the kept flights' scores and phases.
+    pub kept_score: Vec<Vec<(f64, u8)>>,
+    /// Per step: the best finish descended from each kept flight (all of them, before [`FINISHES`]' cut), or
+    /// infinity if its lineage died.
+    pub kept_outcome: Vec<Vec<f64>>,
+    /// Per step: each kept flight's parent among the step before's kept, and how many children it had that cleared
+    /// the walls and scored finite (kept or not) in the step after.
+    pub kept_parent: Vec<Vec<u32>>,
+    pub kept_kids: Vec<Vec<u32>>,
     /// Per step: distinct class hashes among the children, and the classes kept (with `Sides::history`, the
     /// representatives found within the reserve's slack).
     pub classes: Vec<[usize; 2]>,
@@ -736,6 +745,8 @@ pub fn beam_tails(
     let mut steps = Vec::new();
     let mut scores = Vec::new();
     let mut kept_x = Vec::new();
+    let mut kept_score = Vec::new();
+    let mut kids_of: Vec<Vec<u32>> = Vec::new();
     let mut first: Option<usize> = None;
     let mut t = 0;
     while t < o.cap && first.is_none_or(|f| t < f + o.past_first) {
@@ -896,6 +907,13 @@ pub fn beam_tails(
             })
             .collect();
         let n_kids = kids.len();
+        let mut n_live = vec![0u32; live.len()];
+        for kid in &kids {
+            if let Kid::Live(n) = kid {
+                n_live[n.parent as usize] += 1;
+            }
+        }
+        kids_of.push(n_live);
         let mut next = Vec::new();
         for kid in kids {
             match kid {
@@ -931,11 +949,32 @@ pub fn beam_tails(
             .fold(f64::NEG_INFINITY, f64::max);
         scores.push([lo, hi]);
         kept_x.push(kept.iter().map(|n| n.x).collect());
+        kept_score.push(kept.iter().map(|n| (n.score, n.phase)).collect());
         layers.push(kept);
         t += o.hold;
     }
     // only the best are rebuilt whole. why? on a long course every child past the first finish can finish too
     // (455k at academy's t222 to the finish, 2026-12-08), and each whole flight is hundreds of states: gigabytes
+    let mut kept_outcome: Vec<Vec<f64>> = layers.iter().map(|l| vec![f64::INFINITY; l.len()]).collect();
+    for d in &done {
+        let b = &mut kept_outcome[d.1][d.2 as usize];
+        *b = b.min(d.0);
+    }
+    for l in (1..layers.len()).rev() {
+        for (i, n) in layers[l].iter().enumerate() {
+            let v = kept_outcome[l][i];
+            let b = &mut kept_outcome[l - 1][n.parent as usize];
+            *b = b.min(v);
+        }
+    }
+    kept_outcome.remove(0);
+    let kept_parent: Vec<Vec<u32>> = layers[1..].iter().map(|l| l.iter().map(|n| n.parent).collect()).collect();
+    // kids_of[l] counts layer l's children; a step's kept are layer l + 1
+    let mut kept_kids: Vec<Vec<u32>> = kids_of.into_iter().skip(1).collect();
+    kept_kids.resize_with(kept_parent.len(), Vec::new);
+    for (k, p) in kept_kids.iter_mut().zip(&kept_parent) {
+        k.resize(p.len(), 0);
+    }
     done.sort_by(|a, b| a.0.total_cmp(&b.0));
     done.truncate(FINISHES);
     let mut finishes: Vec<Finish> = done
@@ -972,6 +1011,10 @@ pub fn beam_tails(
         steps,
         scores,
         kept: kept_x,
+        kept_score,
+        kept_outcome,
+        kept_parent,
+        kept_kids,
         classes,
     }
 }

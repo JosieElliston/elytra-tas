@@ -606,6 +606,54 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let _ = best;
         }
     }
+    let score_of = |est: &str, x: &X, phase: u8| match est {
+        "527" => score527(x, phase),
+        "free" => scale * free(x, phase),
+        "table" => table_est(x, phase),
+        _ => lib_est(x).unwrap_or_else(|| scale * free(x, phase)),
+    };
+    // `liberr`: the score's error along each library flight (t + score - its ticks), over the flight and from
+    // one step (`hold` ticks) to the next
+    if args.iter().any(|a| a == "liberr") {
+        let hold = get("hold", 4.0) as usize;
+        println!("liberr ({est}): flight value | error mean, min, max | step-to-step change rms | the worst ticks");
+        for fl in &libs {
+            let mut ph = 0u8;
+            let mut e = Vec::new();
+            for t in 0..fl.x.len() - 1 {
+                if t > 0 {
+                    ph = advance(&fl.x[t - 1], &fl.x[t], ph);
+                }
+                e.push(t as f64 + score_of(&est, &fl.x[t], ph) - fl.value);
+            }
+            let fin: Vec<f64> = e.iter().copied().filter(|v| v.is_finite()).collect();
+            let mean = fin.iter().sum::<f64>() / fin.len() as f64;
+            let lo = fin.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = fin.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let jit: Vec<f64> = e.windows(hold + 1).map(|w| w[hold] - w[0]).filter(|v| v.is_finite()).collect();
+            let rms = (jit.iter().map(|v| v * v).sum::<f64>() / jit.len().max(1) as f64).sqrt();
+            let mut worst: Vec<(usize, f64)> = e.iter().copied().enumerate().filter(|p| p.1.is_finite()).collect();
+            worst.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+            let w: Vec<String> = worst.iter().take(3).map(|(t, v)| format!("t{t} {v:+.1}")).collect();
+            println!("  {:6.1} | {mean:+5.1} {lo:+5.1} {hi:+5.1} | {rms:4.1} | {} ({} not finite)", fl.value, w.join(", "), e.len() - fin.len());
+            if let Some(&(t, _)) = worst.first() {
+                let mut ph = 0u8;
+                for k in 1..=t {
+                    ph = advance(&fl.x[k - 1], &fl.x[k], ph);
+                }
+                let x = &fl.x[t];
+                let s = (x[3] * x[3] + x[4] * x[4] + x[5] * x[5]).sqrt();
+                println!(
+                    "      t{t} at ({:.1} {:.1} {:.1} | {:.2} {:.2} {:.2}): distance {:.1}, read with look {:.1} (look's ticks flown {:.1}); in 8 ticks the flight is at ({:.1} {:.1} {:.1})",
+                    x[0], x[1], x[2], x[3], x[4], x[5],
+                    dist(x, ph),
+                    seen(x, ph),
+                    look as f64 * s,
+                    fl.x[(t + 8).min(fl.x.len() - 1)][0], fl.x[(t + 8).min(fl.x.len() - 1)][1], fl.x[(t + 8).min(fl.x.len() - 1)][2]
+                );
+            }
+        }
+    }
     let score = |x: &X, phase: u8| match est.as_str() {
         "527" => score527(x, phase),
         "free" => scale * free(x, phase),
@@ -649,6 +697,83 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
     );
     let n_tail = rep.finishes.first().map_or(0, |f| f.prims.iter().filter(|&&p| p == etas::search::TAIL).count());
     println!("the best finish took a tail on {n_tail} of its steps");
+    // `diag`: each step's kept flights' scores (as ticks in total, t + score) against how their lineages ended (the
+    // best finish descended from them), and the library's best flight scored where it is at that tick
+    if args.iter().any(|a| a == "diag") {
+        let outcome = &rep.kept_outcome;
+        let lb = libs.iter().enumerate().min_by(|a, b| a.1.value.total_cmp(&b.1.value)).map(|p| p.0);
+        let mut lph = vec![0u8];
+        if let Some(lb) = lb {
+            for t in 1..libs[lb].x.len() {
+                lph.push(advance(&libs[lb].x[t - 1], &libs[lb].x[t], lph[t - 1]));
+            }
+        }
+        println!("diag: t | library: total, its truth, rank among kept | kept best total -> its outcome | kept best outcome <- its total, rank | kept with a finish");
+        let every = get("every", 10.0) as usize;
+        for (j, ks) in rep.kept_score.iter().enumerate() {
+            if ks.is_empty() || (j % every != 0 && j + 1 != rep.kept_score.len()) {
+                continue;
+            }
+            let t = (j + 1) * o.hold;
+            let tot = |s: f64| s + t as f64;
+            let lib = lb.filter(|&lb| t < libs[lb].x.len()).map(|lb| {
+                let f = tot(score(&libs[lb].x[t], lph[t]));
+                let rank = ks.iter().filter(|k| tot(k.0) < f).count();
+                format!("{f:6.1} {:6.1} {rank:5}", libs[lb].value)
+            });
+            let oc = &outcome[j];
+            let (bi, bo) = oc.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)).map_or((0, f64::NAN), |p| (p.0, *p.1));
+            let bt = tot(ks[bi].0);
+            let brank = ks.iter().filter(|k| tot(k.0) < bt).count();
+            let n_fin = oc.iter().filter(|v| v.is_finite()).count();
+            println!(
+                "  t{t:3} | {} | {:6.1} -> {:6.1} | {bo:6.1} <- {bt:6.1} {brank:5} | {n_fin}/{}",
+                lib.unwrap_or_else(|| "-".into()),
+                tot(ks[0].0),
+                oc[0],
+                ks.len()
+            );
+        }
+        // `trace T,...`: the descendants of the step at tick T's best-scored kept flight, to where they end
+        let ticks: Vec<usize> = args
+            .iter()
+            .position(|a| a == "trace")
+            .map_or(Vec::new(), |i| args[i + 1].split(',').map(|v| v.parse().expect("trace T,...")).collect());
+        let pos = |x: &X| format!("({:.1} {:.1} {:.1} | {:.2} {:.2} {:.2})", x[0], x[1], x[2], x[3], x[4], x[5]);
+        for t0 in ticks {
+            let j0 = t0 / o.hold - 1;
+            println!("trace from t{t0}: the best kept, total {:.1}, outcome {:.1}", rep.kept_score[j0][0].0 + t0 as f64, outcome[j0][0]);
+            let mut set = vec![0u32];
+            for j in j0.. {
+                let t = (j + 1) * o.hold;
+                let lib = lb.and_then(|lb| libs[lb].x.get(t));
+                let best = set.iter().min_by(|a, b| rep.kept_score[j][**a as usize].0.total_cmp(&rep.kept_score[j][**b as usize].0)).copied();
+                if let Some(b) = best {
+                    let x = &rep.kept[j][b as usize];
+                    let d = lib.map_or(f64::NAN, |l| (0..3).map(|q| (x[q] - l[q]).powi(2)).sum::<f64>().sqrt());
+                    println!(
+                        "  t{t:3} {:4} kept, best total {:.1} (kept {:.1}..{:.1}) at {}; {d:.1} blocks from the library's {}",
+                        set.len(),
+                        rep.kept_score[j][b as usize].0 + t as f64,
+                        rep.scores[j][0] + t as f64,
+                        rep.scores[j][1] + t as f64,
+                        pos(x),
+                        lib.map_or("-".into(), |l| pos(l))
+                    );
+                }
+                let kids: u32 = set.iter().map(|&i| rep.kept_kids[j].get(i as usize).copied().unwrap_or(0)).sum();
+                let next: Vec<u32> = match rep.kept_parent.get(j + 1) {
+                    Some(p) => (0..p.len() as u32).filter(|&i| set.contains(&p[i as usize])).collect(),
+                    None => Vec::new(),
+                };
+                if next.is_empty() {
+                    println!("  ends: {kids} children cleared the walls, none kept{}", if kids == 0 { " (walls or out of the fields)" } else { " (outscored)" });
+                    break;
+                }
+                set = next;
+            }
+        }
+    }
     let secs = t0.elapsed().as_secs_f64();
     println!("beam: {} finishes in {secs:.1}s", rep.finishes.len());
     for (i, s) in rep.steps.iter().enumerate() {
