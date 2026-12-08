@@ -9,7 +9,15 @@
 //!   (`coarse` or `fine`), `energy` (flag: score by energy, `eff` its fraction), `rcell`, `slack`, `rfrac` (the
 //!   reserve: see `etas::search::Opts::reserve`), `through K` (score by a field through the north wall's
 //!   opening `K` only, as `field` lists them), `history` (flag) and `ahead T` (diversity by class, as
-//!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`).
+//!   `etas::search::Sides`; `reach`, `cper` flights a class, with `slack` and `rfrac`), `route K` (score by the
+//!   field route `K` was found in, as `routes`; `radius`, `by`; with `corridor C`, by true distances within `C`
+//!   blocks of the route and `outside` times them beyond), `waypoint K` (route `K` of `of` routes: its point
+//!   nearest a wall (`byfree`: with the least free space within `pinch` blocks) of those at least `apart` blocks
+//!   from the others, `w`; scored by the free distance through `w` until a move passes within `pass`
+//!   blocks of it, then by the free distance).
+//! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
+//!   (each the shortest under weights raised by `B` within `R` blocks of the routes before it), to
+//!   `runs/beam/routes.json`.
 //!
 //! As of 2026-12-07 (commit after 4606c42), from the 527's door state, margin 0.008, no server legs (as `door`), the
 //! 527's own controls polished the same way reading 115.93:
@@ -31,6 +39,15 @@
 //!   ahead, which are mostly which block of the north wall a coast would hit. Before the wall a flight is in open
 //!   air, so neither descriptor tells an A-bound flight from a C-bound one; what kept A alive under `through` was a
 //!   score that wants A, so its flights line up.
+//! - Alternative routes by the penalty method (`routes`; 2026-12-07): with `radius 8 by 2` the first five cross
+//!   the north wall at slit D, the doorway, C, B and A, no plane picked; at radius 1.5 or 5 they stack up and down
+//!   one tall slit. Turning a route into a beam's score is the hard part. Each route's own penalized field
+//!   (`route K`): 131.9, 121.5, 117.3 (C, against 134 held to C by `through`), 119.6, and no finish through A,
+//!   since the penalties of earlier routes also bend the shared way downstream. A 3-block corridor round each
+//!   route: 123.4 at best. A waypoint at the route's pinch (`waypoint K`): 117.0 through A's route, though its
+//!   waypoint landed past the wall, not at the slit (grid paths hug walls, so the nearest a wall is a corner
+//!   anywhere); by least free space (`byfree`), worse, at the hall's entry where the penalties bent the routes.
+//!   So: unpicked, 117.0-117.3, against 115.37 held to slit A by hand and 115.93 for the 527.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -41,7 +58,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use etas::course::Course;
-use etas::search::{Field, Opts as BeamOpts, Prim, beam};
+use etas::search::{Field, Grid, Opts as BeamOpts, Prim, beam};
 use etas::solve::bounces::{flight, state_at};
 use etas::solve::ddp::{Goal, Opts, Problem, U, X, control, lead_of};
 use etas::solve::gate::Gate;
@@ -208,6 +225,91 @@ fn through(walls: &Walls, keep: usize) -> Walls {
         })
         .collect();
     walls.with_boxes(&shut)
+}
+
+fn grid(walls: &Walls) -> Grid {
+    let g = g2();
+    let lo = walls.lo.map(|v| v as f64);
+    let hi = walls.hi.map(|v| v as f64 + 1.0);
+    Grid::new(walls, lo, hi, CELL, MARGIN, move |p| {
+        -p[1] > g.at && p[0] >= g.lo[0] && p[0] <= g.hi[0] && p[2] >= g.lo[1] && p[2] <= g.hi[1]
+    })
+}
+
+/// Alternative routes from `start` by the penalty method: each route the shortest path under weights raised by
+/// `by` within `radius` blocks of every route before it, with the field it was found in.
+fn routes(
+    walls: &Walls,
+    start: [f64; 3],
+    k: usize,
+    radius: f64,
+    by: f32,
+) -> Vec<(Field, Vec<[f64; 3]>)> {
+    let g = grid(walls);
+    let mut w = vec![1.0f32; g.free.len()];
+    let mut out = Vec::new();
+    for _ in 0..k {
+        let f = g.field(Some(&w));
+        let path = g.path(&f, start);
+        g.penalize(&mut w, &path, radius, by);
+        out.push((f, path));
+    }
+    out
+}
+
+/// A path's length, and where it crosses the north wall (`x`, `y`), if it does.
+fn describe(path: &[[f64; 3]]) -> (f64, Option<[f64; 2]>) {
+    let len = path
+        .windows(2)
+        .map(|w| {
+            (0..3)
+                .map(|i| (w[1][i] - w[0][i]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        })
+        .sum();
+    let cross = path
+        .windows(2)
+        .find(|w| (w[0][2] - WALL_Z) * (w[1][2] - WALL_Z) <= 0.0)
+        .map(|w| [w[0][0], w[0][1]]);
+    (len, cross)
+}
+
+fn list_routes(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
+    let get = |k: &str, d: f64| -> f64 {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let r = reference(dir)?;
+    let walls = walls_for(w, &r);
+    let t0 = Instant::now();
+    let rs = routes(
+        &walls,
+        [r.x[0][0], r.x[0][1], r.x[0][2]],
+        get("k", 8.0) as usize,
+        get("radius", 1.5),
+        get("by", 3.0) as f32,
+    );
+    println!("{} routes in {:.1}s", rs.len(), t0.elapsed().as_secs_f64());
+    let mut json = Vec::new();
+    for (i, (_, p)) in rs.iter().enumerate() {
+        let (len, cross) = describe(p);
+        println!(
+            "route {i}: length {len:.1}, crosses the north wall at {:?}",
+            cross.map(|c| [(c[0] * 10.0).round() / 10.0, (c[1] * 10.0).round() / 10.0])
+        );
+        json.push(p.clone());
+    }
+    std::fs::create_dir_all(dir.join("runs/beam")).map_err(|e| e.to_string())?;
+    std::fs::write(
+        dir.join("runs/beam/routes.json"),
+        serde_json::to_string(&json).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn field(walls: &Walls) -> Field {
@@ -383,6 +485,73 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         .map_or("coarse", |s| s.as_str());
     let r = reference(dir)?;
     let walls = walls_for(w, &r);
+    // `waypoint K`: route K's most distinctive point `w`, the field to it, and the free field
+    let way: Option<([f64; 3], Field, Field, f64)> = match args
+        .iter()
+        .position(|a| a == "waypoint")
+        .and_then(|i| args.get(i + 1))
+    {
+        Some(k) => {
+            let k: usize = k.parse().map_err(|_| "waypoint K")?;
+            let start = [r.x[0][0], r.x[0][1], r.x[0][2]];
+            let n = get("of", 5.0) as usize;
+            let rs = routes(
+                &walls,
+                start,
+                n.max(k + 1),
+                get("radius", 8.0),
+                get("by", 2.0) as f32,
+            );
+            let dist = |a: [f64; 3], b: [f64; 3]| {
+                (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
+            };
+            // the point of route k farthest from every other route
+            let far = |p: [f64; 3]| {
+                rs.iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != k)
+                    .map(|(_, (_, q))| q.iter().map(|&x| dist(p, x)).fold(f64::INFINITY, f64::min))
+                    .fold(f64::INFINITY, f64::min)
+            };
+            // its pinch: of its points at least `apart` blocks from every other route, the one nearest a wall (`byfree`:
+            // with the least free space within `pinch` blocks). why not the farthest? routes spread most in open rooms
+            // past the choice, not where it is made
+            let apart = get("apart", 3.0);
+            let g = grid(&walls);
+            let by_free = args.iter().any(|a| a == "byfree");
+            let key = |p: [f64; 3]| {
+                let pinch = if by_free {
+                    g.free_fraction(p, get("pinch", 2.0))
+                } else {
+                    walls.clearance(p, p).0
+                };
+                (pinch, -far(p))
+            };
+            if std::env::var_os("BEAM_WAY_DEBUG").is_some() {
+                for p in rs[k].1.iter().filter(|p| (p[2] - WALL_Z).abs() < 3.0) {
+                    println!("  {p:?}: far {:.2} free {:.3}", far(*p), key(*p).0);
+                }
+            }
+            let w = rs[k]
+                .1
+                .iter()
+                .copied()
+                .filter(|&p| far(p) >= apart)
+                .min_by(|&a, &b| key(a).partial_cmp(&key(b)).unwrap())
+                .ok_or("route shares every point")?;
+            let free = g.field(None);
+            let to_w = g.field_to(&g.ball(w, 1.0), None);
+            let rest = free.at(w);
+            println!(
+                "waypoint {k}: {:?}, {:.1} from other routes, {rest:.1} from the gate; the door state's distance through it {:.1}",
+                w.map(|v| (v * 10.0).round() / 10.0),
+                far(w),
+                to_w.at(start) + rest
+            );
+            Some((w, to_w, free, rest))
+        }
+        None => None,
+    };
     let f = match args
         .iter()
         .position(|a| a == "through")
@@ -401,7 +570,37 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             );
             f
         }
-        None => field(&walls),
+        None => match args
+            .iter()
+            .position(|a| a == "route")
+            .and_then(|i| args.get(i + 1))
+        {
+            Some(k) => {
+                let k: usize = k.parse().map_err(|_| "route K")?;
+                let start = [r.x[0][0], r.x[0][1], r.x[0][2]];
+                let (f, p) = routes(
+                    &walls,
+                    start,
+                    k + 1,
+                    get("radius", 1.5),
+                    get("by", 3.0) as f32,
+                )
+                .pop()
+                .unwrap();
+                let (len, cross) = describe(&p);
+                println!("route {k}: length {len:.1}, crosses the north wall at {cross:?}");
+                match args.iter().position(|a| a == "corridor") {
+                    // true distances within `corridor` blocks of the route, `outside` times them beyond
+                    Some(_) => grid(&walls).field(Some(&grid(&walls).corridor(
+                        &p,
+                        get("corridor", 3.0),
+                        get("outside", 3.0) as f32,
+                    ))),
+                    None => f,
+                }
+            }
+            None => field(&walls),
+        },
     };
     let o = BeamOpts {
         prims: prims(kind),
@@ -438,9 +637,35 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     // ticks to go. `energy`: the free distance at a fraction `eff` of the speed the flight's energy is worth
     // at the gate's height, `sqrt(s^2 + 2 g (y - 152))`; else at a cruising speed, less a credit for speed
     // toward the gate
-    let score = |x: &X| {
+    let pass = get("pass", 3.0);
+    // passed the waypoint: a leg of the move within `pass` blocks of it
+    let advance = |a: &X, b: &X, phase: u8| -> u8 {
+        match &way {
+            Some((w, ..)) if phase == 0 => {
+                let ab: [f64; 3] = std::array::from_fn(|i| b[i] - a[i]);
+                let l2 = ab.iter().map(|v| v * v).sum::<f64>().max(1e-12);
+                let t = ((0..3).map(|i| (w[i] - a[i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
+                let d = (0..3)
+                    .map(|i| (a[i] + t * ab[i] - w[i]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                u8::from(d < pass)
+            }
+            _ => phase,
+        }
+    };
+    let score = |x: &X, phase: u8| {
         let p = [x[0], x[1], x[2]];
-        let d = f.at(p);
+        let d = match &way {
+            Some((_, to_w, free, rest)) => {
+                if phase == 0 {
+                    to_w.at(p) + rest
+                } else {
+                    free.at(p)
+                }
+            }
+            None => f.at(p),
+        };
         if !d.is_finite() {
             return f64::INFINITY;
         }
@@ -465,6 +690,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         r.pitch,
         &o,
         score,
+        advance,
     );
     let secs = t0.elapsed().as_secs_f64();
     println!(
@@ -474,7 +700,7 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
     for (i, s) in rep.steps.iter().enumerate() {
         if i % 3 == 0 {
             let t = (i + 1) * o.hold;
-            let mine = r.x.get(t).map_or(f64::NAN, &score);
+            let mine = r.x.get(t).map_or(f64::NAN, |x| score(x, 0));
             let [lo, hi] = rep.scores[i];
             // the kept state nearest the 527's, in position and in velocity
             let near = r.x.get(t).map_or((f64::NAN, f64::NAN), |rx| {
@@ -604,6 +830,7 @@ fn main() -> Result<(), String> {
     match args.first().map(|a| a.as_str()) {
         Some("field") => along(dir, &world),
         Some("run") => run(dir, &world, &args[1..]),
+        Some("routes") => list_routes(dir, &world, &args[1..]),
         p => Err(format!("{p:?}?")),
     }
 }

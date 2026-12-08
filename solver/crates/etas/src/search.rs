@@ -6,7 +6,8 @@
 //! through but not how fast or how high it gets there, and DDP under single shooting can't move a flight
 //! between basins: the variety has to come from the seeds (docs/optimizer-failure-modes.md).
 //!
-//! - [`Field`]: the free-space distance to a goal, by Dijkstra over a voxel grid
+//! - [`Grid`], [`Field`]: the free-space distance to a goal, by Dijkstra over a voxel grid, and alternative routes
+//!   by penalizing the cells near the routes found before
 //! - [`beam`]: the beam over control primitives, a yaw rate held while pitch goes to a target
 //! - [`Sides`]: a flight's class by which side of each nearby box it passes, for the beam's diversity
 
@@ -23,13 +24,246 @@ use crate::solve::ddp::{U, X, control, lead_of, step};
 use crate::solve::gate::Gate;
 use crate::solve::walls::Walls;
 
-/// The shortest free path from each cell of a grid to a goal, through cells where the gliding box (feet at
-/// the cell's point) clears every wall by `margin`.
+/// The free cells of a voxel grid, where the gliding box (feet at the cell's point) clears every wall by
+/// `margin`, and the goal's cells: what [`Field`]s are computed over.
+pub struct Grid {
+    pub lo: [f64; 3],
+    pub h: f64,
+    pub dims: [usize; 3],
+    pub free: Vec<bool>,
+    goal: Vec<bool>,
+}
+
+/// The 26 neighbor offsets and their lengths in cells.
+fn neighbors() -> Vec<([i64; 3], f32)> {
+    let mut steps = Vec::new();
+    for dz in -1i64..=1 {
+        for dy in -1i64..=1 {
+            for dx in -1i64..=1 {
+                if (dx, dy, dz) != (0, 0, 0) {
+                    steps.push(([dx, dy, dz], ((dx * dx + dy * dy + dz * dz) as f32).sqrt()));
+                }
+            }
+        }
+    }
+    steps
+}
+
+impl Grid {
+    pub fn new(
+        walls: &Walls,
+        lo: [f64; 3],
+        hi: [f64; 3],
+        h: f64,
+        margin: f64,
+        goal: impl Fn([f64; 3]) -> bool + Sync,
+    ) -> Grid {
+        let dims: [usize; 3] = std::array::from_fn(|i| ((hi[i] - lo[i]) / h).floor() as usize + 1);
+        let n = dims[0] * dims[1] * dims[2];
+        let mut g = Grid {
+            lo,
+            h,
+            dims,
+            free: vec![],
+            goal: vec![],
+        };
+        let free: Vec<bool> = (0..n)
+            .into_par_iter()
+            .map(|k| {
+                let p = g.point(k);
+                walls.covers(p) && walls.clearance(p, p).0 >= margin
+            })
+            .collect();
+        let goal = (0..n)
+            .into_par_iter()
+            .map(|k| free[k] && goal(g.point(k)))
+            .collect();
+        g.free = free;
+        g.goal = goal;
+        g
+    }
+
+    fn cell(&self, k: usize) -> [usize; 3] {
+        [
+            k % self.dims[0],
+            (k / self.dims[0]) % self.dims[1],
+            k / (self.dims[0] * self.dims[1]),
+        ]
+    }
+
+    fn point(&self, k: usize) -> [f64; 3] {
+        let c = self.cell(k);
+        std::array::from_fn(|i| self.lo[i] + c[i] as f64 * self.h)
+    }
+
+    fn index(&self, c: [usize; 3]) -> usize {
+        (c[2] * self.dims[1] + c[1]) * self.dims[0] + c[0]
+    }
+
+    /// The neighbor of cell `k` by offset `s`, if on the grid.
+    fn step(&self, k: usize, s: [i64; 3]) -> Option<usize> {
+        let c = self.cell(k);
+        let m: [i64; 3] = std::array::from_fn(|i| c[i] as i64 + s[i]);
+        if (0..3).any(|i| m[i] < 0 || m[i] >= self.dims[i] as i64) {
+            return None;
+        }
+        Some(self.index(std::array::from_fn(|i| m[i] as usize)))
+    }
+
+    /// The least cost from each cell to the goal, by Dijkstra over 26 neighbors through free cells, a step
+    /// costing its length times the mean of its ends' `weight` (1 with none). why not exact? the grid's paths
+    /// run up to 8% long off its diagonals, which a heuristic tolerates.
+    pub fn field(&self, weight: Option<&[f32]>) -> Field {
+        self.field_to(&self.goal, weight)
+    }
+
+    /// [`Grid::field`] to the cells of `goal` instead of the grid's own.
+    pub fn field_to(&self, goal: &[bool], weight: Option<&[f32]>) -> Field {
+        let n = self.free.len();
+        let w = |k: usize| weight.map_or(1.0, |w| w[k]);
+        let mut d = vec![f32::INFINITY; n];
+        let mut heap = BinaryHeap::new();
+        for k in 0..n {
+            if goal[k] && self.free[k] {
+                d[k] = 0.0;
+                heap.push(Reverse((0u32, k as u32)));
+            }
+        }
+        let steps = neighbors();
+        while let Some(Reverse((dk, k))) = heap.pop() {
+            let k = k as usize;
+            let dk = f32::from_bits(dk);
+            if dk > d[k] {
+                continue;
+            }
+            for (s, len) in &steps {
+                // why both ends free? a diagonal past a wall's corner would cut through it
+                let Some(j) = self.step(k, *s).filter(|&j| self.free[j]) else {
+                    continue;
+                };
+                let nd = dk + len * self.h as f32 * 0.5 * (w(k) + w(j));
+                if nd < d[j] {
+                    d[j] = nd;
+                    // why bits? nonnegative floats order as their bits do
+                    heap.push(Reverse((nd.to_bits(), j as u32)));
+                }
+            }
+        }
+        Field {
+            lo: self.lo,
+            h: self.h,
+            dims: self.dims,
+            d,
+        }
+    }
+
+    /// The path down `f` from the free cell nearest `p` to the goal, by steepest descent over neighbors.
+    pub fn path(&self, f: &Field, p: [f64; 3]) -> Vec<[f64; 3]> {
+        let c: [usize; 3] = std::array::from_fn(|i| {
+            (((p[i] - self.lo[i]) / self.h).round().max(0.0) as usize).min(self.dims[i] - 1)
+        });
+        let start = self.index(c);
+        let steps = neighbors();
+        // the finite cell nearest the start, within two cells
+        let mut k = std::iter::once(start)
+            .chain(steps.iter().filter_map(|(s, _)| self.step(start, *s)))
+            .chain(
+                steps
+                    .iter()
+                    .filter_map(|(s, _)| self.step(start, [2 * s[0], 2 * s[1], 2 * s[2]])),
+            )
+            .find(|&j| f.d[j].is_finite());
+        let mut out = Vec::new();
+        while let Some(j) = k {
+            out.push(self.point(j));
+            if self.goal[j] {
+                break;
+            }
+            k = steps
+                .iter()
+                .filter_map(|(s, _)| self.step(j, *s))
+                .filter(|&m| f.d[m] < f.d[j])
+                .min_by(|&a, &b| f.d[a].total_cmp(&f.d[b]));
+        }
+        out
+    }
+
+    /// The fraction of cells within `radius` blocks of `p` that are free: low in a slit, about half beside a
+    /// flat wall.
+    pub fn free_fraction(&self, p: [f64; 3], radius: f64) -> f64 {
+        let r = (radius / self.h).ceil() as i64;
+        let c: [i64; 3] = std::array::from_fn(|i| ((p[i] - self.lo[i]) / self.h).round() as i64);
+        let (mut free, mut all) = (0usize, 0usize);
+        for dz in -r..=r {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    let m = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    if (0..3).any(|i| m[i] < 0 || m[i] >= self.dims[i] as i64)
+                        || ((dx * dx + dy * dy + dz * dz) as f64).sqrt() * self.h > radius
+                    {
+                        continue;
+                    }
+                    all += 1;
+                    free +=
+                        usize::from(self.free[self.index(std::array::from_fn(|i| m[i] as usize))]);
+                }
+            }
+        }
+        free as f64 / all.max(1) as f64
+    }
+
+    /// The cells within `radius` blocks of `p`.
+    pub fn ball(&self, p: [f64; 3], radius: f64) -> Vec<bool> {
+        let mut w = vec![0.0f32; self.free.len()];
+        self.penalize(&mut w, &[p], radius, 1.0);
+        w.iter().map(|&v| v > 0.0).collect()
+    }
+
+    /// Weights for a field held near `path`: 1 within `radius` blocks of it, `outside` elsewhere. why not the
+    /// penalized field a route was found in? that one also carries every earlier route's penalty downstream, where
+    /// routes share the way, and steers a beam into detours it can't fly.
+    pub fn corridor(&self, path: &[[f64; 3]], radius: f64, outside: f32) -> Vec<f32> {
+        let mut w = vec![0.0f32; self.free.len()];
+        self.penalize(&mut w, path, radius, 1.0);
+        w.iter()
+            .map(|&v| if v > 0.0 { 1.0 } else { outside })
+            .collect()
+    }
+
+    /// Add `by` to `weight` at every cell within `radius` blocks of a point of `path`, once per cell.
+    pub fn penalize(&self, weight: &mut [f32], path: &[[f64; 3]], radius: f64, by: f32) {
+        let r = (radius / self.h).ceil() as i64;
+        let mut hit = std::collections::HashSet::new();
+        for p in path {
+            let c: [i64; 3] =
+                std::array::from_fn(|i| ((p[i] - self.lo[i]) / self.h).round() as i64);
+            for dz in -r..=r {
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        let m = [c[0] + dx, c[1] + dy, c[2] + dz];
+                        if (0..3).any(|i| m[i] < 0 || m[i] >= self.dims[i] as i64) {
+                            continue;
+                        }
+                        if ((dx * dx + dy * dy + dz * dz) as f64).sqrt() * self.h > radius {
+                            continue;
+                        }
+                        hit.insert(self.index(std::array::from_fn(|i| m[i] as usize)));
+                    }
+                }
+            }
+        }
+        for k in hit {
+            weight[k] += by;
+        }
+    }
+}
+
+/// The least cost from each cell of a [`Grid`] to its goal.
 pub struct Field {
     pub lo: [f64; 3],
     pub h: f64,
     pub dims: [usize; 3],
-    /// Blocks; infinite in a wall or where the goal can't be reached.
+    /// Blocks (weighted); infinite in a wall or where the goal can't be reached.
     pub d: Vec<f32>,
 }
 
@@ -38,8 +272,7 @@ impl Field {
         (c[2] * self.dims[1] + c[1]) * self.dims[0] + c[0]
     }
 
-    /// By Dijkstra over 26 neighbors, Euclidean steps. why not exact? the grid's paths run up to 8% long
-    /// off its diagonals, which a heuristic tolerates.
+    /// The free distance: [`Grid::field`] unweighted.
     pub fn geodesic(
         walls: &Walls,
         lo: [f64; 3],
@@ -48,72 +281,7 @@ impl Field {
         margin: f64,
         goal: impl Fn([f64; 3]) -> bool + Sync,
     ) -> Field {
-        let dims: [usize; 3] = std::array::from_fn(|i| ((hi[i] - lo[i]) / h).floor() as usize + 1);
-        let n = dims[0] * dims[1] * dims[2];
-        let point = |k: usize| -> [f64; 3] {
-            let c = [
-                k % dims[0],
-                (k / dims[0]) % dims[1],
-                k / (dims[0] * dims[1]),
-            ];
-            std::array::from_fn(|i| lo[i] + c[i] as f64 * h)
-        };
-        let free: Vec<bool> = (0..n)
-            .into_par_iter()
-            .map(|k| {
-                let p = point(k);
-                walls.covers(p) && walls.clearance(p, p).0 >= margin
-            })
-            .collect();
-        let mut d = vec![f32::INFINITY; n];
-        let mut heap = BinaryHeap::new();
-        for k in 0..n {
-            if free[k] && goal(point(k)) {
-                d[k] = 0.0;
-                heap.push(Reverse((0u32, k as u32)));
-            }
-        }
-        let mut steps = Vec::new();
-        for dz in -1i64..=1 {
-            for dy in -1i64..=1 {
-                for dx in -1i64..=1 {
-                    if (dx, dy, dz) != (0, 0, 0) {
-                        let len = ((dx * dx + dy * dy + dz * dz) as f64).sqrt() * h;
-                        steps.push(([dx, dy, dz], len as f32));
-                    }
-                }
-            }
-        }
-        while let Some(Reverse((dk, k))) = heap.pop() {
-            let k = k as usize;
-            let dk = f32::from_bits(dk);
-            if dk > d[k] {
-                continue;
-            }
-            let c = [
-                k % dims[0],
-                (k / dims[0]) % dims[1],
-                k / (dims[0] * dims[1]),
-            ];
-            for (s, len) in &steps {
-                let m: [i64; 3] = std::array::from_fn(|i| c[i] as i64 + s[i]);
-                if (0..3).any(|i| m[i] < 0 || m[i] >= dims[i] as i64) {
-                    continue;
-                }
-                let j = ((m[2] as usize * dims[1]) + m[1] as usize) * dims[0] + m[0] as usize;
-                // why both ends free? a diagonal past a wall's corner would cut through it
-                if !free[j] {
-                    continue;
-                }
-                let nd = dk + len;
-                if nd < d[j] {
-                    d[j] = nd;
-                    // why bits? nonnegative floats order as their bits do
-                    heap.push(Reverse((nd.to_bits(), j as u32)));
-                }
-            }
-        }
-        Field { lo, h, dims, d }
+        Grid::new(walls, lo, hi, h, margin, goal).field(None)
     }
 
     /// At `p`: trilinear over the corners that are finite, each read plus its distance to `p`; infinite with
@@ -314,6 +482,8 @@ struct Node {
     yaw: f64,
     pitch: f64,
     score: f64,
+    /// The caller's phase: see [`beam`]'s `advance`.
+    phase: u8,
     parent: u32,
     /// The controls of the last step, `(lead, pitch)` radians.
     u: Vec<U>,
@@ -365,7 +535,8 @@ enum Kid {
 }
 
 /// The beam from `x0` (looking `yaw`, `pitch` degrees) to `gate`. `score` ranks flights at equal ticks: an
-/// estimate of the ticks still to go.
+/// estimate of the ticks still to go, given the flight's phase. `advance` updates a flight's phase each tick from
+/// its move (`from`, `to`): a waypoint passed, say. Phases start at 0.
 #[allow(clippy::too_many_arguments)]
 pub fn beam(
     k: &Generic,
@@ -375,8 +546,10 @@ pub fn beam(
     yaw: f64,
     pitch: f64,
     o: &Opts,
-    score: impl Fn(&X) -> f64 + Sync,
+    score: impl Fn(&X, u8) -> f64 + Sync,
+    advance: impl Fn(&X, &X, u8) -> u8 + Sync,
 ) -> Report {
+    let advance = &advance;
     let score = &score;
     let past = &past_of(gate);
     let normal = gate.normal();
@@ -384,7 +557,8 @@ pub fn beam(
         x: x0,
         yaw,
         pitch,
-        score: score(&x0),
+        score: score(&x0, 0),
+        phase: 0,
         parent: 0,
         u: vec![],
         sides: Arc::new(SideMap::new()),
@@ -415,6 +589,7 @@ pub fn beam(
                     let mut u = Vec::with_capacity(o.hold);
                     let mut delta = SideMap::new();
                     let mut hash = n.hash;
+                    let mut phase = n.phase;
                     for i in 0..o.hold {
                         yaw += p.rate;
                         pitch += (p.pitch - pitch).clamp(-o.pitch_step, o.pitch_step);
@@ -441,9 +616,10 @@ pub fn beam(
                             let value = (t + i + 1) as f64 - past(&nx) / rate.max(0.05);
                             return Some(Kid::Done(value, pi as u32, u, hash));
                         }
+                        phase = advance(&x, &nx, phase);
                         x = nx;
                     }
-                    let s = score(&x);
+                    let s = score(&x, phase);
                     if !s.is_finite() {
                         return None;
                     }
@@ -459,6 +635,7 @@ pub fn beam(
                         yaw,
                         pitch,
                         score: s,
+                        phase,
                         parent: pi as u32,
                         u,
                         sides: n.sides.clone(),
