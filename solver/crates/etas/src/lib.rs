@@ -17,6 +17,7 @@ pub mod draw;
 pub mod plan;
 pub mod record;
 pub mod server;
+pub mod search;
 pub mod solve;
 pub mod state;
 pub mod tape;
