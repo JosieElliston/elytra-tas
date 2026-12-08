@@ -16,7 +16,9 @@
 //!   nearest a wall (`byfree`: with the least free space within `pinch` blocks) of those at least `apart` blocks
 //!   from the others, `w`; scored by the free distance through `w` until a move passes within `pass`
 //!   blocks of it, then by the free distance), `via X Y Z` (repeatable: hand-placed waypoints, passed in order,
-//!   scored likewise).
+//!   scored likewise), `taut K` with `follow M` (follow route `K` of `runs/beam/taut.json`: `corners`, its corners as
+//!   waypoints, one within `gap` blocks of the last kept left out; `needed`, only the corners the free descent from
+//!   the last waypoint misses by `pass`; `corridor`, as `route`'s `corridor`).
 //! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
 //!   (each the shortest under weights raised by `B` within `R` blocks of the routes before it), to
 //!   `runs/beam/routes.json`.
@@ -67,6 +69,12 @@
 //!   again, even with 5 times the rounds, they move under 0.1 and stay the same route), so the 51 are real minima:
 //!   choices multiply, one per window, per side of a structure in the shaft, per side of a lantern. Length doesn't
 //!   rank flights: A is the slowest to walk and the fastest to fly (114.77 above).
+//! - Following a taut route (`taut K follow M`, routes of e424792's run, `energy prims fine polish 12`; best
+//!   polished): through A, corners 116.34 (the beam nearly dies: 419 finishes), corridor 115.39, needed (4
+//!   waypoints) 115.06; B 115.66, 116.10, 115.67; D 141.5, 136.7, 142.8; the doorway 130.9, 129.2, 130.8 (against
+//!   140.9 by `through`). None beats one hand waypoint at the window (A 114.77, B 115.07), and through D all lose
+//!   to the open beam (127): a route helps only at its choices, and its corners also pin a height the flight
+//!   would rather pick.
 //!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
@@ -790,6 +798,37 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         }
         None => None,
     };
+    // `taut K`: route K of `runs/beam/taut.json`, to follow by its corners (`follow corners`) or in a corridor
+    // round it (`follow corridor`)
+    let followed: Option<Vec<[f64; 3]>> = match args
+        .iter()
+        .position(|a| a == "taut")
+        .and_then(|i| args.get(i + 1))
+    {
+        Some(k) => {
+            let k: usize = k.parse().map_err(|_| "taut K")?;
+            let rs: Vec<serde_json::Value> = serde_json::from_str(
+                &std::fs::read_to_string(dir.join("runs/beam/taut.json"))
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            let p: Vec<[f64; 3]> =
+                serde_json::from_value(rs.get(k).ok_or("no such taut route")?["path"].clone())
+                    .map_err(|e| e.to_string())?;
+            println!(
+                "taut {k}: length {:.1}, opening {:?}",
+                taut::length(&p),
+                opening_of(&openings(&walls), &p)
+            );
+            Some(p)
+        }
+        None => None,
+    };
+    let follow = args
+        .iter()
+        .position(|a| a == "follow")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| s.as_str());
     let f = match args
         .iter()
         .position(|a| a == "through")
@@ -837,7 +876,26 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
                     None => f,
                 }
             }
-            None => field(&walls),
+            None => match (&followed, follow) {
+                // true distances within `corridor` blocks of the path, `outside` times them beyond
+                (Some(p), Some("corridor")) => {
+                    let g = grid(&walls);
+                    let dense = taut::resample(p, (taut::length(p) / 0.5).ceil() as usize + 1);
+                    let f = g.field(Some(&g.corridor(
+                        &dense,
+                        get("corridor", 3.0),
+                        get("outside", 3.0) as f32,
+                    )));
+                    println!(
+                        "corridor {} outside {}: the door state's distance {:.1}",
+                        get("corridor", 3.0),
+                        get("outside", 3.0),
+                        f.at(p[0])
+                    );
+                    f
+                }
+                _ => field(&walls),
+            },
         },
     };
     let o = BeamOpts {
@@ -889,11 +947,47 @@ fn run(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
             Ok([v[0], v[1], v[2]])
         })
         .collect::<Result<_, _>>()?;
+    // `follow corners`: the followed path's corners, a corner within `gap` blocks of the one kept before it left out
+    let mut hand = hand;
+    if let (Some(p), Some("corners")) = (&followed, follow) {
+        let gap = get("gap", 3.0);
+        for &c in &p[1..p.len() - 1] {
+            let last = hand.last().copied().unwrap_or(p[0]);
+            if (0..3).map(|i| (c[i] - last[i]).powi(2)).sum::<f64>().sqrt() >= gap {
+                hand.push(c);
+            }
+        }
+        println!("follow corners: {} of {} as waypoints", hand.len(), p.len() - 2);
+    }
+    // `follow needed`: only the corners the free field would miss: in order, a corner is kept if the free descent
+    // from the waypoint kept before it (the start, first) passes no nearer than `pass` blocks. why? off its
+    // choices a route is best flown by the free field, as one hand-placed waypoint at the window shows
+    if let (Some(p), Some("needed")) = (&followed, follow) {
+        let g = grid(&walls);
+        let free = g.field(None);
+        let pass = get("pass", 3.0);
+        let near = |path: &[[f64; 3]], c: [f64; 3]| {
+            path.windows(2).any(|w| {
+                let ab: [f64; 3] = std::array::from_fn(|i| w[1][i] - w[0][i]);
+                let l2 = ab.iter().map(|v| v * v).sum::<f64>().max(1e-12);
+                let t = ((0..3).map(|i| (c[i] - w[0][i]) * ab[i]).sum::<f64>() / l2).clamp(0.0, 1.0);
+                (0..3).map(|i| (w[0][i] + t * ab[i] - c[i]).powi(2)).sum::<f64>().sqrt() < pass
+            })
+        };
+        let mut down = g.path(&free, p[0]);
+        for &c in &p[1..p.len() - 1] {
+            if !near(&down, c) {
+                hand.push(c);
+                down = g.path(&free, c);
+            }
+        }
+        println!("follow needed: {} of {} corners as waypoints", hand.len(), p.len() - 2);
+    }
     let (ways, after): (Vec<Waypoint>, Option<Field>) = if !hand.is_empty() {
         let g = grid(&walls);
         let free = g.field(None);
         let to: Vec<Field> = hand
-            .iter()
+            .par_iter()
             .map(|&w| g.field_to(&g.ball(w, 1.0), None))
             .collect();
         let mut rest = vec![free.at(*hand.last().unwrap()); hand.len()];
