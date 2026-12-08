@@ -10,6 +10,8 @@
 //!   by penalizing the cells near the routes found before
 //! - [`beam`]: the beam over control primitives, a yaw rate held while pitch goes to a target
 //! - [`Sides`]: a flight's class by which side of each nearby box it passes, for the beam's diversity
+//! - [`taut`]: routes in position space, grid paths under random weights pulled taut and merged, for placing
+//!   waypoints
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -23,6 +25,8 @@ use world::Aabb;
 use crate::solve::ddp::{U, X, control, lead_of, step};
 use crate::solve::gate::Gate;
 use crate::solve::walls::Walls;
+
+pub mod taut;
 
 /// The free cells of a voxel grid, where the gliding box (feet at the cell's point) clears every wall by
 /// `margin`, and the goal's cells: what [`Field`]s are computed over.

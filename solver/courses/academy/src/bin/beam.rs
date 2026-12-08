@@ -20,6 +20,12 @@
 //! - `routes [k K] [radius R] [by B]`: `K` alternative free routes from the door state by the penalty method
 //!   (each the shortest under weights raised by `B` within `R` blocks of the routes before it), to
 //!   `runs/beam/routes.json`.
+//! - `taut [key value]... [view]`: routes in position space by `etas::search::taut`: grid paths from the door
+//!   state under random weights, pulled taut, merged unless an obstacle at least `width` blocks wide lies between
+//!   them; to `runs/beam/taut.json`, listed with the north wall's opening each passes (as `field` numbers them).
+//!   Keys: `samples`, `sigma`, `scale`, `seed`, `margin`, `width`, `rounds`, `sweeps`. With `view`, the shortest
+//!   through each opening drawn over the world, `runs/beam/taut_*.png`.
+//! - `between I J`: how wide an obstacle lies between routes `I` and `J` of `runs/beam/taut.json`.
 //!
 //! As of 2026-12-07 (commit after 4606c42), from the 527's door state, margin 0.008, no server legs (as `door`), the
 //! 527's own controls polished the same way reading 115.93:
@@ -55,6 +61,13 @@
 //!   (`via -43 190 100.5`) polishes to 114.77-115.14, via B's (`-38 190 100.5`) 115.07-115.29, via C's (`-15 194
 //!   100.5`) 139.5: better than `through` (115.37, 116.7), since past the waypoint the score is the free field.
 //!
+//! - Taut routes (`taut`, 2026-12-07; defaults: 64 samples, sigma 1, scale 6, margin 0.05, width 2): 51 routes in
+//!   about 65 s, through every opening of the north wall: D (opening 11) 10 of them, shortest 202.1 blocks; C (10)
+//!   14, 202.6; the doorway (8) 12, 203.7; B (5) 10, 209.6; A (4) 5, 210.6. Pulling taut has converged (pulled
+//!   again, even with 5 times the rounds, they move under 0.1 and stay the same route), so the 51 are real minima:
+//!   choices multiply, one per window, per side of a structure in the shaft, per side of a lantern. Length doesn't
+//!   rank flights: A is the slowest to walk and the fastest to fly (114.77 above).
+//!
 //! `cargo run --release -p academy --bin beam -- PHASE`
 
 use std::path::Path;
@@ -64,7 +77,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use etas::course::Course;
-use etas::search::{Field, Grid, Opts as BeamOpts, Prim, beam};
+use etas::search::{Field, Grid, Opts as BeamOpts, Prim, beam, taut};
 use etas::solve::bounces::{flight, state_at};
 use etas::solve::ddp::{Goal, Opts, Problem, U, X, control, lead_of};
 use etas::solve::gate::Gate;
@@ -277,7 +290,13 @@ fn describe(path: &[[f64; 3]]) -> (f64, Option<[f64; 2]>) {
     let cross = path
         .windows(2)
         .find(|w| (w[0][2] - WALL_Z) * (w[1][2] - WALL_Z) <= 0.0)
-        .map(|w| [w[0][0], w[0][1]]);
+        .map(|w| {
+            let t = (WALL_Z - w[0][2]) / (w[1][2] - w[0][2]).min(-1e-12);
+            [
+                w[0][0] + t * (w[1][0] - w[0][0]),
+                w[0][1] + t * (w[1][1] - w[0][1]),
+            ]
+        });
     (len, cross)
 }
 
@@ -315,6 +334,216 @@ fn list_routes(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
         serde_json::to_string(&json).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The lower bound on the distance from `p` to `g2`'s goal (below its plane, in its window), for A*.
+fn to_g2(p: [f64; 3]) -> f64 {
+    let g = g2();
+    let out = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+    let d = [
+        out(p[0], g.lo[0], g.hi[0]),
+        (p[1] + g.at).max(0.0),
+        out(p[2], g.lo[1], g.hi[1]),
+    ];
+    d.iter().map(|v| v * v).sum::<f64>().sqrt()
+}
+
+/// Where a taut route's last point slides to: the point of `g2`'s plane, in its window, nearest the point
+/// before it.
+fn onto_g2(prev: [f64; 3], _last: [f64; 3]) -> [f64; 3] {
+    let g = g2();
+    [
+        prev[0].clamp(g.lo[0], g.hi[0]),
+        -g.at - 0.01,
+        prev[2].clamp(g.lo[1], g.hi[1]),
+    ]
+}
+
+fn list_taut(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
+    let get = |k: &str, d: f64| -> f64 {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let d = taut::Opts::default();
+    let o = taut::Opts {
+        samples: get("samples", d.samples as f64) as usize,
+        sigma: get("sigma", d.sigma),
+        scale: get("scale", d.scale),
+        seed: get("seed", d.seed as f64) as u64,
+        margin: get("margin", d.margin),
+        rounds: get("rounds", d.rounds as f64) as usize,
+        width: get("width", d.width),
+        sweeps: get("sweeps", d.sweeps as f64) as usize,
+        ..d
+    };
+    let r = reference(dir)?;
+    let walls = walls_for(w, &r);
+    let t0 = Instant::now();
+    // at the taut margin, so a grid path's points start clear of it
+    let gate = g2();
+    let g = Grid::new(
+        &walls,
+        walls.lo.map(|v| v as f64),
+        walls.hi.map(|v| v as f64 + 1.0),
+        CELL,
+        o.margin,
+        move |p| -p[1] > gate.at && gate.in_window(&[p[0], p[1], p[2], 0.0, 0.0, 0.0]),
+    );
+    let start = [r.x[0][0], r.x[0][1], r.x[0][2]];
+    let rs = taut::routes(&g, &walls, start, &o, to_g2, onto_g2);
+    println!(
+        "{} routes from {} samples in {:.1}s",
+        rs.len(),
+        o.samples,
+        t0.elapsed().as_secs_f64()
+    );
+    let holes = openings(&walls);
+    let through: Vec<Option<usize>> = rs.iter().map(|r| opening_of(&holes, &r.path)).collect();
+    for (i, route) in rs.iter().enumerate() {
+        let (_, cross) = describe(&route.path);
+        let (grid_len, _) = describe(&route.grid);
+        println!(
+            "route {i}: length {:.1} (grid {grid_len:.1}), {} samples, {} corners, clearance {:.3}, opening {:?} at {:?}",
+            route.length,
+            route.count,
+            route.path.len() - 2,
+            route.clearance,
+            through[i],
+            cross.map(|c| [(c[0] * 10.0).round() / 10.0, (c[1] * 10.0).round() / 10.0])
+        );
+    }
+    std::fs::create_dir_all(dir.join("runs/beam")).map_err(|e| e.to_string())?;
+    std::fs::write(
+        dir.join("runs/beam/taut.json"),
+        serde_json::to_string(&rs).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    if args.iter().any(|a| a == "view") {
+        // the shortest through each opening, then the shortest of the rest
+        let mut pick: Vec<usize> = Vec::new();
+        for (i, t) in through.iter().enumerate() {
+            if !pick.iter().any(|&j| through[j] == *t) {
+                pick.push(i);
+            }
+        }
+        let rest: Vec<usize> = (0..rs.len()).filter(|i| !pick.contains(i)).collect();
+        pick.extend(rest);
+        pick.truncate(6);
+        pick.sort();
+        let shown: Vec<(usize, &taut::Route)> = pick.iter().map(|&i| (i, &rs[i])).collect();
+        draw_taut(dir, w, &shown, &through)?;
+    }
+    Ok(())
+}
+
+/// Which of `holes` (as `openings`, the first, the whole plane round the wall, left out) `path` crosses the north
+/// wall through.
+fn opening_of(holes: &[Opening], path: &[[f64; 3]]) -> Option<usize> {
+    let (_, cross) = describe(path);
+    let c = cross?;
+    holes.iter().enumerate().skip(1).find_map(|(k, h)| {
+        let b = h.bounds;
+        (c[0] >= b[0] - 1.0 && c[0] <= b[2] + 1.0 && c[1] >= b[1] - 1.0 && c[1] <= b[3] + 1.0)
+            .then_some(k)
+    })
+}
+
+/// Routes over the world (at most 6, as `(index, route)`), to `runs/beam/taut_*.png`: from above, from the
+/// south, the north wall's slab from the south, and from above and behind.
+fn draw_taut(
+    dir: &Path,
+    w: &World,
+    rs: &[(usize, &taut::Route)],
+    through: &[Option<usize>],
+) -> Result<(), String> {
+    use view::{Camera, Marker, Scene, Stroke, WorldStyle, color, tools};
+    let scene = Scene::new(w)?;
+    let pts: Vec<[f64; 3]> = rs.iter().flat_map(|r| r.1.path.clone()).collect();
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in &pts {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i] - 3.0);
+            hi[i] = hi[i].max(p[i] + 3.0);
+        }
+    }
+    let names: Vec<String> = rs
+        .iter()
+        .map(|(i, r)| {
+            let hole = through[*i].map_or("?".to_string(), |k| k.to_string());
+            format!("{i}: {:.1}, opening {hole} ({}x)", r.length, r.count)
+        })
+        .collect();
+    let keys: Vec<(&str, view::Color)> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.as_str(), color::series(i)))
+        .collect();
+    let views = [
+        (
+            "top",
+            Camera::top(&[lo, hi]),
+            WorldStyle::new().inside(lo, hi),
+        ),
+        (
+            "south",
+            Camera::side(&[lo, hi], 180.0),
+            WorldStyle::new().inside(lo, hi),
+        ),
+        (
+            "wall",
+            Camera::side(&[lo, hi], 180.0),
+            WorldStyle::new().slice(2, WALL_Z - 1.0, WALL_Z + 1.0),
+        ),
+        (
+            "orbit",
+            Camera::fit(&[lo, hi]).perspective(),
+            WorldStyle::new().inside(lo, hi),
+        ),
+    ];
+    for (name, cam, style) in views {
+        let mut f = scene.frame(&cam, 1500, 1100);
+        f.style(style);
+        for (i, (_, r)) in rs.iter().enumerate().rev() {
+            let c = color::series(i);
+            f.polyline(&r.path, Stroke::new(c, 2.5).occluded(0.6));
+            for p in &r.path[1..r.path.len() - 1] {
+                f.point(*p, Marker::circle(c, 5.0).occluded(0.6));
+            }
+        }
+        f.point(pts[0], Marker::circle(color::WHITE, 10.0));
+        tools::rulers(&mut f);
+        tools::compass(&mut f, None);
+        tools::legend(&mut f, &keys);
+        tools::title(&mut f, &format!("taut routes door to g2, from {name}"));
+        f.finish()
+            .save(dir.join(format!("runs/beam/taut_{name}.png")))?;
+    }
+    Ok(())
+}
+
+/// `between I J`: how wide an obstacle lies between routes `I` and `J` of `runs/beam/taut.json`.
+fn between(dir: &Path, w: &World, args: &[String]) -> Result<(), String> {
+    let r = reference(dir)?;
+    let walls = walls_for(w, &r);
+    let rs: Vec<serde_json::Value> = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("runs/beam/taut.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let path = |k: &String| -> Result<Vec<[f64; 3]>, String> {
+        let k: usize = k.parse().map_err(|_| "between I J")?;
+        serde_json::from_value(rs.get(k).ok_or("no such route")?["path"].clone())
+            .map_err(|e| e.to_string())
+    };
+    let (a, b) = (
+        path(args.first().ok_or("between I J")?)?,
+        path(args.get(1).ok_or("between I J")?)?,
+    );
+    println!("{:.2}", taut::between(&walls, &a, &b));
     Ok(())
 }
 
@@ -877,6 +1106,8 @@ fn main() -> Result<(), String> {
         Some("field") => along(dir, &world),
         Some("run") => run(dir, &world, &args[1..]),
         Some("routes") => list_routes(dir, &world, &args[1..]),
+        Some("taut") => list_taut(dir, &world, &args[1..]),
+        Some("between") => between(dir, &world, &args[1..]),
         p => Err(format!("{p:?}?")),
     }
 }
