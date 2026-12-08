@@ -48,6 +48,8 @@ Using the tools:
   tapes and worlds, fitting courses
 - [minescript/README.md](minescript/README.md): the older in-game scripts, mostly superseded
   by the mod
+- [docs/optimizer-failure-modes.md](docs/optimizer-failure-modes.md): telling optimizer
+  artifacts from real features in a plan's pitch and yaw, and the experiments that tell them apart
 
 Project notes: [TODO.md](TODO.md), and [PAPERCUTS.md](PAPERCUTS.md) for friction and missing
 tools met along the way.

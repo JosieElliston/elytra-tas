@@ -170,6 +170,9 @@ pub struct Opts {
     /// Hold every tick clear under each of these `ghost::relaxed_move` weights at once, in place of `relax`: each leg reads its
     /// worst. why? a plan clear this way has lines of both kinds, so it needs no carrying back to the L. Not physics either.
     pub joint: Option<Arc<Vec<[f64; 2]>>>,
+    /// Least pitch, degrees, per tick from `x0`, over the kernel's own; past the end, the kernel's. why? to ask
+    /// whether a stretch needs to look up (pitch under 0): solve it with this at 0 and compare.
+    pub pitch_lo: Option<Arc<Vec<f64>>>,
 }
 
 impl Default for Opts {
@@ -178,6 +181,7 @@ impl Default for Opts {
             defects: None,
             relax: None,
             joint: None,
+            pitch_lo: None,
             margin: 0.02,
             c0: 100.0,
             grow: 10.0,
@@ -485,11 +489,29 @@ pub fn control(lead: f64, pitch_deg: f64) -> U {
     [lead, pitch_deg.clamp(PITCH_MIN, PITCH_MAX) * D2R]
 }
 
-fn clamp_pitch(u: &mut U) {
-    u[1] = u[1].clamp(PITCH_MIN * D2R, PITCH_MAX * D2R);
+/// `ETAS_DDP_TRACE=1`: print each DDP iteration's line search to stderr.
+fn trace() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("ETAS_DDP_TRACE").is_some())
 }
 
 impl<'a> Problem<'a> {
+    /// Tick `k`'s pitch bounds, radians.
+    fn pitch_bounds(&self, k: usize) -> (f64, f64) {
+        let lo = self
+            .opts
+            .pitch_lo
+            .as_ref()
+            .and_then(|v| v.get(k))
+            .map_or(PITCH_MIN, |&p| p.max(PITCH_MIN));
+        (lo * D2R, PITCH_MAX * D2R)
+    }
+
+    fn clamp_pitch_at(&self, k: usize, u: &mut U) {
+        let (lo, hi) = self.pitch_bounds(k);
+        u[1] = u[1].clamp(lo, hi);
+    }
+
     /// The kernel's next state from `x` under `u`, tick `k` from `x0`, with its defect.
     fn advance(&self, k: usize, x: &X, u: U) -> X {
         let mut n = step(&self.kernel, x, u).0;
@@ -881,8 +903,8 @@ impl<'a> Problem<'a> {
         let mut ks = vec![[0.0; 2]; n];
         let mut gains = vec![[[0.0; NS]; 2]; n];
         let (mut dv1, mut dv2) = (0.0, 0.0);
-        let (lo, hi) = (PITCH_MIN * D2R, PITCH_MAX * D2R);
         for k in (0..n).rev() {
+            let (lo, hi) = self.pitch_bounds(k);
             let (xk, uk) = (&x[k], u[k]);
             let d = self.derivs(m, k, xk, uk);
             let f = d.lifted(xk);
@@ -1034,7 +1056,7 @@ impl<'a> Problem<'a> {
             let mut uk: U = std::array::from_fn(|a| {
                 u[k][a] + alpha * ks[k][a] + (0..NS).map(|j| gains[k][a][j] * dx[j]).sum::<f64>()
             });
-            clamp_pitch(&mut uk);
+            self.clamp_pitch_at(k, &mut uk);
             nu.push(uk);
             let n = self.advance(k, &nx[k], uk);
             nx.push(n);
@@ -1088,15 +1110,31 @@ impl<'a> Problem<'a> {
             };
             let mut accepted = None;
             let mut alpha = 1.0;
+            let mut tried = Vec::new();
             for _ in 0..12 {
                 let (nx, nu) = self.forward(&x, &u, &ks, &gains, alpha);
                 let nj = self.cost(m, &nx, &nu);
                 let expected = -(alpha * dv1 + alpha * alpha * dv2);
+                if trace() {
+                    tried.push((alpha, j - nj, expected));
+                }
                 if nj < j && (expected <= 0.0 || (j - nj) > 1e-4 * expected) {
                     accepted = Some((nu, nj));
                     break;
                 }
                 alpha *= 0.5;
+            }
+            if trace() {
+                let last = tried.last().copied().unwrap_or_default();
+                eprintln!(
+                    "ddp rho {:.0e} it {it} mu {mu:.0e} j {j:.6} tries {} alpha {:.2e} got {:.3e} expected {:.3e} (full step expected {:.3e})",
+                    m.rho,
+                    tried.len(),
+                    last.0,
+                    last.1,
+                    last.2,
+                    -(dv1 + dv2)
+                );
             }
             match accepted {
                 Some((nu, nj)) => {
@@ -1107,6 +1145,9 @@ impl<'a> Problem<'a> {
                     }
                 }
                 None => {
+                    if trace() {
+                        self.trace_blame(m, &x, &u, &ks, &gains);
+                    }
                     mu *= 10.0;
                     if mu > 1e10 {
                         break;
@@ -1116,6 +1157,44 @@ impl<'a> Problem<'a> {
         }
         let x = self.refit(m, &mut u);
         (Plan { u, x }, it)
+    }
+
+    /// For a failed line search: which ticks' walls a small step made dearer than the model said, and whether the
+    /// nearest box changed under them.
+    #[allow(clippy::type_complexity)]
+    fn trace_blame(&self, m: &Multipliers, x: &[X], u: &[U], ks: &[U], gains: &[[[f64; NS]; 2]]) {
+        let alpha = 1.0 / 64.0;
+        let (nx, nu) = self.forward(x, u, ks, gains, alpha);
+        let n = u.len();
+        let mut rows: Vec<(f64, usize, usize, f64, f64, Option<usize>, Option<usize>)> = Vec::new();
+        for k in 0..n {
+            let a = self.clearances(k, n, &x[k], u[k]);
+            let b = self.clearances(k, n, &nx[k], nu[k]);
+            for l in 0..NL {
+                if a[l].0.is_finite() && b[l].0.is_finite() {
+                    let d = phr(b[l].0, m.walls[k][l], m.rho, self.opts.margin).0
+                        - phr(a[l].0, m.walls[k][l], m.rho, self.opts.margin).0;
+                    rows.push((d, k, l, a[l].0, b[l].0, a[l].1, b[l].1));
+                }
+            }
+        }
+        rows.sort_by(|p, q| q.0.total_cmp(&p.0));
+        let order = |x: &X, nx: &X| ((nx[0] - x[0]).abs() >= (nx[2] - x[2]).abs()) as u8;
+        for r in rows.iter().take(3) {
+            let k = r.1;
+            eprintln!(
+                "  blame tick {k} leg {} dcost {:.3e} clear {:.5} -> {:.5} box {:?} -> {:?} xfirst {} -> {} at {:.2?}",
+                r.2,
+                r.0,
+                r.3,
+                r.4,
+                r.5.map(|b| self.walls.obstacle(b)).map(|b| (b.min, b.max)),
+                r.6.map(|b| self.walls.obstacle(b)).map(|b| (b.min, b.max)),
+                order(&x[k], &x[k + 1]),
+                order(&nx[k], &nx[k + 1]),
+                &x[k][..3]
+            );
+        }
     }
 
     /// Update the multipliers after a stage.
@@ -1164,8 +1243,8 @@ impl<'a> Problem<'a> {
     /// stops moving.
     pub fn solve_from(&self, mut m: Multipliers, u0: &[U]) -> Solved {
         let mut u: Vec<U> = u0.to_vec();
-        for x in &mut u {
-            clamp_pitch(x);
+        for (k, x) in u.iter_mut().enumerate() {
+            self.clamp_pitch_at(k, x);
         }
         let mut stages = Vec::new();
         let mut last = f64::INFINITY;

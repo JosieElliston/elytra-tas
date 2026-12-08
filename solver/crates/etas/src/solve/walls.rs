@@ -126,6 +126,20 @@ impl Walls {
         Self::from_boxes(boxes, self.deep.clone(), self.lo, self.hi, self.range)
     }
 
+    /// These obstacles less every box inside one of `cut`, for asking what a wall costs. Deep cubes stay.
+    pub fn without_boxes(&self, cut: &[Aabb]) -> Walls {
+        let inside = |b: &Aabb, c: &Aabb| {
+            (0..3).all(|i| b.min[i] >= c.min[i] - 1e-9 && b.max[i] <= c.max[i] + 1e-9)
+        };
+        let boxes = self
+            .boxes
+            .iter()
+            .filter(|b| !cut.iter().any(|c| inside(b, c)))
+            .copied()
+            .collect();
+        Self::from_boxes(boxes, self.deep.clone(), self.lo, self.hi, self.range)
+    }
+
     /// The box `clearance` named: one of `boxes`, or a deep cube.
     pub fn obstacle(&self, n: usize) -> Aabb {
         if n < self.boxes.len() {
