@@ -899,9 +899,8 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let subminseg = get("subminseg", 30.0) as usize;
         let subseglen = get("subseglen", 150.0) as usize;
         let follow = !args.iter().any(|a| a == "exactjoin");
-        // why `seam` 60 and `kmin` -15? a faster rejoin can then bleed its speed and land behind, and the flight, though
-        // worse, is kept for later rounds to improve: 40 rounds from libA reach 312.6 and 315.6, not 319.7 and 316.9
-        // (seeds 1, 2); a 30-tick seam can't shed the speed at any shift (2026-12-08)
+        // why `seam` 60 and `kmin` -15? a 30-tick seam can't shed a faster rejoin's speed at any shift; with `cut`,
+        // how far behind a seam may land is set by the flights it was made from, `kmin` only bounds it (2026-12-08)
         let (kmin, kmax) = (get("kmin", -15.0) as i64, get("kmax", 6.0) as i64);
         let fmin = args.iter().position(|a| a == "fscore").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "min");
         let wd = get("wd", 10.0);
@@ -915,6 +914,14 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // than the flight it rejoined, `cback` ticks or fewer before that rejoin, each such flight at most `cuses`
         // times. why? the seam then bleeds the speed, but a later round from inside the segment might carry it further
         // before bleeding it again; it added nothing measurable (2026-12-08)
+        // `cut` (default; `nocut`): keep a flight only if better than a library flight it was made from (the one it branched off or
+        // the one it rejoined), and seam no further behind than could be. why? the library's worst should go to a
+        // better flight, not to one seamed far behind; those never beat their parent, and no best came from one
+        // (2026-12-08)
+        let cut = !args.iter().any(|a| a == "nocut");
+        // `evict` (default with `cut`; `noevict`): a kept flight takes the place of the worse library flight it beat, not the
+        // library's worst. why? for diversity: it replaces its own family, not some other (the user's idea)
+        let evict = cut && !args.iter().any(|a| a == "noevict");
         let pcarry = get("carry", 0.0);
         let cgain = get("cgain", 0.02);
         let cback = get("cback", 15.0) as usize;
@@ -1502,7 +1509,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 }
             }
             // where each picked one rejoins, if faster than the flight it rejoins (`carry`)
-            let carry_of: Vec<Option<usize>> = picked
+            let joined: Vec<Option<(usize, f64, f64, usize)>> = picked
                 .iter()
                 .map(|&i| {
                     let f = &rep.finishes[i];
@@ -1512,9 +1519,12 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         ph = advance(&f.x[k - 1], &f.x[k], ph);
                     }
                     let (_, g, tt) = join_dir(&xe, ph)?;
-                    (speed(&xe) - speed(&lib[g].x[tt]) > cgain).then_some(a + f.u.len())
+                    Some((a + f.u.len(), speed(&xe) - speed(&lib[g].x[tt]), lib[g].value, g))
                 })
                 .collect();
+            let carry_of: Vec<Option<usize>> = joined.iter().map(|j| j.and_then(|j| (j.1 > cgain).then_some(j.0))).collect();
+            // `cut`: the value to beat, the worse of the flights it was made from
+            let made_of: Vec<f64> = joined.iter().map(|j| j.map_or(fv, |j| fv.max(j.2))).collect();
             // each a whole flight: the branch's prefix, the segment, and a suffix to the finish
             let t_suf = Instant::now();
             let whole: Vec<(f64, Option<(f64, Vec<U>)>, String)> = picked
@@ -1569,6 +1579,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                 let idx = (tt + h) as i64 + k;
                                 if idx <= tt as i64 + 2 || idx as usize >= n {
                                     continue;
+                                }
+                                // `cut`: the whole flight's ticks, were it to land here, against its parent's
+                                if cut && (a + f.u.len()) as f64 - tt as f64 - k as f64 + lib[g].value >= fv.max(lib[g].value) + 0.5 {
+                                    break;
                                 }
                                 let idx = idx as usize;
                                 let pb = Problem {
@@ -1722,30 +1736,43 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 .collect();
             let worst = lib.iter().map(|f| f.value).fold(f64::NEG_INFINITY, f64::max);
             let mut notes = Vec::new();
+            // flights to drop, marked by an infinite value until the round's end. why? indices stay put
+            let n_lib0 = lib.len();
             for (i, v, plan, smooth) in polished {
                 let (pred, r0, how) = (&whole[i].0, whole[i].1.as_ref().unwrap().0, &whole[i].2);
                 let mut note = format!("{pred:.1}->{r0:.2}->{v:.2}{}{how}", if smooth { "" } else { " (unpolished)" });
                 let close = lib.iter().position(|g| apart(&g.x, &plan.x) <= sep);
                 let add = match close {
-                    Some(c) if v < lib[c].value - 1e-3 => {
-                        lib.remove(c);
+                    Some(c) if v < lib[c].value - 1e-3 && (!cut || v < made_of[i] - 1e-3) => {
+                        lib[c].value = f64::INFINITY;
                         true
                     }
                     Some(_) => false,
+                    None if cut => v < made_of[i] - 1e-3 && (lib.len() < libmax || v < worst),
                     None => lib.len() < libmax || v < worst,
                 };
+                if add && evict && close.is_none() {
+                    // the worse of the flights it was made from that it beat, and still here
+                    let src = [Some(fi), joined[i].map(|j| j.3)];
+                    let w = src.iter().flatten().filter(|&&q| q < n_lib0 && lib[q].value.is_finite() && v < lib[q].value - 1e-3).max_by(|&&p, &&q| lib[p].value.total_cmp(&lib[q].value));
+                    if let Some(&w) = w {
+                        lib[w].value = f64::INFINITY;
+                        note.push('-');
+                    }
+                }
                 if add {
                     let carry = (pcarry > 0.0).then_some(carry_of[i]).flatten().map(|c| (c, Arc::new(AtomicU32::new(0))));
                     let carried = carry.is_some();
                     lib.push(LibFlight { value: v, x: plan.x, u: plan.u, carry });
                     note.push(if carried { '*' } else { '+' });
-                    if lib.len() > libmax {
-                        let w = (0..lib.len()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
-                        lib.remove(w);
+                    if lib.iter().filter(|f| f.value.is_finite()).count() > libmax {
+                        let w = (0..lib.len()).filter(|&q| lib[q].value.is_finite()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
+                        lib[w].value = f64::INFINITY;
                     }
                 }
                 notes.push(note);
             }
+            lib.retain(|f| f.value.is_finite());
             let fails: Vec<String> = whole.iter().filter(|w| w.1.is_none()).map(|w| w.2.clone()).collect();
             let best = lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min);
             println!(

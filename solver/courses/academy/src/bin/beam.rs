@@ -62,7 +62,7 @@
 //!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
 //!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
@@ -151,13 +151,16 @@
 //!   land a window without falling behind; with rejoins only at nearly equal speed (`smax 0.05`), a sub-beam
 //!   must fly the second dive itself, and none finishes (0 in 300 ticks from the 527's t50, the second dive's
 //!   start). So wherever a flight must find its own line through a dive, it meets the beam's old failure there.
-//! - Letting the seam bleed speed (2026-12-08, from libA, 40 rounds; `seam 60 kmin -15`, the defaults since): a
-//!   faster rejoin is seamed onto the rejoined flight's state up to 15 ticks behind, and the flight (worse than
-//!   its parent, e.g. 331.7 from 327.0) is kept; later rounds branch off it. Best after 40 rounds, seeds 1 and 2:
-//!   old (`seam 30 kmin -3`) 319.70 and 316.88; `seam 60 kmin -15` 312.60 and 315.59; `seam 60 kmin -3` 320.57
-//!   (seed 1); `seam 30 kmin -15` the same as old (a 30-tick seam can't shed the speed at all, so no seam lands
-//!   further back: they fail instead). Seams then land 1-10 ticks behind. Branching half the rounds just before
-//!   such a flight's faster rejoin (`carry 0.5`) adds nothing: 312.38 and 317.61. Rounds take 6 s instead of 4.5.
+//! - What the library keeps (2026-12-08, from libA, 40 rounds, seeds 1-5 on cif-cluster, `solver/jobs/seg.sh`; best
+//!   after 40 rounds, mean and spread): old (`seam 30 kmin -3`, a flight kept if the library isn't full) 319.5,
+//!   315.7-321.6; a 60-tick seam landing up to 15 ticks behind (`nocut`) 316.8, 313.6-319.7; `cut` (kept only if
+//!   better than a flight it was made from, the one branched off or the one rejoined) 316.8, 313.7-318.6; `cut`
+//!   and `evict` (it replaces the worse of those it beat, not the library's worst) 314.2, 311.6-315.6, and its
+//!   library stays near 45 flights (80-140 otherwise). Both are the defaults since. A 30-tick seam can't shed a
+//!   faster rejoin's speed at any shift (those seams fail instead). Flights seamed 4 or more ticks behind never
+//!   beat their parent, and every new best landed 0 to 3 ticks ahead: the 60-tick seam's gain is not carried
+//!   speed, and branching half the rounds just before a faster rejoin (`carry 0.5`) adds nothing (two seeds).
+//!   One run takes 3-4 min on the laptop, 11-16 min on a cluster node; the same seed differs between machines.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
