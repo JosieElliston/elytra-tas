@@ -62,7 +62,7 @@
 //!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `recent` (0; `rtau` 5, `rpad` 10), `segsteps` (and `complete T,...`, `respawn T,K`), `hide527`, `seamprobe`, `allfails`, `seamloose`, `pursue` (0), `est blur` (`bsig` 0.5, `bmin` 0.05, `bpen` 0, `bcredit` 0), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `recent` (0; `rtau` 5, `rpad` 10), `segsteps` (and `complete T,...`, `respawn T,K`), `hide527`, `seamprobe`, `allfails`, `seamloose`, `pursue` (0), `est blur` (`bsig` 0.5, `bmin` 0.05, `bpen` 0, `bcredit` 0), `est knn` (`bk` 16, `brad` 4, `bpd` 2, `btemp` 0.5), `knndebug T`, `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
 //!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
@@ -205,8 +205,9 @@
 //!   cut. Solved at the library's margin (`seamloose`) about the same; a first guess pursuing the rejoined
 //!   flight's states in 5- or 10-tick windows (`pursue`) turns some into cuts (t32: 14 can't land to 4) but not
 //!   at t8. Rejoining within `rpos 0.12`: at t8 2 of 6 fail (16 of 16 at 0.5) and the round finds 307.61. Over
-//!   whole runs (40 rounds from libA, 5 seeds, cluster): `rpos` 0.5 314.8 (311.5-317.1), 0.25 315.2, 0.12 313.0
-//!   (311.5-315.6), with 58% of suffixes failing at 0.12 against 81% at 0.5.
+//!   whole runs (40 rounds from libA, 5 seeds, cluster; mean, sd): `rpos` 0.06 314.4 (2.2), 0.09 314.3 (1.9),
+//!   0.12 313.0 (1.6), 0.18 311.5 (1.0), 0.25 315.2 (2.2), 0.35 314.0 (1.5), 0.5 314.8 (2.1): no trend past the
+//!   noise but 0.18's; suffixes failing 45% at 0.06 up to 81% at 0.5.
 //!   With the 527 in the library (its table, rejoins onto it), segments off the library's best at t12 and t166
 //!   still don't take its way, and it ranks 2987th and 2996th of 3000 at t24 and t186: flights that can't make
 //!   the turn read 298-301, the 527 its own 305.5.
@@ -217,7 +218,16 @@
 //!   segment rejoins at 307.5 (the library's best 308.57). At the first pull-out no library state is near the
 //!   527's, so it reads as the tables plus `bpen` too (318-325, 2995th-2998th), with or without crediting speed
 //!   (`bcredit 30`). Over whole runs (`est blur bpen 5 bcredit 30`, as above): 315.4 (314.4-317.6), against
-//!   314.8 with the tables: no gain.
+//!   314.8 with the tables: no gain. With the 527 in the library (not hidden), off the library's best at t12 and
+//!   t166, `near` and `blur` rank its states 2986th-2997th at t24 and t186 as the tables do: they read it right
+//!   (305.5) but read the flights with no library state near by the tables. `est knn` reads every flight by its
+//!   16 nearest library states (however far), as a soft least of each one's ticks to go plus 2 a unit of the
+//!   metric to it (a mean read the 527's own state at t28 46 ticks late, 14 of the 16 nearest being near copies
+//!   of slow flights): with the 527 in, it ranks first at every step but t24; hidden, from its t166 it ranks
+//!   9th-836th, the beam stays 0.5-1.5 blocks from it and its lineages reach 305.4 (313.0 with the tables); from
+//!   its t12 still 2868th-3000th at t24-36 (no library state near). Over whole runs: 316.4 (sd 1.6), 90% of
+//!   suffixes failing, rounds 1.5 times as long: worse than the tables (314.8). The rejoins it picks are mostly
+//!   onto the flight it branched off, faster (the speed credit ranks those first), and their seams hit walls.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
