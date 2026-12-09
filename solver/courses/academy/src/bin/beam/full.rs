@@ -855,7 +855,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let i527 = args.iter().any(|a| a == "with527").then(|| {
             let pb = problem(end + 60);
             let sol = polish(&pb, &r.u[..end + 2]);
-            lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u, carry: None });
+            lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u, carry: None, owed: None, changed: None });
             println!("with527: the 527 is flight {}, {:.2}", lib.len() - 1, lib.last().unwrap().value);
             lib.len() - 1
         });
@@ -922,6 +922,13 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // `evict` (default with `cut`; `noevict`): a kept flight takes the place of the worse library flight it beat, not the
         // library's worst. why? for diversity: it replaces its own family, not some other (the user's idea)
         let evict = cut && !args.iter().any(|a| a == "noevict");
+        // `recent P`: with chance P a round branches where the library changed lately: a flight weighted by
+        // `exp(-(rounds since) / rtau)` and by value as usual, a tick in the ticks its round changed, from `rpad`
+        // ticks before. why? a change was kept for a reason, improving something, so its ticks are where more is
+        // likely (the user's idea, 2026-12-08)
+        let precent = get("recent", 0.0);
+        let rtau = get("rtau", 5.0);
+        let rpad = get("rpad", 10.0) as usize;
         let pcarry = get("carry", 0.0);
         let cgain = get("cgain", 0.02);
         let cback = get("cback", 15.0) as usize;
@@ -974,6 +981,9 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         so.margin = MARGIN - LOOSE;
         let t_all = Instant::now();
         println!("seg: {} flights, best {:.2}", lib.len(), lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min));
+        // `late`: (round, generations owed, gain over what was owed, a new best); `n_owed`: (round, rejoin's speed gain)
+        let mut late: Vec<(usize, u32, f64, bool)> = Vec::new();
+        let mut n_owed: Vec<(usize, f64)> = Vec::new();
         for it in 0..seg_iters {
             let t_it = Instant::now();
             // the library's index: phases, the best `ntab` flights' tables, states hashed by `tube`-block cells
@@ -1366,7 +1376,26 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let a = forced.map_or(a, |f| f.1);
             // `carry`: off a flight that rejoined faster, just before its rejoin
             let carried: Vec<usize> = (0..lib.len()).filter(|&i| lib[i].carry.as_ref().is_some_and(|c| c.1.load(Relaxed) < cuses)).collect();
-            let (fi, a, how_b) = if forced.is_none() && !carried.is_empty() && rand() < pcarry {
+            let changed: Vec<(usize, f64)> = (0..lib.len())
+                .filter_map(|i| lib[i].changed.map(|c| (i, (-((it - c.2) as f64) / rtau - (lib[i].value - best0) / temp).exp())))
+                .collect();
+            let (fi, a, how_b) = if forced.is_none() && !changed.is_empty() && rand() < precent {
+                let ws: f64 = changed.iter().map(|c| c.1).sum();
+                let mut pick = rand() * ws;
+                let mut ci = changed[0].0;
+                for &(i, w) in &changed {
+                    pick -= w;
+                    if pick <= 0.0 {
+                        ci = i;
+                        break;
+                    }
+                }
+                let (lo, hi, _) = lib[ci].changed.unwrap();
+                let top = lib[ci].u.len().saturating_sub(minseg + 3).max(3);
+                let hi = hi.min(top).max(3);
+                let lo = lo.saturating_sub(rpad).max(2).min(hi - 1);
+                (ci, lo + ((rand() * (hi - lo) as f64) as usize).min(hi - lo - 1), " recent")
+            } else if forced.is_none() && !carried.is_empty() && rand() < pcarry {
                 let cb = carried.iter().map(|&i| lib[i].value).fold(f64::INFINITY, f64::min);
                 let ws: f64 = carried.iter().map(|&i| (-(lib[i].value - cb) / temp).exp()).sum();
                 let mut pick = rand() * ws;
@@ -1426,6 +1455,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 |_, _| Vec::new(),
                 end,
             );
+            // `segsteps`: the segment beam's steps (expanded/cleared/kept and the best kept total)
+            if args.iter().any(|a| a == "segsteps") {
+                let st: Vec<String> = rep.steps.iter().zip(&rep.scores).enumerate().map(|(j, (q, sc))| format!("t{} {}/{}/{} {:.1}", a + (j + 1) * so.hold, q[0], q[1], q[2], a as f64 + ((j + 1) * so.hold) as f64 + sc[0])).collect();
+                println!("    segment steps (expanded/cleared/kept best total): {}", st.join(", "));
+            }
             // `segdiag` (with `with527`): each step, the 527's state at the same tick scored among the kept, and the
             // nearest kept to it
             if let (Some(k5), true) = (i527, args.iter().any(|a| a == "segdiag")) {
@@ -1738,6 +1772,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let mut notes = Vec::new();
             // flights to drop, marked by an infinite value until the round's end. why? indices stay put
             let n_lib0 = lib.len();
+            let best_before = lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min);
             for (i, v, plan, smooth) in polished {
                 let (pred, r0, how) = (&whole[i].0, whole[i].1.as_ref().unwrap().0, &whole[i].2);
                 let mut note = format!("{pred:.1}->{r0:.2}->{v:.2}{}{how}", if smooth { "" } else { " (unpolished)" });
@@ -1763,7 +1798,22 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 if add {
                     let carry = (pcarry > 0.0).then_some(carry_of[i]).flatten().map(|c| (c, Arc::new(AtomicU32::new(0))));
                     let carried = carry.is_some();
-                    lib.push(LibFlight { value: v, x: plan.x, u: plan.u, carry });
+                    // what it owes: the flights it was made from, or what its parent still owed, whichever is less.
+                    // why? to count flights kept though worse that a later round improves past that (`late`)
+                    let po = lib[fi].owed;
+                    let due = po.map_or(made_of[i], |o| o.0.min(made_of[i]));
+                    if let Some(o) = po
+                        && v < o.0 - 1e-3
+                    {
+                        late.push((it, o.1, o.0 - v, v < best_before - 1e-3));
+                        note.push_str(&format!(" late{}", o.1));
+                    }
+                    let owed = (v >= due - 1e-3).then(|| (due, po.map_or(1, |o| o.1 + 1)));
+                    if owed.is_some() {
+                        n_owed.push((it, joined[i].map_or(0.0, |j| j.1)));
+                    }
+                    let changed = Some((a, joined[i].map_or(a + seglen, |j| j.0) + seam, it));
+                    lib.push(LibFlight { value: v, x: plan.x, u: plan.u, carry, owed, changed });
                     note.push(if carried { '*' } else { '+' });
                     if lib.iter().filter(|f| f.value.is_finite()).count() > libmax {
                         let w = (0..lib.len()).filter(|&q| lib[q].value.is_finite()).max_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value)).unwrap();
@@ -1789,6 +1839,14 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 save(&lib)?;
             }
         }
+        println!(
+            "seg: {} kept no better than what they were made from ({} of them rejoined faster by {cgain}+ b/t); {} later improved past that ({} a new best): {:?}",
+            n_owed.len(),
+            n_owed.iter().filter(|o| o.1 > cgain).count(),
+            late.len(),
+            late.iter().filter(|l| l.3).count(),
+            late
+        );
         println!("seg: {:.0}s; library to runs/beam/library/{name}.json", t_all.elapsed().as_secs_f64());
         return Ok(());
     }
@@ -1963,6 +2021,8 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     x: sol.plan.x,
                     u: sol.plan.u,
                     carry: None,
+                    owed: None,
+                    changed: None,
                 })
             })
             .collect();
@@ -2288,4 +2348,11 @@ pub struct LibFlight {
     /// has branched there since
     #[serde(skip)]
     pub carry: Option<(usize, Arc<AtomicU32>)>,
+    /// `seg nocut`: kept though no better than the flights it was made from, the value it has yet to beat and
+    /// how many generations it has owed it
+    #[serde(skip)]
+    pub owed: Option<(f64, u32)>,
+    /// `seg recent`: the ticks its segment and seam changed (from, to) and the round
+    #[serde(skip)]
+    pub changed: Option<(usize, usize, usize)>,
 }

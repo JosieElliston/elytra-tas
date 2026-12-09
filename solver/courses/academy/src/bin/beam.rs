@@ -62,7 +62,7 @@
 //!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `recent` (0; `rtau` 5, `rpad` 10), `segsteps`, `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
 //!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
@@ -161,6 +161,19 @@
 //!   beat their parent, and every new best landed 0 to 3 ticks ahead: the 60-tick seam's gain is not carried
 //!   speed, and branching half the rounds just before a faster rejoin (`carry 0.5`) adds nothing (two seeds).
 //!   One run takes 3-4 min on the laptop, 11-16 min on a cluster node; the same seed differs between machines.
+//!   Branching where the library changed lately (`recent`, same setup): 0.5 314.6 (311.6-316.6), 0.8 318.6: no
+//!   gain. 40 rounds from all five `cut evict` libraries at once (228 flights): 311.56 to 311.43, so their
+//!   different gains don't combine by stitching.
+//! - Why the best (`cut evict` seed 5, 311.56) still loses 6.6 ticks to the 527 (`splits`): it matches the 527
+//!   through the first dive (t20, 0.1 behind), then loses 2.2 by t45 1.5-2.4 blocks off its line and up to 0.23
+//!   b/t short; it keeps pace through the second dive (t80-140, 3.1 behind throughout); from t170 it cuts 2
+//!   blocks inside the 527's line (1.7 ticks gained by t190), sheds 0.14 b/t at t190-200, and pays 4 ticks for it
+//!   by t270. Segments off it there (`branch 0,165`, `segsteps`) can't find the 527's way: allowed to rejoin
+//!   after 8 ticks they rejoin at once (t173); held to 40 they finish 8 ticks worse; held to 60 or 100, nothing
+//!   rejoins. The segment beam's best kept reads up to 4 ticks better than the library (307.6 at t193) and then
+//!   worse step by step (320 by t265, 331 by t317): the beam on its own loses 20 ticks over 150. The same at the
+//!   first loss (off t10 or t14: 305.6 read at t38, 315.6 by t50). So the cost is not the departure's length but
+//!   the beam's score over it: what it keeps reads better than it flies.
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
