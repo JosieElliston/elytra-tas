@@ -984,8 +984,32 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // `late`: (round, generations owed, gain over what was owed, a new best); `n_owed`: (round, rejoin's speed gain)
         let mut late: Vec<(usize, u32, f64, bool)> = Vec::new();
         let mut n_owed: Vec<(usize, f64)> = Vec::new();
+        // `respawn T,K`: the first round's K best kept at tick T (0.3 blocks apart), each the start of a round of its
+        // own (in the rounds after), as a stand-in library flight (its controls to T, then the nearest library
+        // flight's) with no value. why? to judge the flights the score likes by real finishes from them, not by
+        // their lineage in one beam (the user's idea, 2026-12-08)
+        let respawn: Option<(usize, usize)> = args.iter().position(|q| q == "respawn").map(|i| {
+            let v: Vec<usize> = args[i + 1].split(',').map(|q| q.parse().expect("respawn T,K")).collect();
+            (v[0], v[1])
+        });
+        let mut pending: Vec<(Vec<U>, usize, String, [f64; 4])> = Vec::new();
         for it in 0..seg_iters {
             let t_it = Instant::now();
+            let mut force_now: Option<(usize, usize)> = None;
+            let mut label_now = String::new();
+            let mut look_now: Option<[f64; 4]> = None;
+            if !pending.is_empty() {
+                let (u, tk, lab, lo) = pending.remove(0);
+                look_now = Some(lo);
+                let mut x = vec![r.x[0]];
+                for c in &u {
+                    x.push(step(&Generic::default(), x.last().unwrap(), *c).0);
+                }
+                lib.push(LibFlight { value: f64::INFINITY, x, u, carry: None, owed: None, changed: None });
+                force_now = Some((lib.len() - 1, tk));
+                label_now = lab;
+            }
+            let forced_r = force_now.or(forced);
             // the library's index: phases, the best `ntab` flights' tables, states hashed by `tube`-block cells
             let phases: Vec<Vec<u8>> = lib
                 .iter()
@@ -1054,6 +1078,9 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 let sx = speed(x);
                 let mut best: Option<(f64, usize, usize)> = None;
                 near_states(x, ph, &mut |fl, t| {
+                    if !lib_r[fl].value.is_finite() {
+                        return;
+                    }
                     let s = &lib_r[fl].x[t];
                     let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum::<f64>().sqrt();
                     let ss = speed(s);
@@ -1370,16 +1397,16 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     break;
                 }
             }
-            let fi = forced.map_or(fi, |f| f.0);
+            let fi = forced_r.map_or(fi, |f| f.0);
             let span = lib[fi].u.len().saturating_sub(minseg + 3).max(1);
             let a = 2 + ((rand() * span as f64) as usize).min(span - 1);
-            let a = forced.map_or(a, |f| f.1);
+            let a = forced_r.map_or(a, |f| f.1);
             // `carry`: off a flight that rejoined faster, just before its rejoin
             let carried: Vec<usize> = (0..lib.len()).filter(|&i| lib[i].carry.as_ref().is_some_and(|c| c.1.load(Relaxed) < cuses)).collect();
             let changed: Vec<(usize, f64)> = (0..lib.len())
                 .filter_map(|i| lib[i].changed.map(|c| (i, (-((it - c.2) as f64) / rtau - (lib[i].value - best0) / temp).exp())))
                 .collect();
-            let (fi, a, how_b) = if forced.is_none() && !changed.is_empty() && rand() < precent {
+            let (fi, a, how_b) = if forced_r.is_none() && !changed.is_empty() && rand() < precent {
                 let ws: f64 = changed.iter().map(|c| c.1).sum();
                 let mut pick = rand() * ws;
                 let mut ci = changed[0].0;
@@ -1395,7 +1422,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 let hi = hi.min(top).max(3);
                 let lo = lo.saturating_sub(rpad).max(2).min(hi - 1);
                 (ci, lo + ((rand() * (hi - lo) as f64) as usize).min(hi - lo - 1), " recent")
-            } else if forced.is_none() && !carried.is_empty() && rand() < pcarry {
+            } else if forced_r.is_none() && !carried.is_empty() && rand() < pcarry {
                 let cb = carried.iter().map(|&i| lib[i].value).fold(f64::INFINITY, f64::min);
                 let ws: f64 = carried.iter().map(|&i| (-(lib[i].value - cb) / temp).exp()).sum();
                 let mut pick = rand() * ws;
@@ -1415,10 +1442,16 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             } else {
                 (fi, a, "")
             };
+            let how_b: String = if label_now.is_empty() { how_b.to_string() } else { label_now.clone() };
             let fl = &lib[fi];
             let fv = fl.value;
             let lk = looks_from(&fl.u, &fl.x, r.yaw);
             so.start = [lk[a - 1][0] - lk[a - 2][0], lk[a - 1][1] - lk[a - 2][1]];
+            // a respawn starts with its kept flight's own look and rates
+            let (y0, p0) = look_now.map_or((lk[a - 1][0], lk[a - 1][1]), |l| (l[0], l[1]));
+            if let Some(l) = look_now {
+                so.start = [l[2], l[3]];
+            }
             let fin_end = |x: &X, nx: &X, ph: u8| -> Option<End> {
                 if ph >= last && past(nx) > 0.0 && past(x) <= 0.0 {
                     if !fin.in_window(nx) {
@@ -1447,8 +1480,8 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 &walls,
                 fl.x[a],
                 phases[fi][a],
-                lk[a - 1][0],
-                lk[a - 1][1],
+                y0,
+                p0,
                 &so,
                 score_s,
                 advance,
@@ -1568,6 +1601,63 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         println!("{l}");
                     }
                 }
+            }
+            if let (Some((tr, kr)), 0) = (respawn, it) {
+                let j = (tr.saturating_sub(a) / so.hold).saturating_sub(1).min(rep.kept_u.len().saturating_sub(1));
+                let tick = a + (j + 1) * so.hold;
+                let mut chosen: Vec<usize> = Vec::new();
+                for k in 0..rep.kept[j].len() {
+                    if chosen.len() >= kr {
+                        break;
+                    }
+                    let xk = &rep.kept[j][k];
+                    if chosen.iter().all(|&c| (0..3).map(|q| (xk[q] - rep.kept[j][c][q]).powi(2)).sum::<f64>().sqrt() > 0.3) {
+                        chosen.push(k);
+                    }
+                }
+                for &k in &chosen {
+                    let mut parts = Vec::new();
+                    let (mut l, mut i) = (j as i64, k);
+                    while l >= 0 {
+                        parts.push(rep.kept_u[l as usize][i].0.clone());
+                        i = rep.kept_parent[l as usize][i] as usize;
+                        l -= 1;
+                    }
+                    let mut u: Vec<U> = lib[fi].u[..a].to_vec();
+                    u.extend(parts.into_iter().rev().flatten());
+                    let mut xs = r.x[0];
+                    let mut ph = 0u8;
+                    for c in &u {
+                        let nx = step(&Generic::default(), &xs, *c).0;
+                        ph = advance(&xs, &nx, ph);
+                        xs = nx;
+                    }
+                    let sx = speed(&xs).max(1e-9);
+                    let mut near: Option<(f64, usize, usize)> = None;
+                    for (fl, f) in lib.iter().enumerate() {
+                        for (t, s) in f.x.iter().enumerate().take(f.u.len()) {
+                            if phases[fl][t] != ph || !f.value.is_finite() {
+                                continue;
+                            }
+                            let p: f64 = (0..3).map(|q| (xs[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                            let c = (3..6).map(|q| xs[q] * s[q]).sum::<f64>() / (sx * speed(s)).max(1e-9);
+                            let d = p + wd * c.clamp(-1.0, 1.0).acos();
+                            if near.is_none_or(|b| d < b.0) {
+                                near = Some((d, fl, t));
+                            }
+                        }
+                    }
+                    if let Some((_, g, tg)) = near {
+                        u.extend_from_slice(&lib[g].u[tg..]);
+                    }
+                    let off: f64 = (0..6).map(|q| (xs[q] - rep.kept[j][k][q]).powi(2)).sum::<f64>().sqrt();
+                    if off > 1e-6 {
+                        println!("    respawn: rank {k} rebuilt {off:.3} off the kept state");
+                    }
+                    let reads = tick as f64 + rep.kept_score[j][k].0;
+                    pending.push((u, tick, format!(" respawn: rank {k} reads {reads:.1}"), rep.kept_u[j][k].1));
+                }
+                println!("    respawn: {} kept at t{tick} to start from: ranks {chosen:?}", chosen.len());
             }
             // `segdiag` (with `with527`): each step, the 527's state at the same tick scored among the kept, and the
             // nearest kept to it

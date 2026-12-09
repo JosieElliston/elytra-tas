@@ -62,7 +62,7 @@
 //!   rejoins, recursing to `gdepth` 2 for the best `nrec` 2), `growtest` and `growdebug` with `rejointest`; `follow`: a beam of `fwidth` (64) held to
 //!   `ftube` (1) of the library, `fscore` and `fpen` (4); `seam` with `exactjoin` and `rejoin` (0.5): the old
 //!   way), `npol` (4), `libmax` (1000), `ntab` (40: tables scoring segments), `apart`, `temp` (1: branch
-//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `recent` (0; `rtau` 5, `rpad` 10), `segsteps`, `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
+//!   weights), `carry` (0; `cgain` 0.02, `cback` 15, `cuses` 3), `nocut`, `noevict`, `recent` (0; `rtau` 5, `rpad` 10), `segsteps` (and `complete T,...`, `respawn T,K`), `price` (default 10,3 under `seg`), `seed`, `segdebug`, `followtest`, `rejointest T,...` (the
 //!   527's state at T rejoined and seamed as a segment's end would be);
 //!   `est near` scores by the nearest library state within `tube`, else the tables. `splits K` (the best K library
 //!   flights' lag behind the 527 at the same distance to go, their energy, and how near the library comes to the
@@ -174,6 +174,18 @@
 //!   worse step by step (320 by t265, 331 by t317): the beam on its own loses 20 ticks over 150. The same at the
 //!   first loss (off t10 or t14: 305.6 read at t38, 315.6 by t50). So the cost is not the departure's length but
 //!   the beam's score over it: what it keeps reads better than it flies.
+//!   That is, what it keeps reads better than its descendants do; whether the readings are wrong (`respawn
+//!   189,8`, a full segment beam from each of the 8 best kept at t189, started with its own look and rates):
+//!   six of them (reading 305.3-307.3) have no child that clears the walls a step on, and the other two (302.5,
+//!   303.3) have children reading 311.4 and worse a step on, 322 two steps on, and no finish; the same at t193
+//!   (307.6-313.7). The best-scored kept are dead ends: the score reads a flight about to hit a wall, or bound to
+//!   lose 9 ticks in the next 4, as 4-9 ticks better than the library. Completing them by the nearest library
+//!   flight's controls and a polish (`complete`) hits walls every time (they are 4-11 off any library flight,
+//!   position plus 10 blocks a radian of heading).
+//! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
+//!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
+//!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
+//!   310.3 for `cut evict` (which reaches 308.1-310.6 by 180-200 rounds).
 //! - Memory: one run's peak footprint is 5.7 GB (`/usr/bin/time -l`; resident size misses compressed pages). Four at once crashed a 16 GB laptop twice (watchdog reset, 2026-12-08).
 //!   Run one at a time, with `RAYON_NUM_THREADS` below the core count.
 //!
