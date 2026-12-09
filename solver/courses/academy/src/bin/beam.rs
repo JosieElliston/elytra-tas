@@ -182,6 +182,14 @@
 //!   lose 9 ticks in the next 4, as 4-9 ticks better than the library. Completing them by the nearest library
 //!   flight's controls and a polish (`complete`) hits walls every time (they are 4-11 off any library flight,
 //!   position plus 10 blocks a radian of heading).
+//! - Why segments don't find the 527's way (`with527 hide527 branch 48,A seglen 60 minseg 60 segdiag`: a segment
+//!   started on the 527's own state, the 527 kept out of tables and rejoins; cutev_s5's library, 2026-12-08):
+//!   from its t166 the 527's next states read 307.4-308.7 throughout, but rank 1463rd-2998th of 3000 kept at
+//!   t178-190 (the turn), where the kept read 300.2-306.6; the nearest kept is 2.5-3.2 blocks off it by t186, and
+//!   from t194 on the 527 reads better than every kept flight, with none near it. From its t12 the same at the
+//!   pull-out of the first dive: 2986th at t24, 1.3 blocks to the nearest kept, better than all from t36, and
+//!   the beam ends with no finish. So the 527's way reads worse than flights that can't make the turn for 2-3
+//!   steps, and the beam drops it there.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against

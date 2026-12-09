@@ -857,6 +857,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let sol = polish(&pb, &r.u[..end + 2]);
             lib.push(LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u, carry: None, owed: None, changed: None });
             println!("with527: the 527 is flight {}, {:.2}", lib.len() - 1, lib.last().unwrap().value);
+            // `hide527`: out of the tables and rejoins (no value), so it biases nothing; only a start to branch off
+            // and the line `segdiag` compares with. Only for one round: rounds drop flights with no value
+            if args.iter().any(|a| a == "hide527") {
+                lib.last_mut().unwrap().value = f64::INFINITY;
+            }
             lib.len() - 1
         });
         // `branch F,A`: every round branches off flight F at tick A
