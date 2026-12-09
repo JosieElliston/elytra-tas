@@ -663,6 +663,8 @@ pub struct Report {
     /// the walls and scored finite (kept or not) in the step after.
     pub kept_parent: Vec<Vec<u32>>,
     pub kept_kids: Vec<Vec<u32>>,
+    /// Per step: each kept flight's controls over the step, and its look (yaw, pitch) and rates at the end.
+    pub kept_u: Vec<Vec<(Vec<U>, [f64; 4])>>,
     /// Per step: distinct class hashes among the children, and the classes kept (with `Sides::history`, the
     /// representatives found within the reserve's slack).
     pub classes: Vec<[usize; 2]>,
@@ -788,6 +790,7 @@ pub fn beam_ends(
     let mut scores = Vec::new();
     let mut kept_x = Vec::new();
     let mut kept_score = Vec::new();
+    let mut kept_u = Vec::new();
     let mut kids_of: Vec<Vec<u32>> = Vec::new();
     let mut first: Option<usize> = None;
     let mut t = 0;
@@ -1007,6 +1010,7 @@ pub fn beam_ends(
         scores.push([lo, hi]);
         kept_x.push(kept.iter().map(|n| n.x).collect());
         kept_score.push(kept.iter().map(|n| (n.score, n.phase)).collect());
+        kept_u.push(kept.iter().map(|n| (n.u.clone(), [n.yaw, n.pitch, n.rate, n.dp])).collect());
         layers.push(kept);
         t += o.hold;
     }
@@ -1072,6 +1076,7 @@ pub fn beam_ends(
         kept_outcome,
         kept_parent,
         kept_kids,
+        kept_u,
         classes,
     }
 }

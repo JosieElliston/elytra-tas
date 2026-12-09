@@ -1459,6 +1459,115 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             if args.iter().any(|a| a == "segsteps") {
                 let st: Vec<String> = rep.steps.iter().zip(&rep.scores).enumerate().map(|(j, (q, sc))| format!("t{} {}/{}/{} {:.1}", a + (j + 1) * so.hold, q[0], q[1], q[2], a as f64 + ((j + 1) * so.hold) as f64 + sc[0])).collect();
                 println!("    segment steps (expanded/cleared/kept best total): {}", st.join(", "));
+                // each step: the best kept's total and the best finish descended from it; the best finish from any
+                // kept, and that flight's rank and total; how many kept have a finishing descendant
+                println!("    segment lineages: tick | best kept total -> its best finish | best finish of any kept (its rank, total) | kept with a finish");
+                for (j, ks) in rep.kept_score.iter().enumerate() {
+                    let tt = a + (j + 1) * so.hold;
+                    let oc = &rep.kept_outcome[j];
+                    let tot = |v: f64| a as f64 + ((j + 1) * so.hold) as f64 + v;
+                    let (bi, bo) = oc.iter().enumerate().fold((0, f64::INFINITY), |b, (i, &v)| if v < b.1 { (i, v) } else { b });
+                    println!(
+                        "      t{tt:3} | {:6.1} -> {:6.1} | {:6.1} ({bi:4}, {:6.1}) | {}",
+                        tot(ks[0].0),
+                        oc[0] + a as f64,
+                        bo + a as f64,
+                        ks.get(bi).map_or(f64::NAN, |k| tot(k.0)),
+                        oc.iter().filter(|v| v.is_finite()).count()
+                    );
+                }
+            }
+            // `complete T,...` (with `segsteps`): kept flights at tick T (ranks 0, 1, 2, 5, 20, 100, and the one with
+            // the best finish) completed for real: their controls so far, then the nearest library state's (by
+            // position and heading), cut at the finish, polished whole. why? to tell a score that reads too well
+            // from a beam that can't fly what it reads
+            if let Some(ci) = args.iter().position(|q| q == "complete") {
+                let ts: Vec<usize> = args[ci + 1].split(',').map(|q| q.parse().expect("complete T,...")).collect();
+                for &tc in &ts {
+                    let Some(j) = (tc > a).then(|| (tc - a) / so.hold).and_then(|q| q.checked_sub(1)).filter(|&j| j < rep.kept_u.len()) else {
+                        continue;
+                    };
+                    let oc = &rep.kept_outcome[j];
+                    let bi = oc.iter().enumerate().fold((0, f64::INFINITY), |b, (i, &v)| if v < b.1 { (i, v) } else { b }).0;
+                    let mut ranks: Vec<usize> = [0, 1, 2, 5, 20, 100].into_iter().filter(|&q| q < rep.kept_u[j].len()).collect();
+                    if oc[bi].is_finite() && !ranks.contains(&bi) {
+                        ranks.push(bi);
+                    }
+                    let tick = a + (j + 1) * so.hold;
+                    println!("    complete at t{tick}: rank | reads | real (rolled out, polished) | library flight followed");
+                    // one at a time. why? seven polishes at once ran a 14 GB node out of memory (2026-12-08)
+                    let lines: Vec<String> = ranks
+                        .iter()
+                        .map(|&k| {
+                            let mut parts = Vec::new();
+                            let (mut l, mut i) = (j as i64, k);
+                            while l >= 0 {
+                                parts.push(rep.kept_u[l as usize][i].0.clone());
+                                i = rep.kept_parent[l as usize][i] as usize;
+                                l -= 1;
+                            }
+                            let mut u: Vec<U> = lib[fi].u[..a].to_vec();
+                            u.extend(parts.into_iter().rev().flatten());
+                            let mut xs = r.x[0];
+                            let mut ph = 0u8;
+                            for c in &u {
+                                let nx = step(&Generic::default(), &xs, *c).0;
+                                ph = advance(&xs, &nx, ph);
+                                xs = nx;
+                            }
+                            let reads = tick as f64 + rep.kept_score[j][k].0;
+                            let sx = speed(&xs).max(1e-9);
+                            // every library state in its phase. why not `near_states`? the best-reading flights are
+                            // more than a cell from every library flight
+                            let mut near: Option<(f64, usize, usize)> = None;
+                            for (fl, f) in lib.iter().enumerate() {
+                                for (t, s) in f.x.iter().enumerate().take(f.u.len()) {
+                                    if phases[fl][t] != ph {
+                                        continue;
+                                    }
+                                    let p: f64 = (0..3).map(|q| (xs[q] - s[q]).powi(2)).sum::<f64>().sqrt();
+                                    let c = (3..6).map(|q| xs[q] * s[q]).sum::<f64>() / (sx * speed(s)).max(1e-9);
+                                    let d = p + wd * c.clamp(-1.0, 1.0).acos();
+                                    if near.is_none_or(|b| d < b.0) {
+                                        near = Some((d, fl, t));
+                                    }
+                                }
+                            }
+                            let Some((d, g, tg)) = near else {
+                                return format!("      {k:4} | {reads:6.1} | no library state in its phase");
+                            };
+                            u.extend_from_slice(&lib[g].u[tg..]);
+                            let mut xs = r.x[0];
+                            let mut ph = 0u8;
+                            let mut kk = 0;
+                            let mut crossed = false;
+                            while kk < u.len() + 40 {
+                                if kk >= u.len() {
+                                    u.push(*u.last().unwrap());
+                                }
+                                let nx = step(&Generic::default(), &xs, u[kk]).0;
+                                let hit = ph >= last && past(&nx) > 0.0 && past(&xs) <= 0.0;
+                                ph = advance(&xs, &nx, ph);
+                                xs = nx;
+                                kk += 1;
+                                if hit {
+                                    crossed = true;
+                                    break;
+                                }
+                            }
+                            u.truncate(kk);
+                            let pb = problem(u.len() + 60);
+                            let raw = DPlan { x: pb.rollout(&u), u: u.clone() };
+                            let rv = if crossed && loose_ok(&pb, &raw) { format!("{:.2}", pb.value(&raw.x)) } else { "hits".into() };
+                            let sol = polish(&pb, &u);
+                            let pv = if loose_ok(&pb, &sol.plan) { format!("{:.2}", pb.value(&sol.plan.x)) } else { format!("{:.2} (hits)", pb.value(&sol.plan.x)) };
+                            format!("      {k:4} | {reads:6.1} | {rv}, {pv} | {g}@{tg} ({d:.2} off)")
+                        })
+                        .collect();
+                    for l in lines {
+                        println!("{l}");
+                    }
+                }
             }
             // `segdiag` (with `with527`): each step, the 527's state at the same tick scored among the kept, and the
             // nearest kept to it
