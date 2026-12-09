@@ -226,8 +226,17 @@
 //!   of slow flights): with the 527 in, it ranks first at every step but t24; hidden, from its t166 it ranks
 //!   9th-836th, the beam stays 0.5-1.5 blocks from it and its lineages reach 305.4 (313.0 with the tables); from
 //!   its t12 still 2868th-3000th at t24-36 (no library state near). Over whole runs: 316.4 (sd 1.6), 90% of
-//!   suffixes failing, rounds 1.5 times as long: worse than the tables (314.8). The rejoins it picks are mostly
-//!   onto the flight it branched off, faster (the speed credit ranks those first), and their seams hit walls.
+//!   suffixes failing, rounds 1.5 times as long: worse than the tables (314.8). A fifth of its rejoins (kept or
+//!   failed) are onto the flight the round branched off, by index, as with the tables; nearly all failures find no
+//!   seam before the cut, four in five of those into a wall (negative clearance).
+//! - How diverse the libraries are (as of 6f5b78d; flights' crossings near the 527's state, grouped greedily at
+//!   0.5 in the knn metric): libA is one line; after 40 rounds 4-18 lines a cross-section, after 200 rounds 3-35,
+//!   fewest near the start and the finish, most at the t185 turn; `est knn` libraries fewer (1-17). But the lines
+//!   are on slow flights: the median flight is 5-12 ticks behind the best, the flights within a tick of it (1-8)
+//!   lie on 1-2 lines at t30 and 1-5 at t185, and half the rounds branch off a flight within 0.1 tick of the best
+//!   (90% within 2). The 527's line is 0.4-1.9 in the metric from every library at t16-50, the nearest state there
+//!   0.1-0.9 blocks off, 0.03-0.10 b/t slower, 1-5 degrees off in heading and a tick or two later: no library
+//!   flies the pull-out as fast. At the t180-192 turn it is 0.1-1.5 off, varying by seed.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
