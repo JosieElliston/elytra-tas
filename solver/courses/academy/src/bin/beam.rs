@@ -205,8 +205,8 @@
 //!   cut. Solved at the library's margin (`seamloose`) about the same; a first guess pursuing the rejoined
 //!   flight's states in 5- or 10-tick windows (`pursue`) turns some into cuts (t32: 14 can't land to 4) but not
 //!   at t8. Rejoining within `rpos 0.12`: at t8 2 of 6 fail (16 of 16 at 0.5) and the round finds 307.61. Over
-//!   whole runs (40 rounds from libA, 5 seeds, cluster; about 33 rounds in): `rpos` 0.5 315.9, 0.25 316.2, 0.12
-//!   314.3, with 57% of suffixes failing at 0.12 against 80% at 0.5.
+//!   whole runs (40 rounds from libA, 5 seeds, cluster): `rpos` 0.5 314.8 (311.5-317.1), 0.25 315.2, 0.12 313.0
+//!   (311.5-315.6), with 58% of suffixes failing at 0.12 against 81% at 0.5.
 //!   With the 527 in the library (its table, rejoins onto it), segments off the library's best at t12 and t166
 //!   still don't take its way, and it ranks 2987th and 2996th of 3000 at t24 and t186: flights that can't make
 //!   the turn read 298-301, the 527 its own 305.5.
@@ -216,7 +216,8 @@
 //!   21st-1279th (2994th at t186 only), the nearest kept stays 0.8-1.6 blocks from it (2.5-4.5 before), and the
 //!   segment rejoins at 307.5 (the library's best 308.57). At the first pull-out no library state is near the
 //!   527's, so it reads as the tables plus `bpen` too (318-325, 2995th-2998th), with or without crediting speed
-//!   (`bcredit 30`).
+//!   (`bcredit 30`). Over whole runs (`est blur bpen 5 bcredit 30`, as above): 315.4 (314.4-317.6), against
+//!   314.8 with the tables: no gain.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
