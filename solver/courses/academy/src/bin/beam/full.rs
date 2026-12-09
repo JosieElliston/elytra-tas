@@ -936,6 +936,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let bmin = get("bmin", 0.05);
         let bpen = get("bpen", 0.0);
         let bcredit = get("bcredit", 0.0);
+        let bk = get("bk", 16.0) as usize;
+        let brad = get("brad", 4.0) as i32;
+        let bpd = get("bpd", 2.0);
+        let btemp = get("btemp", 0.5);
         // `evict` (default with `cut`; `noevict`): a kept flight takes the place of the worse library flight it beat, not the
         // library's worst. why? for diversity: it replaces its own family, not some other (the user's idea)
         let evict = cut && !args.iter().any(|a| a == "noevict");
@@ -1141,7 +1145,61 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 });
                 (sw >= bmin).then(|| swg / sw)
             };
+            // `est knn`: as `blur`, but over the `bk` library states nearest (position and velocity times `wv`, out
+            // to `brad` cells), the Gaussian as wide as the farthest of them (at least `bsig`). why? `blur` and `near`
+            // read a flight with no library state near by the tables, which read flights that can't make a turn
+            // as better than the 527's own way, even with the 527 in the library (2026-12-08)
+            let knn = |x: &X, ph: u8| -> Option<f64> {
+                let (a0, b0, c0) = key(x);
+                let mut cand: Vec<(f64, f64)> = Vec::new();
+                for r in 0..=brad {
+                    for i in a0 - r..=a0 + r {
+                        for j in b0 - r..=b0 + r {
+                            for k in c0 - r..=c0 + r {
+                                if (i - a0).abs().max((j - b0).abs()).max((k - c0).abs()) != r {
+                                    continue;
+                                }
+                                for &(fl, t) in cells.get(&(i, j, k)).into_iter().flatten() {
+                                    let (fl, t) = (fl as usize, t as usize);
+                                    if phases[fl][t] != ph || !lib_r[fl].value.is_finite() {
+                                        continue;
+                                    }
+                                    let s = &lib_r[fl].x[t];
+                                    let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                                    let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                                    let g = togo_at(x, fl, t);
+                                    let ss = (3..6).map(|q| s[q] * s[q]).sum::<f64>().sqrt();
+                                    let sx = (3..6).map(|q| x[q] * x[q]).sum::<f64>().sqrt().max(1e-9);
+                                    cand.push((p + wv * wv * v, g - g.clamp(0.0, bcredit) * (1.0 - ss / sx)));
+                                }
+                            }
+                        }
+                    }
+                    // a ring further can hold nearer states than the k-th found so far only within `tube` more
+                    if cand.len() >= bk && r >= 1 {
+                        break;
+                    }
+                }
+                if cand.is_empty() {
+                    return None;
+                }
+                // a soft least of each one's ticks to go plus `bpd` ticks a unit of the metric to get to it, over
+                // `btemp` ticks. why not their mean? near the 527's t28, 14 of the 16 nearest were near copies of
+                // the library's slow flights, and the mean read the 527's own state 46 ticks late (2026-12-08); a
+                // state one can get to bounds the ticks to go from above, however many worse ones are about
+                let kk = bk.min(cand.len());
+                cand.select_nth_unstable_by(kk - 1, |a, b| a.0.total_cmp(&b.0));
+                let vals: Vec<f64> = cand[..kk].iter().map(|&(d2, g)| g + bpd * d2.sqrt()).collect();
+                let lo = vals.iter().copied().fold(f64::INFINITY, f64::min);
+                let z: f64 = vals.iter().map(|v| (-(v - lo) / btemp.max(1e-9)).exp()).sum();
+                Some(lo - btemp * z.ln())
+            };
             let score_s = |x: &X, ph: u8| -> f64 {
+                if est == "knn" {
+                    if let Some(b) = knn(x, ph) {
+                        return b;
+                    }
+                }
                 if est == "blur" {
                     if let Some(b) = blur(x, ph) {
                         return b;
@@ -1653,6 +1711,32 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         println!("{l}");
                     }
                 }
+            }
+            // `knndebug T` (with `with527`): the library states `est knn` reads the 527's state at tick T by
+            if let (Some(k5), Some(i)) = (i527, args.iter().position(|q| q == "knndebug")) {
+                let tk: usize = args[i + 1].parse().expect("knndebug T");
+                let x = lib[k5].x[tk];
+                let ph = phases[k5][tk];
+                let mut c: Vec<(f64, f64, f64, usize, usize, f64)> = Vec::new();
+                for (fl, f) in lib.iter().enumerate() {
+                    if !f.value.is_finite() {
+                        continue;
+                    }
+                    for (t, s) in f.x.iter().enumerate().take(f.u.len()) {
+                        if phases[fl][t] != ph {
+                            continue;
+                        }
+                        let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                        let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                        c.push((p + wv * wv * v, p.sqrt(), v.sqrt(), fl, t, togo_at(&x, fl, t)));
+                    }
+                }
+                c.sort_by(|a, b| a.0.total_cmp(&b.0));
+                println!("    knndebug t{tk} (527 to go {:.1}, wv {wv}): metric, blocks, b/t, flight@tick, its ticks to go there, read", lib[k5].value - tk as f64);
+                for q in c.iter().take(bk) {
+                    println!("      {:.2} {:.2} {:.3} {}@{} {:.1} {:.1}", q.0.sqrt(), q.1, q.2, q.3, q.4, lib[q.3].value - q.4 as f64, q.5);
+                }
+                println!("      knn reads {:?}, blur {:?}", knn(&x, ph).map(|v| v + tk as f64), blur(&x, ph).map(|v| v + tk as f64));
             }
             if let (Some((tr, kr)), 0) = (respawn, it) {
                 let j = (tr.saturating_sub(a) / so.hold).saturating_sub(1).min(rep.kept_u.len().saturating_sub(1));
