@@ -1829,6 +1829,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             // `followtest`: the suffix from the branch state itself (no segment), against the branch flight's ticks
             if args.iter().any(|a| a == "followtest") {
                 let mut fo = so.clone();
+                fo.spread.2 = 0;
                 fo.width = fwidth;
                 fo.cap = 600;
                 fo.past_first = 2;
@@ -2026,6 +2027,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         let sl = looks_from(&f.u, &f.x, lk[a - 1][0]);
                         let (l1, l0) = (sl[sl.len() - 1], if sl.len() > 1 { sl[sl.len() - 2] } else { lk[a - 1] });
                         let mut fo = so.clone();
+                fo.spread.2 = 0;
                         fo.width = fwidth;
                         fo.cap = 600;
                         fo.past_first = 2;

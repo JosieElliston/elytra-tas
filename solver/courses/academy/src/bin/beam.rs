@@ -5,7 +5,7 @@
 //! - `field`: the free-space distance to `g2`, and along the 527 its distance, speed and the ticks it has
 //!   left, to `runs/beam/along.csv`, for the time-to-go estimate.
 //! - `run NAME [key value]...`: the beam and its polish, to `runs/beam/NAME.json`. Keys: `width`, `hold`,
-//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
+//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `spread T` (the first T ticks of a beam keep its survivors round-robin over cells of `scell` 1 block and `svcell` 0.05 b/t, as `etas::search::Opts::spread`; not the suffixes), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
 //!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
 //!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `rel` (flag: also relative
 //!   primitives, `etas::search::Prim::rel`), `speed` (the estimate's
@@ -1098,6 +1098,7 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
             get("per", 4.0) as usize,
         ),
         reserve: (get("rcell", 4.0), get("slack", 15.0), get("rfrac", 0.5)),
+        spread: (get("scell", 1.0), get("svcell", 0.05), get("spread", 0.0) as usize),
         sides: {
             let (hist, ahead) = (
                 args.iter().any(|a| a == "history"),

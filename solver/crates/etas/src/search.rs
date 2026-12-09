@@ -470,6 +470,12 @@ pub struct Opts {
     /// `reserve.1` of the step's best, up to `reserve.2` of `width`. why? the score is greedy: a route the long
     /// way round reads worse for most of it, and with no reserve the beam drops it before it pays.
     pub reserve: (f64, f64, f64),
+    /// Spread: for the beam's first `spread.2` ticks, survivors are taken round-robin over cells of `spread.0`
+    /// blocks in position and `spread.1` blocks a tick in velocity: every cell's best, then every cell's second,
+    /// and so on to `width`, in place of `quota` and `reserve`. 0 ticks is off. why? the beam keeps a few lines
+    /// near the score's favorite, and a state as fast as the library's best a tick ahead of it reads no better;
+    /// after the spread, plain ranking pulls the lines it found back toward a rejoin.
+    pub spread: (f64, f64, usize),
     /// Diversity by class ([`Sides`]); replaces `reserve` when set.
     pub sides: Option<Sides>,
     /// Stop once this many ticks past the first finish.
@@ -985,7 +991,7 @@ pub fn beam_ends(
             }
         }
         let all: std::collections::HashSet<u64> = next.iter().map(|n| n.class).collect();
-        let (mut kept, n_reps) = prune(next, o);
+        let (mut kept, n_reps) = if t < o.spread.2 { (spread(next, o), 0) } else { prune(next, o) };
         let few: std::collections::HashSet<u64> = kept.iter().map(|n| n.class).collect();
         classes.push([
             all.len(),
@@ -1117,6 +1123,33 @@ fn conflict_ahead(a: &Node, b: &Node) -> bool {
             .get(k)
             .is_some_and(|f| e.0 != f.0 && e.0 != AMBIGUOUS_SIDE && f.0 != AMBIGUOUS_SIDE)
     })
+}
+
+/// A step's survivors during [`Opts::spread`]: the best per fine cell, then round-robin over the spread's cells.
+fn spread(mut kids: Vec<Node>, o: &Opts) -> Vec<Node> {
+    kids.sort_by(|a, b| a.score.total_cmp(&b.score));
+    let cell = |x: &X, a: f64, b: f64| -> [i64; 6] {
+        std::array::from_fn(|i| (x[i] / if i < 3 { a } else { b }).floor() as i64)
+    };
+    let mut fine: HashMap<[i64; 6], ()> = HashMap::new();
+    let mut count: HashMap<[i64; 6], usize> = HashMap::new();
+    let mut ranked: Vec<(usize, usize)> = Vec::new();
+    for (i, n) in kids.iter().enumerate() {
+        if fine.insert(cell(&n.x, o.fine[0], o.fine[1]), ()).is_some() {
+            continue;
+        }
+        let c = count.entry(cell(&n.x, o.spread.0, o.spread.1)).or_insert(0);
+        ranked.push((*c, i));
+        *c += 1;
+    }
+    // stable: within a rank, by score
+    ranked.sort_by_key(|&(r, _)| r);
+    ranked.truncate(o.width);
+    let mut keep = vec![false; kids.len()];
+    for &(_, i) in &ranked {
+        keep[i] = true;
+    }
+    kids.into_iter().zip(keep).filter_map(|(n, k)| k.then_some(n)).collect()
 }
 
 /// A step's survivors: the best per fine cell, then at most the quota per coarse cell, then the best `width`.
