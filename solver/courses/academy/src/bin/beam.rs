@@ -189,7 +189,16 @@
 //!   from t194 on the 527 reads better than every kept flight, with none near it. From its t12 the same at the
 //!   pull-out of the first dive: 2986th at t24, 1.3 blocks to the nearest kept, better than all from t36, and
 //!   the beam ends with no finish. So the 527's way reads worse than flights that can't make the turn for 2-3
-//!   steps, and the beam drops it there.
+//!   steps, and the beam drops it there. Not for want of library flights near it: libraries do move toward the
+//!   527 (`splits`; at its t190, libA's best 9.2 ticks behind and its nearest state 3.4 blocks off, cutev_s5 2.1
+//!   and 0.05, cutev200_s5 0.0 and 0.05), but with cutev200_s5 the ranks at t182-190 and t24 are the same
+//!   (2993-2999, 2986) and the beam keeps the same states: the table score reads only the fields' distance to go
+//!   and the energy, not where across the course a flight is or which way it heads, so nearer flights only shift
+//!   every reading together. Scoring by the nearest library state (`est near`) ranks it the same (2990-2998); at
+//!   the first dive's pull-out no library state is near the 527's at all. There the library doesn't creep toward
+//!   it either: cutev_s5's best is 2.3 ticks behind at the 527's t45 after 40 rounds and 2.1 after 200, though 32
+//!   kept flights branched at t20-39. 85-95% of the suffixes tried fail as `no seam`, which counts both seams
+//!   that can't land and, under `cut`, seams that couldn't beat the flights they were made from.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
