@@ -924,6 +924,18 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // better flight, not to one seamed far behind; those never beat their parent, and no best came from one
         // (2026-12-08)
         let cut = !args.iter().any(|a| a == "nocut");
+        let seamprobe = args.iter().any(|a| a == "seamprobe");
+        // `seamloose`: the shifted seam solved at the library's margin, not the full one
+        let seam_margin = if args.iter().any(|a| a == "seamloose") { MARGIN - LOOSE } else { MARGIN };
+        // `pursue W`: the seam's first guess flown in `W`-tick windows, each solved to land on the rejoined flight's
+        // state at the matching tick, from the state the last left (0: its controls replayed). why? replayed from
+        // a rejoin up to `rpos` off, the rejoined flight's controls ran into walls in the dive's pull-out, and the
+        // seam's solve didn't get back out (2026-12-08)
+        let pursue = get("pursue", 0.0) as usize;
+        let bsig = get("bsig", 0.5);
+        let bmin = get("bmin", 0.05);
+        let bpen = get("bpen", 0.0);
+        let bcredit = get("bcredit", 0.0);
         // `evict` (default with `cut`; `noevict`): a kept flight takes the place of the worse library flight it beat, not the
         // library's worst. why? for diversity: it replaces its own family, not some other (the user's idea)
         let evict = cut && !args.iter().any(|a| a == "noevict");
@@ -1104,7 +1116,42 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 });
                 best
             };
+            // `est blur`: the library states near (a Gaussian of `bsig` blocks in position and velocity times `wv`)
+            // each read as its ticks to go less the flight's lead along it, averaged by weight; where none is near
+            // (weight under `bmin`), the tables plus `bpen`. why? the tables read only the distance to go and the
+            // energy, not where across the course a flight is nor which way it heads, and flights that can't make
+            // a turn read 4-9 ticks better than the 527's own way through it (2026-12-08); one nearest state is
+            // noisy (the user's idea)
+            let blur = |x: &X, ph: u8| -> Option<f64> {
+                let (mut sw, mut swg) = (0.0, 0.0);
+                near_states(x, ph, &mut |fl, t| {
+                    if !lib_r[fl].value.is_finite() {
+                        return;
+                    }
+                    let s = &lib_r[fl].x[t];
+                    let p: f64 = (0..3).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    let v: f64 = (3..6).map(|q| (x[q] - s[q]).powi(2)).sum();
+                    let w = (-(p + wv * wv * v) / (2.0 * bsig * bsig)).exp();
+                    // less the lead its speed over the state's is worth over `bcredit` ticks, as `join_dir` reckons
+                    let g = togo_at(x, fl, t);
+                    let ss = (3..6).map(|q| s[q] * s[q]).sum::<f64>().sqrt();
+                    let sx = (3..6).map(|q| x[q] * x[q]).sum::<f64>().sqrt().max(1e-9);
+                    sw += w;
+                    swg += w * (g - g.clamp(0.0, bcredit) * (1.0 - ss / sx));
+                });
+                (sw >= bmin).then(|| swg / sw)
+            };
             let score_s = |x: &X, ph: u8| -> f64 {
+                if est == "blur" {
+                    if let Some(b) = blur(x, ph) {
+                        return b;
+                    }
+                    let d = seen(x, ph);
+                    if !d.is_finite() {
+                        return f64::INFINITY;
+                    }
+                    return tables.iter().map(|tb| read(tb, x, d)).fold(f64::INFINITY, f64::min) + bpen;
+                }
                 let near = if est == "near" { join_state(x, ph, tube).map(|j| j.0) } else { None };
                 near.unwrap_or_else(|| {
                     let d = seen(x, ph);
@@ -1812,6 +1859,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         let n = lib[g].u.len();
                         let h = seam.min(n.saturating_sub(tt + 2 + kmax.max(0) as usize));
                         let mut found = None;
+                        // `seamprobe`: past the shift `cut` stops at, still try every shift to `kmin`, to tell a seam
+                        // that can't land from one `cut` stopped (the flight is then not kept)
+                        let mut cut_k: Option<i64> = None;
+                        // the nearest miss: (goal cost, worst clearance, shift)
+                        let mut miss: Option<(f64, f64, i64)> = None;
                         if h >= 4 {
                             for k in (kmin..=kmax).rev() {
                                 let idx = (tt + h) as i64 + k;
@@ -1819,8 +1871,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     continue;
                                 }
                                 // `cut`: the whole flight's ticks, were it to land here, against its parent's
-                                if cut && (a + f.u.len()) as f64 - tt as f64 - k as f64 + lib[g].value >= fv.max(lib[g].value) + 0.5 {
-                                    break;
+                                if cut && cut_k.is_none() && (a + f.u.len()) as f64 - tt as f64 - k as f64 + lib[g].value >= fv.max(lib[g].value) + 0.5 {
+                                    cut_k = Some(k);
+                                    if !seamprobe {
+                                        break;
+                                    }
                                 }
                                 let idx = idx as usize;
                                 let pb = Problem {
@@ -1828,22 +1883,59 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     walls: &walls,
                                     x0: xe,
                                     goal: Goal::Reach { target: lib[g].x[idx], scale: [1.0; 6] },
-                                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
                                 };
-                                let sol = pb.solve(&lib[g].u[tt..tt + h]);
+                                let guess: Vec<U> = if pursue == 0 {
+                                    lib[g].u[tt..tt + h].to_vec()
+                                } else {
+                                    let mut gu: Vec<U> = Vec::new();
+                                    let mut xw = xe;
+                                    while gu.len() < h {
+                                        let m0 = gu.len();
+                                        let m1 = (m0 + pursue).min(h);
+                                        // the rejoined flight's tick matching seam tick m1, from tt to idx
+                                        let at = |m: usize| tt + ((m as f64) * (idx - tt) as f64 / h as f64).round() as usize;
+                                        let (i0, i1) = (at(m0), at(m1));
+                                        let mut wg: Vec<U> = lib[g].u[i0..i1.max(i0 + 1)].to_vec();
+                                        wg.resize(m1 - m0, *wg.last().unwrap());
+                                        let wp = Problem {
+                                            kernel: Generic::default(),
+                                            walls: &walls,
+                                            x0: xw,
+                                            goal: Goal::Reach { target: lib[g].x[i1], scale: [1.0; 6] },
+                                            opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                        };
+                                        let ws = wp.solve(&wg);
+                                        xw = *ws.plan.x.last().unwrap();
+                                        gu.extend_from_slice(&ws.plan.u);
+                                    }
+                                    gu
+                                };
+                                let sol = pb.solve(&guess);
                                 if sol.feasible {
                                     found = Some((k, sol.plan.u, idx));
                                     break;
                                 }
+                                let gv = pb.value(&sol.plan.x);
+                                if miss.is_none_or(|m| gv < m.0) {
+                                    miss = Some((gv, pb.worst(&sol.plan.x, &sol.plan.u), k));
+                                }
                             }
                         }
-                        match found {
-                            Some((k, su, idx)) => {
+                        let dv = speed(&xe) - speed(&lib[g].x[tt]);
+                        match (found, cut_k) {
+                            (Some((k, _, _)), Some(c)) if k <= c => {
+                                return (pred, None, format!("cut {g}@{tt} {dv:+.2}b/t: lands at {k:+}, cut below {c:+}"));
+                            }
+                            (Some((k, su, idx)), _) => {
                                 u.extend_from_slice(&su);
                                 u.extend_from_slice(&lib[g].u[idx..]);
                                 how = format!(" {g}@{tt}{k:+}");
                             }
-                            None => return (pred, None, format!("no seam {g}@{tt}")),
+                            (None, Some(c)) => {
+                                return (pred, None, format!("{} {g}@{tt} {dv:+.2}b/t: cut below {c:+}{}", if seamprobe { "no seam" } else { "cut" }, miss.map_or(String::new(), |m| format!(", nearest miss {:.1e} at {:+}, clearance {:.4}", m.0, m.2, m.1))));
+                            }
+                            (None, None) => return (pred, None, format!("no seam {g}@{tt} {dv:+.2}b/t{}", miss.map_or(String::new(), |m| format!(", nearest miss {:.1e} at {:+}, clearance {:.4}", m.0, m.2, m.1)))),
                         }
                     } else if !finished && mode == "follow" {
                         // the suffix: a narrow beam held to the library's tube, scored by its ticks to go there
@@ -2034,7 +2126,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 rep.finishes.len(),
                 picked.len(),
                 fails.len(),
-                &fails[..fails.len().min(3)],
+                &fails[..if args.iter().any(|q| q == "allfails") { fails.len() } else { fails.len().min(3) }],
                 t_it.elapsed().as_secs_f64(),
                 notes.join(", "),
                 lib.len()
