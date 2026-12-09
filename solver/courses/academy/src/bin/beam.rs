@@ -237,6 +237,12 @@
 //!   (90% within 2). The 527's line is 0.4-1.9 in the metric from every library at t16-50, the nearest state there
 //!   0.1-0.9 blocks off, 0.03-0.10 b/t slower, 1-5 degrees off in heading and a tick or two later: no library
 //!   flies the pull-out as fast. At the t180-192 turn it is 0.1-1.5 off, varying by seed.
+//! - Less skewed branching, and `spread` (2026-12-09, bfa261f, 40 rounds from libA, 10 seeds, cluster; mean and
+//!   standard error): base 314.6 (0.8); `temp 3` 316.0 (0.6), a round off a flight within a tick of the best a third
+//!   of the time against three quarters, the library 27 lines at t185 against 17; `temp 6` (5 seeds) 318.2;
+//!   `spread 30` 313.1 (0.5); `spread 60` 314.3 (0.5); `spread 30 temp 3` 316.6 (0.8). Rounds spent on slower
+//!   flights diversify the library but cost the best; `spread 30` may help a little and adds no lines near the
+//!   best. None brings the library nearer the 527 (pull-out 1.26 to 1.1 in the metric, turn 1.23 to 1.0-1.3).
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
