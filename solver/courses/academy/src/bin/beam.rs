@@ -285,6 +285,26 @@
 //!   whichever way, faster too, so it pins every crossing to the family (shifts -3 to +2); `score`'s is about linear
 //!   (higher and faster read better, 1.5-2.6 ticks a node) but can't read half its cells on some gates (filled 5 ticks
 //!   worse than its worst), so it is a plane with cliffs.
+//! - Gate value tables by real solves (2026-12-10, `seg paths 16 tables`, 10 seeds, 40 rounds, cluster), against
+//!   313.54 for the Reach seams: nodes about the family's mean (f902946) 315.97 (0.71) with gates every 20 ticks,
+//!   315.11 (0.75) every 10; about the best flight's own crossing (520b43c) 315.35 and 313.76; cells completed for
+//!   real to the finish (2ff6ce8, `rtk 3`) 317.75, 8600 s a run. On rt10_s1's final library (best 311.64) the
+//!   real-completion tables read the best flight within 0.1 of its own time from the sixth gate on, but 1.2 off at
+//!   gates 1-4 and 9.5 at the first: completions from one cell range 304.9-380 (`rtdebug`), so the early cells carry
+//!   the noise of five chained solves.
+//! - Pooled libraries (2026-12-10, 40 rounds, 5 seeds, cluster): from 12 runs' libraries pooled (560 flights,
+//!   best 310.05), the beam reaches 308.15 mean (307.26-308.71), `paths 16` 307.45 (307.05-308.05; 400 s a run),
+//!   `paths 16 tables` 309.69. More flights to rejoin onto beat any change of seam or score so far.
+//! - Why the old pipeline reached 304-305 and this doesn't (2026-12-10; ticks from t222, `tools/beam_stretches.py`
+//!   at the routes gates): human runs polished, best 311.2; routes stitched 353-385, routes polished 317.5-320.9;
+//!   human stretches spliced (`pass4`) 308.2; `cross_34` (the 535) 304.26; the 527 304.94. So the routes never
+//!   reached 305 alone: the gain came from splicing close relatives of one human-derived flight, which meet the
+//!   gates in nearly the same states. Our best flights follow the 527's route within 0.5-1.8 blocks, 2-3% slower
+//!   on every stretch (7 ticks by the finish). The best of each stretch across 240-637 of our flights sums to
+//!   305.1-305.8, but they don't join: Reach seams onto each other (`xcross`) give 310.7-313.5, and `optimize
+//!   --hybrid` fails 23 of 24 splices at the t505 seam (the 24th polishes worse). On one flight `optimize` changes
+//!   nothing (rt10_s1, 534.49 whole-course): our flights are its local optima too. Our flights miss the server's
+//!   tick-behind legs by 0.05 (`libcheck`).
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
