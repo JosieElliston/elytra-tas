@@ -8,4 +8,4 @@
 cd ~/elytra-tas/solver
 n=$1; s=$2; shift 2
 L=courses/academy/runs/beam/full_logs
-${BIN:-target/release/beam} full ${n}_s$s prims fine arc from 222 lib $(echo ${LIB:-libA} | tr : ,) est ${EST:-table} seg ${ROUNDS:-40} seed $s "$@" > $L/${n}_s$s.log 2>&1
+${BIN:-target/release/beam} full ${n}_s$s prims ${PRIMS:-fine arc} from 222 lib $(echo ${LIB:-libA} | tr : ,) est ${EST:-table} seg ${ROUNDS:-40} seed $s "$@" > $L/${n}_s$s.log 2>&1
