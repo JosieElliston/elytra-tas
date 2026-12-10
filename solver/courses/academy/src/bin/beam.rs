@@ -286,7 +286,7 @@
 //!   side basins at 116.3, 116.9 and 118; slit B 116.7-117.1; the doorway 140.9, C 134.5, D 137.9, as `door`
 //!   found (20+ ticks slower). About 6 s a beam (`prims fine`, width 3000, hold 4) and 4 s a field.
 //! - The beam's value ranks flights loosely (its 13th polishes best), and the polish keeps the primitives'
-//!   steps in pitch: DDP moves controls that barely matter only a little (docs/optimizer-failure-modes.md, 6).
+//!   steps in pitch: DDP moves controls that barely matter only a little (docs/tasing-tips/controls-that-barely-matter.md).
 //! - Open (no `through`), diversified by class (`history`, `ahead`; 2026-12-07), slit A still dies: best polished
 //!   131.9 by history, 135.7-138.5 ahead 30 or both, against 131.9 with neither, and the nearest kept state is 12
 //!   blocks off the 527's by t40, sooner than with neither. Compared by conflicting sides, 1-6 classes a step are

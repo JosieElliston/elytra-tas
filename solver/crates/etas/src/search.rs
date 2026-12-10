@@ -4,7 +4,7 @@
 //!
 //! why not search positions and leave the dynamics to DDP? a position sketch knows which window a route goes
 //! through but not how fast or how high it gets there, and DDP under single shooting can't move a flight
-//! between basins: the variety has to come from the seeds (docs/optimizer-failure-modes.md).
+//! between basins: the variety has to come from the seeds (docs/tasing-tips/single-shooting-moves-everything.md).
 //!
 //! - [`Grid`], [`Field`]: the free-space distance to a goal, by Dijkstra over a voxel grid, and alternative routes
 //!   by penalizing the cells near the routes found before
