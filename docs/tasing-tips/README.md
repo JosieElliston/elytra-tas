@@ -21,6 +21,8 @@ tick 60 to the finish with the generic kernel at margin 0.01, by `nits`
   `ideas calm` to say no smoother path exists.
 - [Seams from how the plan was built](partition-seams.md): a one-tick snap at a tick tied to a window or a join,
   not to the world.
+- [A polished suffix can pin a better segment](corner-lock-in.md): a seam that lands only at small shifts, or
+  clips a wall while reaching its target state almost exactly.
 - [Features that look wrong but are wanted](wanted-features.md): before "fixing" the 527's door bob, lamp yaw jump,
   room look-up or pitch drops from 90°.
 - [Controls that barely matter](controls-that-barely-matter.md): a feature that costs almost nothing to ban, and

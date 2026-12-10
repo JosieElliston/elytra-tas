@@ -267,6 +267,11 @@
 //!   segments 314.65 (0.81). As good as the beam, no better; 450-670 s a run. Pursuit alone flew 0-60 ticks behind
 //!   the flight it aimed at; the seam from the branch lands at shifts of +5 or less, and the paths' spread (a few
 //!   blocks) mostly collapses onto the library's line in pursuit.
+//! - Chords (2026-12-10, `seg relax xz|xyz`, same setup, commit be68cd1): libA polished under chords starts at 324.46
+//!   (`xz`) or 324.05 (`xyz`), 11 of its 27 flights dropped; after 40 rounds `paths 16` 313.87 (0.60) under `xz`,
+//!   315.19 (0.46) under `xyz`, the beam's segments 314.51 (0.42) under `xz`. Path seams land at a mean shift of
+//!   +0.11 (`xz`) and +0.42 (`xyz`), against -0.04 under the L. So corners pinning the suffix don't limit the
+//!   seams much here: see docs/tasing-tips/corner-lock-in.md.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
