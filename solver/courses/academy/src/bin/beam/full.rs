@@ -1799,7 +1799,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             // nearest kept to it
             if let (Some(k5), true) = (i527, args.iter().any(|a| a == "segdiag")) {
                 let f5 = &lib[k5];
-                println!("    segdiag: tick | kept totals | the 527's total, rank | nearest kept (metric, blocks) | kept with a finish, best outcome");
+                println!("    segdiag: tick | kept totals | the 527's total, rank | nearest kept (metric, blocks) | kept with a finish, best outcome | fastest kept within 1 block of the 527's line (its t-3..t+3), b/t past the 527 there");
                 for (j, ks) in rep.kept_score.iter().enumerate() {
                     let t = (j + 1) * so.hold;
                     let Some(x5) = f5.x.get(a + t) else { break };
@@ -1815,11 +1815,27 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             mp = p.sqrt();
                         }
                     }
+                    // the kept states near the 527's line at a tick or three either side, and how much faster the
+                    // fastest is than the 527 at its nearest. why? whether the beam makes the 527's speed at all
+                    let mut fast = f64::NEG_INFINITY;
+                    for x in &rep.kept[j] {
+                        let mut best: Option<(f64, f64)> = None;
+                        for d in (a + t).saturating_sub(3)..=a + t + 3 {
+                            let Some(y) = f5.x.get(d) else { continue };
+                            let p: f64 = (0..3).map(|q| (x[q] - y[q]).powi(2)).sum::<f64>().sqrt();
+                            if p < 1.0 && best.is_none_or(|b| p < b.0) {
+                                best = Some((p, speed(x) - speed(y)));
+                            }
+                        }
+                        if let Some((_, dv)) = best {
+                            fast = fast.max(dv);
+                        }
+                    }
                     let oc = &rep.kept_outcome[j];
                     let nf = oc.iter().filter(|v| v.is_finite()).count();
                     let bo = oc.iter().copied().fold(f64::INFINITY, f64::min) + a as f64;
                     println!(
-                        "      t{:3} | {:6.1}..{:6.1} | {s5:6.1} {rank:5} | {m:5.2} {mp:5.2} | {nf} {bo:.1}",
+                        "      t{:3} | {:6.1}..{:6.1} | {s5:6.1} {rank:5} | {m:5.2} {mp:5.2} | {nf} {bo:.1} | {fast:+.3}",
                         a + t,
                         tot(rep.scores[j][0]),
                         tot(rep.scores[j][1])

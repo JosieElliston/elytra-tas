@@ -454,6 +454,10 @@ pub struct Opts {
     /// symmetric, so pitch's step shouldn't depend on yaw, but near vertical yaw moves the look little, and a
     /// dive can come out facing any way (the 527 turns 98 degrees in a tick at its t241).
     pub arc: bool,
+    /// The least cosine of pitch `arc` divides by. why? at 90 every arc rate is a half turn of yaw, and near it
+    /// the step between rates is tens of degrees, while the 527 turns its heading a steady 20 degrees a tick
+    /// pointing straight down (t17-21); a floor makes yaw rates there plain yaw degrees over the floor.
+    pub arc_floor: f64,
     pub margin: f64,
     /// The clearance a tail ([`beam_tails`]) keeps. why less? a tail is a polished flight, which grazes walls at
     /// its own margin and is only held to a looser one.
@@ -882,7 +886,7 @@ pub fn beam_ends(
                             // pitch nears vertical
                             let c = pitch.to_radians().cos().abs();
                             yaw += if o.arc {
-                                (rate / c.max(1e-9)).clamp(-180.0, 180.0)
+                                (rate / c.max(o.arc_floor).max(1e-9)).clamp(-180.0, 180.0)
                             } else {
                                 rate
                             };

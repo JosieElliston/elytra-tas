@@ -5,7 +5,7 @@
 //! - `field`: the free-space distance to `g2`, and along the 527 its distance, speed and the ticks it has
 //!   left, to `runs/beam/along.csv`, for the time-to-go estimate.
 //! - `run NAME [key value]...`: the beam and its polish, to `runs/beam/NAME.json`. Keys: `width`, `hold`,
-//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `spread T` (the first T ticks of a beam keep its survivors round-robin over cells of `scell` 1 block and `svcell` 0.05 b/t, as `etas::search::Opts::spread`; not the suffixes), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
+//!   `quota` (cell blocks), `vquota` (its velocity cell), `per` (flights per cell), `spread T` (the first T ticks of a beam keep its survivors round-robin over cells of `scell` 1 block and `svcell` 0.05 b/t, as `etas::search::Opts::spread`; not the suffixes), `pextra P,...` (more pitch targets, degrees), `afloor` (the least cosine of pitch `arc` divides by, as `etas::search::Opts::arc_floor`), `pstep` (pitch degrees a tick), `tau` (ticks: pitch and yaw rate
 //!   carried between steps by `etas::search::Carry::Damp`), `ramp` (flag: by `Carry::Ramp`), `rough` (ticks per
 //!   degree a tick: the score's charge for changes in rates, `etas::search::Opts::rough`), `snap` (flag: also primitives snapping pitch to level), `rel` (flag: also relative
 //!   primitives, `etas::search::Prim::rel`), `speed` (the estimate's
@@ -243,6 +243,15 @@
 //!   `spread 30` 313.1 (0.5); `spread 60` 314.3 (0.5); `spread 30 temp 3` 316.6 (0.8). Rounds spent on slower
 //!   flights diversify the library but cost the best; `spread 30` may help a little and adds no lines near the
 //!   best. None brings the library nearer the 527 (pull-out 1.26 to 1.1 in the metric, turn 1.23 to 1.0-1.3).
+//! - Can a segment beam fly the 527's pull-out at all (2026-12-09, `segdiag`, a 60-tick segment off the 527 at
+//!   t2, `hide527`, no rejoins)? With the tables, from libA, width 3000 or 30000, `spread 60`, `pextra` near the
+//!   pole or `afloor`: the nearest kept is 0.3 in the metric at t14 and 1.9-2.3 at t18, and never back. Scored by
+//!   the 527 alone (`lib only527 est knn bk 1 bpd 20`), so only following it counts: hold 4 the same (2.1 at t18,
+//!   lost by t22); hold 2 0.7-1.0 from t18; hold 1 0.5-0.8; hold 1 `afloor 0.1` 0.35-0.45 through t35. The 527
+//!   brakes there: at t16-17, pitch 89.8-90, it turns yaw 128 degrees from its heading (-37 then -91 a tick), and
+//!   the lift's pull toward the look sheds a sixth of its horizontal speed a tick (1.32 to 1.10 to 0.96 b/t at
+//!   t17-19) while its heading moves 6 degrees a tick; then yaw comes back 15-20 a tick. A 4-tick hold of one rate
+//!   can't make that sequence, and with `arc` the yaw rates near 90 are tens of degrees apart.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
@@ -981,7 +990,7 @@ struct Out {
 /// The primitives of set `kind`; with `snap`, also each yaw rate with pitch snapping to level; with `rel`, also
 /// the relative ones (`Prim::rel`). why these sizes? the 527 changes its pitch rate by up to about 5 degrees a
 /// tick a tick going into a dive, and its yaw rate by under 1.
-fn prims(kind: &str, snap: bool, rel: bool, arc: bool) -> Vec<Prim> {
+fn prims(kind: &str, snap: bool, rel: bool, arc: bool, extra: &[f64]) -> Vec<Prim> {
     let (rates, pitches): (Vec<f64>, Vec<f64>) = match kind {
         "coarse" => (
             vec![-12.0, -5.0, -2.0, 0.0, 2.0, 5.0, 12.0],
@@ -1015,6 +1024,11 @@ fn prims(kind: &str, snap: bool, rel: bool, arc: bool) -> Vec<Prim> {
     } else {
         pitches
     };
+    // `pextra P,...`: more pitch targets. why? with `arc`, a yaw rate at 90 is a half turn, and the 527 turns
+    // its heading 130 degrees at 89.8-90 in its t16-21 pull-out, a few degrees a tick of yaw at a hundredth of one
+    // of arc: `fine` has nothing between 75 and the pole
+    let more: Vec<f64> = extra.iter().copied().filter(|p| !pitches.contains(p)).collect();
+    let pitches = [pitches, more].concat();
     let level = snap.then_some((0.0, true));
     let mut ps: Vec<Prim> = rates
         .iter()
@@ -1081,6 +1095,10 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
             args.iter().any(|a| a == "snap"),
             args.iter().any(|a| a == "rel"),
             args.iter().any(|a| a == "arc"),
+            &args
+                .iter()
+                .position(|a| a == "pextra")
+                .map_or(Vec::new(), |i| args[i + 1].split(',').map(|q| q.parse().expect("pextra P,...")).collect()),
         ),
         hold: get("hold", 4.0) as usize,
         pitch_step: get("pstep", 90.0),
@@ -1104,6 +1122,7 @@ fn beam_opts(args: &[String], start: [f64; 2]) -> BeamOpts {
             get("per", 4.0) as usize,
         ),
         reserve: (get("rcell", 4.0), get("slack", 15.0), get("rfrac", 0.5)),
+        arc_floor: get("afloor", 0.0),
         spread: (get("scell", 1.0), get("svcell", 0.05), get("spread", 0.0) as usize),
         sides: {
             let (hist, ahead) = (
