@@ -1084,11 +1084,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     }
                 }
             }
-            let mut res: Vec<(usize, usize, usize, String, f64)> = jobs
+            let mut res: Vec<(usize, usize, usize, String, f64, Option<(f64, Vec<U>)>)> = jobs
                 .par_iter()
                 .map(|&(a, c, b)| {
                     let (s, t) = (&srcs[a], &tgts[b]);
-                    let none = (a, c, b, "no seam".to_string(), f64::INFINITY);
+                    let none = (a, c, b, "no seam".to_string(), f64::INFINITY, None);
                     if c + 1 >= s.u.len() {
                         return none;
                     }
@@ -1120,19 +1120,39 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             let Some(v) = rollout(&u) else { continue };
                             let n = v.ceil() as usize;
                             u.truncate(n);
+                            let keep = Some((v, u.clone()));
                             let pb = problem(n + 60);
                             let sol = polish(&pb, &u);
                             let pv = pb.value(&sol.plan.x);
                             let lo = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
-                            return (a, c, b, format!("onto its t{j}, m{m} d{d:+}: spliced {v:.2}, polished {pv:.2}{}", if lo { "" } else { " (not feasible)" }), if lo { pv } else { f64::INFINITY });
+                            return (a, c, b, format!("onto its t{j}, m{m} d{d:+}: spliced {v:.2}, polished {pv:.2}{}", if lo { "" } else { " (not feasible)" }), if lo { pv } else { f64::INFINITY }, keep);
                         }
                     }
                     none
                 })
                 .collect();
             res.sort_by(|p, q| p.4.total_cmp(&q.4));
-            for (a, c, b, l, _) in &res {
+            for (a, c, b, l, _, _) in &res {
                 println!("  {sl}#{a} ({:.2}) cut t{c} -> {tl}#{b} ({:.2}): {l}", srcs[*a].value, tgts[*b].value);
+            }
+            // `sdump NAME`: the 10 fastest spliced flights (unpolished) as a library, for plots
+            if let Some(n) = args.iter().position(|a| a == "sdump").and_then(|i| args.get(i + 1)) {
+                let mut kept: Vec<&(f64, Vec<U>)> = res.iter().filter_map(|r| r.5.as_ref()).collect();
+                kept.sort_by(|p, q| p.0.total_cmp(&q.0));
+                let flights: Vec<LibFlight> = kept
+                    .iter()
+                    .take(10)
+                    .map(|(v, u)| {
+                        let mut xs = vec![r.x[0]];
+                        for c in u {
+                            xs.push(step(&Generic::default(), xs.last().unwrap(), *c).0);
+                        }
+                        LibFlight { value: *v, x: xs, u: u.clone(), carry: None, owed: None, changed: None }
+                    })
+                    .collect();
+                let p = dir.join(format!("runs/beam/library/{n}.json"));
+                std::fs::write(&p, serde_json::to_string(&Library { from, flights }).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                println!("stitch: wrote {}", p.display());
             }
             return Ok(());
         }

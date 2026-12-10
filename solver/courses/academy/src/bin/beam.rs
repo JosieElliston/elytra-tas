@@ -298,8 +298,11 @@
 //!   307.54 mean (307.05-308.05), as the pool did; from p16k_s3's alone (310.33) 309.18-310.18. The pooled 307.05
 //!   (g2p_s1) is p16k_s3's start (to 0.01 blocks, t2-35), a new middle, and rtc20_s6's best from t98 on, 3 ticks
 //!   early (`stitch`): its start and middle onto p16k_s3's own finishes 308.18-308.33 (onto rtc20_s6's best,
-//!   307.05 again), so the middle is 2 of its 3 ticks; rtc20_s6's starts, 1.3-1.7 blocks off it at t20-40, seam
-//!   onto its middle once in 160 tries (308.05), p16k_s3's at every cut (307.05). The pooled third generation
+//!   307.05 again); rtc20_s6's starts seam onto its middle once in 160 tries (308.05), p16k_s3's at every cut
+//!   (307.05). Drawn as lag at the same place (`runs/beam/stitch_ablation.png`): the "new middle" is p16k_s3's own,
+//!   within 0.25 ticks and 0.6 blocks, bent onto rtc20_s6's line; p16k_s3 loses 3.3 ticks after t100 and rtc20_s6
+//!   its 3 before t98 (1 at the t15 dive, 2 at t75-95, each a speed dip). So it is a true cross of two parts that
+//!   each existed in one library, not a middle the pool found. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
