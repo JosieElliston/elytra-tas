@@ -1866,6 +1866,8 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                 Err(format!("{gi}@{tt} missed the finish"))
                             };
                             if pgate {
+                                let rec = std::sync::Mutex::new(Vec::<serde_json::Value>::new());
+                                let res: Result<(etas::search::Finish, i64), String> = 'gate: {
                                 // stretch by stretch along the aimed flight, from the branch: each solve to the gate
                                 // after next, for its earliest crossing, kept up to the next gate's crossing; the first
                                 // next gate is the aim's (tick `tt`), the rest every `gstep` ticks, the last solve to the
@@ -1916,9 +1918,20 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                         opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                     };
                                     let s2 = sp.solve(&gu);
+                                    if pathdump {
+                                        let gx = sp.rollout(&gu);
+                                        let clear = |x: &[X], u: &[U]| (0..u.len()).map(|q| sp.worst(&x[q..=q + 1], &u[q..q + 1])).collect::<Vec<f64>>();
+                                        let gate = |t: usize| { let (nrm, at, _, _) = gate_of(gi, t); let q = g.x[t]; serde_json::json!({ "p": [q[0], q[1], q[2]], "n": nrm, "at": at, "tick": t }) };
+                                        rec.lock().unwrap().push(serde_json::json!({
+                                            "stretch": stretch, "level": level, "feasible": s2.feasible,
+                                            "near": gate(near), "far": if last_one { serde_json::Value::Null } else { gate(far) },
+                                            "guess_x": gx.iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>(), "guess_clear": clear(&gx, &gu),
+                                            "x": s2.plan.x.iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>(), "clear": clear(&s2.plan.x, &s2.plan.u),
+                                        }));
+                                    }
                                     if !s2.feasible {
                                         let gx = sp.rollout(&gu);
-                                        return Err(format!(
+                                        break 'gate Err(format!(
                                             "{} {gi}@{tt}: stretch {stretch} from t{level} (worst {:.3}, its guess's {:.3})",
                                             if stretch == 0 { "no gate" } else { "no suffix" },
                                             sp.worst(&s2.plan.x, &s2.plan.u),
@@ -1930,20 +1943,34 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                         break;
                                     }
                                     let Some(m) = cross_at(near, &s2.plan.x) else {
-                                        return Err(format!("{gi}@{tt}: stretch {stretch} missed the gate at t{near}"));
+                                        break 'gate Err(format!("{gi}@{tt}: stretch {stretch} missed the gate at t{near}"));
                                     };
                                     u.extend_from_slice(&s2.plan.u[..m]);
                                     x = s2.plan.x[m];
                                     if stretch == 0 {
                                         k = tt as i64 - (a + m) as i64;
                                         if cut && (a + m) as f64 + g.value - tt as f64 >= bound + gslack {
-                                            return Err(format!("cut {gi}@{tt}: crossed at {k:+} (read {est:.1})"));
+                                            break 'gate Err(format!("cut {gi}@{tt}: crossed at {k:+} (read {est:.1})"));
                                         }
                                     }
                                     level = near;
                                     near = far;
                                 }
-                                return finish_of(u, k);
+                                finish_of(u, k)
+                                };
+                                if pathdump {
+                                    let xs = |v: &[X]| v.iter().map(|q| [q[0], q[1], q[2], q[3], q[4], q[5]]).collect::<Vec<_>>();
+                                    dump.lock().unwrap().push(serde_json::json!({
+                                        "seam": { "flight": gi, "aim_tick": tt, "est": est, "branch_tick": a,
+                                            "aim_x": g.x.iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>(),
+                                            "branch_x": fl.x[..=a].iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>(),
+                                            "guess_x": xs(&{ let mut x = fl.x[a]; let mut v = vec![x]; for c in guess { x = step(&Generic::default(), &x, *c).0; v.push(x); } v }),
+                                            "stretches": rec.into_inner().unwrap(),
+                                            "result": match &res { Ok(_) => "ok".to_string(), Err(e) => e.clone() },
+                                            "x": res.as_ref().map(|r| xs(&r.0.x)).unwrap_or_default() }
+                                    }));
+                                }
+                                return res;
                             }
                             for k in (pkmin..=pkmax).rev() {
                                 let idx = tt as i64 + k;
