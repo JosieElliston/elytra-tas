@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use etas::course::Course;
 use etas::search::{End, Field, Grid, beam_ends, beam_tails};
 use etas::solve::bounces::{SCALE, fly, state_at};
-use etas::solve::ddp::{Goal, Opts, Plan as DPlan, Problem, Rate, U, X, input_at, step};
+use etas::solve::ddp::{self, Goal, Opts, Plan as DPlan, Problem, Rate, U, X, input_at, step};
 use etas::solve::gate::Gate;
 use etas::solve::refly::track;
 use etas::solve::smooth::DELTA;
@@ -172,6 +172,20 @@ impl Table {
 pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<(), String> {
     let name = args.first().ok_or("full NAME")?;
     let get = |k: &str, d: f64| arg(args, k, d);
+    // `relax xz|xyz`: every solve here (seams, polishes, the library's feasibility) under chords instead of the L:
+    // `xz` straight across xz with the y leg kept, `xyz` straight on all three axes (`ghost::relaxed_move`). Such a
+    // flight doesn't fly; the beam and pursuit still move by the L. why? a flight wrapped tight around a corner by
+    // the L can't slide forward a fraction of a tick, its corners land somewhere new, so a seam or polish can't
+    // carry a better segment's gain through a well-polished suffix (the user's idea, 2026-12-10)
+    let dopts = ddp::Opts {
+        relax: match args.iter().position(|a| a == "relax").and_then(|i| args.get(i + 1)).map(|v| v.as_str()) {
+            None => None,
+            Some("xz") => Some(Arc::new(vec![[1.0, 0.0]])),
+            Some("xyz") => Some(Arc::new(vec![[1.0, 1.0]])),
+            Some(v) => return Err(format!("relax {v}? (xz or xyz)")),
+        },
+        ..ddp::Opts::default()
+    };
     let mut r = reference(dir)?;
     // `from T`: start at the 527's state T ticks past the door. why? to try a stretch without the ones before it
     let from = get("from", 0.0) as usize;
@@ -818,7 +832,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             tol: 1e-6,
             margin: MARGIN,
             rate: rate_at(*prices.last().unwrap()),
-            ..Opts::default()
+            ..dopts.clone()
         },
     };
     let polish = |pb: &Problem, u: &[U]| {
@@ -849,6 +863,31 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let mut lib: Vec<LibFlight> = libs.clone();
         if lib.is_empty() {
             return Err("seg needs a library (lib A,...)".into());
+        }
+        // `relax`: the library polished under chords first, dropping any that won't clear. why? flights polished under
+        // the L clip by chords somewhere (every whole flight read -0.53 to -0.56, 2026-12-10), so none was ever kept
+        if dopts.relax.is_some() {
+            let t0 = Instant::now();
+            let before = lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min);
+            lib = lib
+                .par_iter()
+                .filter_map(|f| {
+                    let pb = problem(f.u.len() + 60);
+                    let sol = polish(&pb, &f.u);
+                    let ok = Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                    ok.then(|| LibFlight { value: pb.value(&sol.plan.x), x: sol.plan.x, u: sol.plan.u, carry: None, owed: None, changed: None })
+                })
+                .collect();
+            println!(
+                "relax: the library polished under chords: {} of {} kept, best {before:.2} -> {:.2} ({:.0}s)",
+                lib.len(),
+                libs.len(),
+                lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min),
+                t0.elapsed().as_secs_f64()
+            );
+            if lib.is_empty() {
+                return Err("relax: no library flight clears by chords".into());
+            }
         }
         // `with527`: the 527's controls, polished, as one more library flight (for experiments only). why? to ask
         // whether segments can find or keep its way at all
@@ -1323,7 +1362,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             walls: &walls,
                             x0: x,
                             goal: if chaindir && !exact { Goal::Aim { target, scale } } else { Goal::Reach { target, scale } },
-                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                         };
                         let g0: &[U] = match guess {
                             Some(gs) if gs.len() >= u.len() + h => &gs[u.len()..u.len() + h],
@@ -1361,7 +1400,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     walls: &walls,
                     x0: x,
                     goal: gate_goal(&fin, n - idx + 60),
-                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                 };
                 let sol = pb.solve(&fl.u[idx..]);
                 if !sol.feasible {
@@ -1478,7 +1517,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             walls: &walls,
                             x0: x,
                             goal: Goal::Reach { target: lib[g].x[idx], scale: [1.0; 6] },
-                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                         };
                         if pb.solve(&lib[g].u[tt..tt + h]).feasible {
                             found = Some((k, idx));
@@ -1764,7 +1803,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 if pseam {
                     seeds.sort_by(|p, q| p.0.total_cmp(&q.0));
                     let tried: Vec<&Seed> = seeds.iter().filter(|sd| sd.0 - (pkmax as f64) < fv.max(lib[sd.1].value) + 0.5).take(n_st).collect();
-                    let done: Vec<Result<etas::search::Finish, String>> = tried
+                    let done: Vec<Result<(etas::search::Finish, i64), String>> = tried
                         .par_iter()
                         .map(|&&(est, gi, tt, ref guess)| {
                             let g = &lib[gi];
@@ -1784,7 +1823,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     walls: &walls,
                                     x0: fl.x[a],
                                     goal: Goal::Reach { target: g.x[idx], scale: [1.0; 6] },
-                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                 };
                                 let sol = pb.solve(guess);
                                 if !sol.feasible {
@@ -1802,7 +1841,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     xs.push(x);
                                     if let Some(End::Done(more)) = hit {
                                         u.truncate(j + 1);
-                                        return Ok(etas::search::Finish { value: (j + 1) as f64 + more, u, x: xs, class: 0, prims: Vec::new() });
+                                        return Ok((etas::search::Finish { value: (j + 1) as f64 + more, u, x: xs, class: 0, prims: Vec::new() }, k));
                                     }
                                 }
                                 return Err(format!("{gi}@{tt}{k:+} landed but missed the finish"));
@@ -1810,18 +1849,23 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             Err(format!("no seam {gi}@{tt} (read {est:.1})"))
                         })
                         .collect();
+                    let mut landed_k: Vec<i64> = Vec::new();
                     for d in done {
                         match d {
-                            Ok(f) => finishes.push(f),
+                            Ok((f, k)) => {
+                                finishes.push(f);
+                                landed_k.push(k);
+                            }
                             Err(e) => why_not.push(e),
                         }
                     }
                     println!(
-                        "    path seams: {} seeds (best reads {:.1}), {} tried, {} landed; {}",
+                        "    path seams: {} seeds (best reads {:.1}), {} tried, {} landed at shifts {:?}; {}",
                         seeds.len(),
                         seeds.first().map_or(f64::NAN, |s| s.0),
                         tried.len(),
                         finishes.len(),
+                        landed_k,
                         why_not.iter().take(4).cloned().collect::<Vec<_>>().join("; ")
                     );
                 }
@@ -2249,7 +2293,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     walls: &walls,
                                     x0: xe,
                                     goal: Goal::Reach { target: lib[g].x[idx], scale: [1.0; 6] },
-                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                 };
                                 let guess: Vec<U> = if pursue == 0 {
                                     lib[g].u[tt..tt + h].to_vec()
@@ -2269,7 +2313,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                             walls: &walls,
                                             x0: xw,
                                             goal: Goal::Reach { target: lib[g].x[i1], scale: [1.0; 6] },
-                                            opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                            opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                         };
                                         let ws = wp.solve(&wg);
                                         xw = *ws.plan.x.last().unwrap();
@@ -2365,7 +2409,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                     walls: &walls,
                                     x0: xe,
                                     goal: Goal::Reach { target: lib[g].x[tt + h], scale: [1.0; 6] },
-                                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                 };
                                 let sol = pb.solve(&lib[g].u[tt..tt + h]);
                                 if sol.feasible {
