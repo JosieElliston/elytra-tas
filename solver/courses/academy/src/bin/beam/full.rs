@@ -1033,6 +1033,109 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             }
             return Ok(());
         }
+        // `stitch S T`: each of library S's best `sn` flights (1) cut at each tick of `scut` (100), joined by a Reach
+        // seam onto each of library T's best `tn` flights (20): onto its state nearest the cut flight's `m` ticks on
+        // (`xm`), from a guess of its own controls `m`±`xd` ticks long; then the whole flight polished. Then stop.
+        // why? g2p_s1's 307.05 is p16k_s3's start, a new middle, and rtc20_s6's finish (2026-12-10): which of those
+        // needed the other library
+        if let Some(i) = args.iter().position(|a| a == "stitch") {
+            let load = |n: &str| -> Result<Vec<LibFlight>, String> {
+                let l: Library = serde_json::from_str(
+                    &std::fs::read_to_string(dir.join(format!("runs/beam/library/{n}.json"))).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+                let mut v = l.flights;
+                v.sort_by(|a, b| a.value.total_cmp(&b.value));
+                Ok(v)
+            };
+            let (sl, tl) = (args.get(i + 1).ok_or("stitch S T")?, args.get(i + 2).ok_or("stitch S T")?);
+            let mut srcs = load(sl)?;
+            srcs.truncate(get("sn", 1.0) as usize);
+            let mut tgts = load(tl)?;
+            tgts.truncate(get("tn", 20.0) as usize);
+            let cuts: Vec<usize> = args.iter().position(|a| a == "scut").and_then(|i| args.get(i + 1)).map_or(vec![100], |v| v.split(',').filter_map(|q| q.parse().ok()).collect());
+            let xms: Vec<usize> = args.iter().position(|a| a == "xm").and_then(|i| args.get(i + 1)).map_or(vec![12, 8, 5], |v| v.split(',').filter_map(|q| q.parse().ok()).collect());
+            let xd = get("xd", 3.0) as i64;
+            let rollout = |u: &[U]| -> Option<f64> {
+                let (mut x, mut ph) = (r.x[0], 0u8);
+                for (j, c) in u.iter().enumerate() {
+                    let nx = step(&Generic::default(), &x, *c).0;
+                    if ph >= last && past(&nx) > 0.0 && past(&x) <= 0.0 && fin.in_window(&nx) {
+                        return Some((j + 1) as f64 - past(&nx) / (fin.sign * nx[3 + fin.axis]).max(0.05));
+                    }
+                    ph = advance(&x, &nx, ph);
+                    x = nx;
+                }
+                None
+            };
+            println!(
+                "stitch: {} flights of {sl} ({:.2}..) cut at {cuts:?}, onto {} of {tl} ({:.2}..{:.2})",
+                srcs.len(),
+                srcs[0].value,
+                tgts.len(),
+                tgts[0].value,
+                tgts.last().unwrap().value
+            );
+            let mut jobs: Vec<(usize, usize, usize)> = Vec::new();
+            for a in 0..srcs.len() {
+                for &c in &cuts {
+                    for b in 0..tgts.len() {
+                        jobs.push((a, c, b));
+                    }
+                }
+            }
+            let mut res: Vec<(usize, usize, usize, String, f64)> = jobs
+                .par_iter()
+                .map(|&(a, c, b)| {
+                    let (s, t) = (&srcs[a], &tgts[b]);
+                    let none = (a, c, b, "no seam".to_string(), f64::INFINITY);
+                    if c + 1 >= s.u.len() {
+                        return none;
+                    }
+                    for &m in &xms {
+                        let Some(p) = s.x.get(c + m) else { continue };
+                        let d2 = |x: &X| (0..3).map(|k| (x[k] - p[k]).powi(2)).sum::<f64>();
+                        let j = (0..t.x.len() - 1).min_by(|&i, &k| d2(&t.x[i]).total_cmp(&d2(&t.x[k]))).unwrap();
+                        for d in -xd..=xd {
+                            let h = m as i64 + d;
+                            if h < 2 || (j as i64) < h || j + 1 >= t.u.len() {
+                                continue;
+                            }
+                            let g: Vec<U> = t.u[j - h as usize..j].to_vec();
+                            let pb = Problem {
+                                kernel: Generic::default(),
+                                walls: &walls,
+                                x0: s.x[c],
+                                goal: Goal::Reach { target: t.x[j], scale: [1.0; 6] },
+                                opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
+                            };
+                            let sol = pb.solve(&g);
+                            let fe = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                            if !fe {
+                                continue;
+                            }
+                            let mut u = s.u[..c].to_vec();
+                            u.extend_from_slice(&sol.plan.u);
+                            u.extend_from_slice(&t.u[j..]);
+                            let Some(v) = rollout(&u) else { continue };
+                            let n = v.ceil() as usize;
+                            u.truncate(n);
+                            let pb = problem(n + 60);
+                            let sol = polish(&pb, &u);
+                            let pv = pb.value(&sol.plan.x);
+                            let lo = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                            return (a, c, b, format!("onto its t{j}, m{m} d{d:+}: spliced {v:.2}, polished {pv:.2}{}", if lo { "" } else { " (not feasible)" }), if lo { pv } else { f64::INFINITY });
+                        }
+                    }
+                    none
+                })
+                .collect();
+            res.sort_by(|p, q| p.4.total_cmp(&q.4));
+            for (a, c, b, l, _) in &res {
+                println!("  {sl}#{a} ({:.2}) cut t{c} -> {tl}#{b} ({:.2}): {l}", srcs[*a].value, tgts[*b].value);
+            }
+            return Ok(());
+        }
         // `libcheck`: each of the best flights' controls rolled from its start: how far off its stored states, and
         // its worst clearance, then stop
         if args.iter().any(|a| a == "libcheck") {
