@@ -262,6 +262,11 @@
 //!   and is gone; by t33 it ranks first. Over whole runs (40 rounds from libA, 5 seeds, cluster): `prims look`
 //!   hold 4 315.2 (sd 3.6), hold 2 313.5 (1.1, rounds 2.8 times as long); `fine arc` hold 2 316.0 (3.6); against
 //!   314.8; no library nearer the 527 (1.1-1.2 at the pull-out).
+//! - Path segments (2026-12-09, `seg paths N`, 40 rounds from libA, 10 seeds, cluster, commit 29abb10): `paths 16`
+//!   313.54 (standard error 0.55), `paths 16 vcell 0.25` 313.96 (0.68), `paths 32` 314.78 (0.87); the beam's
+//!   segments 314.65 (0.81). As good as the beam, no better; 450-670 s a run. Pursuit alone flew 0-60 ticks behind
+//!   the flight it aimed at; the seam from the branch lands at shifts of +5 or less, and the paths' spread (a few
+//!   blocks) mostly collapses onto the library's line in pursuit.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
