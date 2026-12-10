@@ -251,7 +251,17 @@
 //!   brakes there: at t16-17, pitch 89.8-90, it turns yaw 128 degrees from its heading (-37 then -91 a tick), and
 //!   the lift's pull toward the look sheds a sixth of its horizontal speed a tick (1.32 to 1.10 to 0.96 b/t at
 //!   t17-19) while its heading moves 6 degrees a tick; then yaw comes back 15-20 a tick. A 4-tick hold of one rate
-//!   can't make that sequence, and with `arc` the yaw rates near 90 are tens of degrees apart.
+//!   can't make that sequence, and with `arc` the yaw rates near 90 are tens of degrees apart. (Its controls:
+//!   lead off the heading -36 at t16, -126, -106, -86, -68, -53 to -11 at t31, pitch 89.97 at t17-20 easing to 84 by
+//!   t31; each tick a tenth of the velocity turns toward the look, so a look 126 degrees off keeps 0.845 of the
+//!   horizontal speed.) With `prims look` (held lead and pitch) and `pextra` to 89.95, following only the 527:
+//!   hold 4 loses it at t18 as every set does; hold 2 0.4-1.0 from t18 (0.35-0.5 with steps starting at odd
+//!   ticks, so t17-18 is one); hold 1 0.4-0.5. So the brake needs holds of 1-2 ticks, whatever the primitives.
+//!   With `prims look hold 2` and the tables (from libA, `hide527`, steps at odd ticks) the beam is 0.3-0.8 off at
+//!   t13-17, then the 527 ranks 2997th-3000th of 3000 at t19-29 (the tables read it 4 ticks behind the best kept)
+//!   and is gone; by t33 it ranks first. Over whole runs (40 rounds from libA, 5 seeds, cluster): `prims look`
+//!   hold 4 315.2 (sd 3.6), hold 2 313.5 (1.1, rounds 2.8 times as long); `fine arc` hold 2 316.0 (3.6); against
+//!   314.8; no library nearer the 527 (1.1-1.2 at the pull-out).
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
