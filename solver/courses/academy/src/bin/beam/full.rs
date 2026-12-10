@@ -1113,6 +1113,8 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let rtsweeps = get("rtsweeps", 1.0) as usize;
         let rtevery = get("rtevery", 20.0) as usize;
         let rtahead = get("rtahead", 3.0) as usize;
+        let rtreal = !args.iter().any(|a| a == "rtread");
+        let rtk = get("rtk", 3.0) as usize;
         let rtfam = args.iter().position(|a| a == "rtcenter").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "fam");
         let tcands: Vec<U> = pleads.iter().flat_map(|&l| ppitches.iter().map(move |&p| [l.to_radians(), p.to_radians()])).collect();
         let build_tables = |lib: &[LibFlight], jit: &[f64]| -> Vec<TGate> {
@@ -1180,15 +1182,18 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let mut by_v: Vec<usize> = (0..lib.len()).collect();
             by_v.sort_by(|&i, &j| lib[i].value.total_cmp(&lib[j].value));
             let ng = gates.len();
+            // gates dropped are marked, not removed, so indices stay those of `cross`; `nx` is the next one kept
+            let mut alive = vec![true; ng];
             for gi in (0..ng).rev() {
                 let tg = Instant::now();
-                let next: Option<Arc<etas::solve::gate::ValueTable>> = (gi + 1 < ng).then(|| gates[gi + 1].table.clone());
+                let nx = (gi + 1..ng).find(|&j| alive[j]);
+                let next: Option<Arc<etas::solve::gate::ValueTable>> = nx.map(|j| gates[j].table.clone());
                 // the lines of the best flights through this gate and the next (or the finish)
                 let lines: Vec<(Vec<[f64; 3]>, Vec<U>, usize)> = by_v
                     .iter()
                     .filter_map(|&f| {
                         let c0 = cross[f][gi]?;
-                        let c1 = if gi + 1 < ng { cross[f][gi + 1]? } else { lib[f].u.len() };
+                        let c1 = match nx { Some(j) => cross[f][j]?, None => lib[f].u.len() };
                         (c1 > c0).then(|| {
                             let end = (c1 + 12).min(lib[f].x.len());
                             (lib[f].x[c0..end].iter().map(|q| [q[0], q[1], q[2]]).collect(), lib[f].u[c0..c1.min(lib[f].u.len())].to_vec(), c1 - c0)
@@ -1198,7 +1203,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     .collect();
                 if lines.is_empty() {
                     println!("tables: gate {gi} (t{}): no library flight through it and the next; dropped", ticks[gi]);
-                    gates.remove(gi);
+                    alive[gi] = false;
                     continue;
                 }
                 let span = lines.iter().map(|l| l.2).max().unwrap();
@@ -1227,25 +1232,29 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     ok.then(|| (pb.value(&sol.plan.x), sol.plan.u))
                 };
                 let walled = |x0: &X| walls.clearance([x0[0], x0[1], x0[2]], [x0[0], x0[1], x0[2]]).0 < MARGIN;
-                let mut got: Vec<Option<(f64, Vec<U>)>> = cells
+                // every solved stretch of each cell, best read first: `rtreal` completes the `rtk` best for real
+                let mut alts: Vec<Vec<(f64, Vec<U>)>> = cells
                     .par_iter()
                     .map(|c| {
                         let k = coords(c);
                         let x0 = gate.state(&k);
                         if walled(&x0) {
-                            return None;
+                            return Vec::new();
                         }
-                        lines
+                        let mut v: Vec<(f64, Vec<U>)> = lines
                             .iter()
                             .flat_map(|(line, u, n)| {
                                 let pu = paths::follow(&walls, &x0, &paths::resample(line, 0.25), &tcands, 10, 1.0, phit, 0.0, MARGIN - LOOSE, n + 10).0;
                                 [pu, u.clone()]
                             })
                             .filter_map(|u| solve(x0, &u))
-                            .min_by(|a, b| a.0.total_cmp(&b.0))
                             .map(|(v, u)| (v + k[5], u))
+                            .collect();
+                        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        v
                     })
                     .collect();
+                let mut got: Vec<Option<(f64, Vec<U>)>> = alts.iter().map(|v| v.first().cloned()).collect();
                 let n1 = got.iter().flatten().count();
                 let idx = |c: &[usize; etas::solve::gate::AXES]| etas::solve::gate::ValueTable::index(&nodes, c);
                 let neighbors = |c: &[usize; etas::solve::gate::AXES]| -> Vec<usize> {
@@ -1284,7 +1293,77 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         .collect();
                     n2 += improved.len();
                     for (ci, v, u) in improved {
-                        got[ci] = Some((v, u));
+                        got[ci] = Some((v, u.clone()));
+                        alts[ci].insert(0, (v, u));
+                    }
+                }
+                // `rtreal` (default; `rtread` for the table's read): each solved cell's value is a whole flight's,
+                // its stretch then on gate by gate to the finish, each stretch solved against the next gate's table
+                // from that table's nearest cell's plan, timed for real. why? a value that is the stretch plus the
+                // next table's read carries that table's errors back into every gate before it: +1.9 ticks from
+                // one stretch that didn't recover the best flight's (2026-12-10; the user's idea)
+                let mut n_real = (0, 0);
+                if rtreal {
+                    if let Some(j1) = nx {
+                        let chain: Vec<usize> = (j1..ng).filter(|&j| alive[j]).collect();
+                        let gates_r = &gates;
+                        // a stretch `u` from cell `c`, then on gate by gate to the finish: its real ticks from the cell
+                        let complete = |c: &[usize; etas::solve::gate::AXES], u: &Vec<U>| -> Option<(f64, Vec<U>)> {
+                            let k = coords(c);
+                            let mut x = gate.state(&k);
+                            for q in u {
+                                x = step(&Generic::default(), &x, *q).0;
+                            }
+                            let mut total = k[5] + u.len() as f64;
+                            for (m, &j) in chain.iter().enumerate() {
+                                let tg = &gates_r[j];
+                                let last = m + 1 == chain.len();
+                                // guesses: the nearest cell's plan, and pursuit of the best flight's line to the next
+                                // gate. why both? from the cell's plan alone, the share completed fell gate by gate
+                                // back from the finish to none (2026-12-10)
+                                let mut guesses: Vec<Vec<U>> = tg.plans[nearest_cell(&tg.table, &x)].iter().cloned().collect();
+                                if let Some(c0) = cross[bi][j] {
+                                    let c1 = if last { best.x.len() } else { cross[bi][chain[m + 1]].map_or(c0 + 40, |c| c + 12).min(best.x.len()) };
+                                    let line: Vec<[f64; 3]> = best.x[c0.saturating_sub(2)..c1].iter().map(|q| [q[0], q[1], q[2]]).collect();
+                                    guesses.push(paths::follow(&walls, &x, &paths::resample(&line, 0.25), &tcands, 10, 1.0, phit, 0.0, MARGIN - LOOSE, c1 - c0 + 10).0);
+                                }
+                                let (_, pb, sol) = guesses
+                                    .iter()
+                                    .filter(|g| !g.is_empty())
+                                    .filter_map(|guess| {
+                                        let goal = if last { gate_goal(&fin, guess.len() + 60) } else { Goal::Table { table: gates_r[chain[m + 1]].table.clone(), cap: guess.len() + 40, time_weight: 1.0 } };
+                                        let pb = Problem {
+                                            kernel: Generic::default(),
+                                            walls: &walls,
+                                            x0: x,
+                                            goal,
+                                            opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
+                                        };
+                                        let sol = pb.solve(guess);
+                                        let ok = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                                        ok.then(|| (pb.value(&sol.plan.x), pb, sol))
+                                    })
+                                    .min_by(|a, b| a.0.total_cmp(&b.0))?;
+                                if last {
+                                    total += pb.value(&sol.plan.x);
+                                } else {
+                                    total += sol.plan.u.len() as f64;
+                                    x = *sol.plan.x.last().unwrap();
+                                }
+                            }
+                            Some((total, u.clone()))
+                        };
+                        // the `rtk` best-reading stretches of each cell completed, the best real one kept. why not
+                        // only the best-reading? a stretch the next table reads well can complete badly, and the
+                        // tables read the best flight 7-11 ticks worse at the first gates even from its own crossing
+                        // (2026-12-10)
+                        let real: Vec<Option<(f64, Vec<U>)>> = cells
+                            .par_iter()
+                            .enumerate()
+                            .map(|(ci, c)| alts[ci].iter().take(rtk).filter_map(|(_, u)| complete(c, u)).min_by(|a, b| a.0.total_cmp(&b.0)))
+                            .collect();
+                        n_real = (got.iter().flatten().count(), real.iter().flatten().count());
+                        got = real;
                     }
                 }
                 let mut values: Vec<f64> = got.iter().map(|g| g.as_ref().map_or(f64::INFINITY, |g| g.0)).collect();
@@ -1301,17 +1380,19 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 }
                 if values.iter().any(|v| !v.is_finite()) {
                     println!("tables: gate {gi} (t{}): no cell reached the next; dropped", ticks[gi]);
-                    gates.remove(gi);
+                    alive[gi] = false;
                     continue;
                 }
                 let mid = values[idx(&[1, 1, 1, 1, 1, 0])];
                 let own = cross[bi][gi].map_or(f64::NAN, |c| best.value - c as f64);
                 println!(
-                    "tables: gate {gi} (t{}, axis {}{}): {n1} of {} cells solved, {n2} improved by neighbors; middle {mid:.2} (the best flight's own {own:.2}), {:.2}..{:.2} ({:.0}s)",
+                    "tables: gate {gi} (t{}, axis {}{}): {n1} of {} cells solved, {n2} improved by neighbors, {} of {} completed for real; middle {mid:.2} (the best flight's own {own:.2}), {:.2}..{:.2} ({:.0}s)",
                     ticks[gi],
                     gate.axis,
                     if gate.sign > 0.0 { "+" } else { "-" },
                     cells.len(),
+                    n_real.1,
+                    n_real.0,
                     values.iter().copied().fold(f64::INFINITY, f64::min),
                     values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
                     tg.elapsed().as_secs_f64()
@@ -1319,6 +1400,11 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 gates[gi].plans = got.into_iter().map(|g| g.map(|g| g.1)).collect();
                 gates[gi].table = Arc::new(etas::solve::gate::ValueTable { gate, nodes, values });
             }
+            let mut k = 0;
+            gates.retain(|_| {
+                k += 1;
+                alive[k - 1]
+            });
             // the best flight against the tables: where it crosses each gate, what the table reads there (and the
             // cell nearest, and how far outside the nodes it is, in node steps) against its own ticks to go
             let bc = crossings(&gates, &best.x);
