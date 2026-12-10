@@ -294,7 +294,18 @@
 //!   the noise of five chained solves.
 //! - Pooled libraries (2026-12-10, 40 rounds, 5 seeds, cluster): from 12 runs' libraries pooled (560 flights,
 //!   best 310.05), the beam reaches 308.15 mean (307.26-308.71), `paths 16` 307.45 (307.05-308.05; 400 s a run),
-//!   `paths 16 tables` 309.69. More flights to rejoin onto beat any change of seam or score so far.
+//!   `paths 16 tables` 309.69. But the pool isn't why: 40 more rounds from rtc20_s6's library alone (310.05) reach
+//!   307.54 mean (307.05-308.05), as the pool did; from p16k_s3's alone (310.33) 309.18-310.18. The pooled 307.05
+//!   (g2p_s1) is p16k_s3's start (to 0.01 blocks, t2-35), a new middle, and rtc20_s6's best from t98 on, 3 ticks
+//!   early (`stitch`): its start and middle onto p16k_s3's own finishes 308.18-308.33 (onto rtc20_s6's best,
+//!   307.05 again), so the middle is 2 of its 3 ticks; rtc20_s6's starts, 1.3-1.7 blocks off it at t20-40, seam
+//!   onto its middle once in 160 tries (308.05), p16k_s3's at every cut (307.05). The pooled third generation
+//!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
+//! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
+//!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
+//!   +9.6, 237 +9.7, 252 +10.6, 268 +4.6, 297 +7.7, 333 +1.3, 369 +2.6, 407 -0.5, 440 +1.2, 476 +0.3, 500 0.0.
+//!   Seeds spread 1-3 ticks, so differences of neighbors are noise below about 3; the steps above it are at
+//!   t252-268, t297-333 and t369-407, the turns where the library loses speed or height against the 527.
 //! - Why the old pipeline reached 304-305 and this doesn't (2026-12-10; ticks from t222, `tools/beam_stretches.py`
 //!   at the routes gates): human runs polished, best 311.2; routes stitched 353-385, routes polished 317.5-320.9;
 //!   human stretches spliced (`pass4`) 308.2; `cross_34` (the 535) 304.26; the 527 304.94. So the routes never
