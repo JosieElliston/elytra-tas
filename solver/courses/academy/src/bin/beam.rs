@@ -308,7 +308,15 @@
 //!   laptop) from the two pooled reach 309.05 with branches anywhere, against 309.33-310.05 from rtc20_s6's alone and
 //!   310.18-310.33 from p16k_s3's; with branches at t35-50 (`bwin 35,50`) 307.05 by round 3 and 308.05 (a round
 //!   off p16k_s3's 310.33 at t35 onto rtc20_s6's line gave the 307.05 again), against 308.05-309.05 and
-//!   310.18-310.33 alone. So the cross needs both libraries and a round branched before the middle. The pooled third generation
+//!   310.18-310.33 alone. So the cross needs both libraries and a round branched before the middle.
+//! - Predicting crosses (2026-12-10, `tools/cross_plan.py`): A's best to tick x, then B's best from its nearest
+//!   point, over x where they're within a block; the known pair reads 307.10 (got 307.05). Of 182 ordered pairs of
+//!   the 14 first libraries, rtc20_s5 to t96 then rtc20_s6 reads 306.76: 10 pooled rounds (2 seeds) 307.05 (a true
+//!   cross: rtc20_s5 to 0.06 blocks through t60, rtc20_s6 exactly from t96) and 310.05 with branches anywhere,
+//!   308.05 and 309.05 at t35-50, about rtc20_s6 alone (308.05-309.05). rtc20_s5 then rt20_s6 reads 307.01 and
+//!   gives 309.27-310.23, as rt20_s6 alone (309.28-310.28): at the crossover rtc20_s5 is 0.18 b/t faster and
+//!   10.7 degrees off rt20_s6's heading, where the known pair is 0.12 and 6.2. The prediction is an upper bound;
+//!   the short seams (`stitch`) get 309.05, 308.05 and 310.22 of the three. Joinability is the missing term. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
