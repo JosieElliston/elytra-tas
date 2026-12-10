@@ -378,6 +378,8 @@
 mod full;
 #[path = "beam/lib.rs"]
 mod lib;
+#[path = "beam/paths.rs"]
+mod paths;
 
 use std::path::Path;
 use std::time::Instant;

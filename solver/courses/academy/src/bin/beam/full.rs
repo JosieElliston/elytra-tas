@@ -28,7 +28,7 @@ use etas::trajectory::{InputRow, Trajectory};
 use sim::generic::Generic;
 use world::World;
 
-use super::{CELL, LOOSE, MARGIN, apart, arg, beam_opts, path, reference};
+use super::{CELL, LOOSE, MARGIN, apart, arg, beam_opts, path, paths, reference};
 
 /// How far past the 527's path each field reaches, blocks; and the walls (as `walls_for`).
 const PAD: f64 = 14.0;
@@ -954,6 +954,40 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let cgain = get("cgain", 0.02);
         let cback = get("cback", 15.0) as usize;
         let cuses = get("cuses", 3.0) as u32;
+        // `paths N` (see where it's used) and its path's knobs: `vcell` blocks a voxel, `pclear` the clearance a
+        // free voxel needs, `ppad` the search box's growth, `pamp` and `pscale` the noise, `pclimb` a block
+        // climbed, `pmaxexp` cells expanded at most; the pursuit's controls (`pleads` degrees off the heading,
+        // `ppitches`), lookaheads `pahead`, `pcross`, `phit`
+        let npaths = get("paths", 0.0) as usize;
+        let list = |k: &str, d: &str| -> Vec<f64> {
+            let v = args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).map_or(d, |v| v.as_str());
+            v.split(',').map(|q| q.parse().expect("a list of numbers")).collect()
+        };
+        let popts = paths::PathOpts {
+            h: get("vcell", 0.5),
+            clear: get("pclear", 0.05),
+            pad: get("ppad", 12.0),
+            amp: get("pamp", 2.0),
+            climb: get("pclimb", 2.0),
+            max_exp: get("pmaxexp", 3e6) as usize,
+        };
+        let pscale = get("pscale", 4.0);
+        let (plo, phi) = (get("plo", 20.0) as usize, get("phi", 80.0) as usize);
+        let ptail = get("ptail", 30.0) as usize;
+        let pleads = list("pleads", "-180,-150,-110,-70,-40,-20,-10,-5,-2,0,2,5,10,20,40,70,110,150");
+        let ppitches = list("ppitches", "-60,-40,-25,-12,-4,0,6,15,28,45,65,80,90");
+        let paheads: Vec<usize> = list("pahead", "6,10,16").into_iter().map(|v| v as usize).collect();
+        let pcrosses = list("pcross", "0.3,1");
+        let phit = get("phit", 4.0);
+        let pearly = get("pearly", 4.0);
+        let pspeed = get("pspeed", 0.0);
+        let pcap = get("pcap", (phi + ptail + 20) as f64) as usize;
+        // `pjoin seam` (default) or `dir` (rejoin by `join_dir` from the pursuit, then the round's suffix);
+        // `pnear`, `pkmin`, `pkmax`: see the seams
+        let pseam = args.iter().position(|a| a == "pjoin").and_then(|i| args.get(i + 1)).is_none_or(|v| v == "seam");
+        let pnear = get("pnear", 1.5);
+        let (pkmin, pkmax) = (get("pkmin", -20.0) as i64, get("pkmax", 20.0) as i64);
+        let pathdump = args.iter().any(|a| a == "pathdump");
         let mut rng = (get("seed", 1.0) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut rand = move || {
             rng ^= rng << 13;
@@ -1585,19 +1619,250 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     join_state(nx, nph, rejoin).map_or(End::Go, |j| End::Done(j.0))
                 }
             };
-            let rep = beam_ends(
-                &Generic::default(),
-                &walls,
-                fl.x[a],
-                phases[fi][a],
-                y0,
-                p0,
-                &so,
-                score_s,
-                advance,
-                |_, _| Vec::new(),
-                end,
-            );
+            let rep = if npaths > 0 {
+                // `paths N`: the segment is not a beam but N random paths, each from the branch to a library
+                // flight's state `plo` to `phi` ticks on (a flight drawn as the branch is), then on along that
+                // flight `ptail` ticks; each followed by pursuit (every `ahead` of `pahead` and `cross` of
+                // `pcross`), a flight's best rejoin on the way its finish. why aim at a library state? a seam lands
+                // more often on a flight the path already lines up with (the user's idea, 2026-12-09)
+                let pa = [fl.x[a][0], fl.x[a][1], fl.x[a][2]];
+                let ph_a = phases[fi][a];
+                let draws: Vec<(usize, usize, usize, u64)> = (0..npaths)
+                    .filter_map(|_| {
+                        let mut pick = rand() * wsum;
+                        let mut gi = by_value[0];
+                        for (i, f) in lib.iter().enumerate() {
+                            pick -= (-(f.value - best0) / temp).exp();
+                            if pick <= 0.0 {
+                                gi = i;
+                                break;
+                            }
+                        }
+                        let g = &lib[gi];
+                        let n = g.u.len();
+                        let near = |t: &usize| paths::dist(&pa, &[g.x[*t][0], g.x[*t][1], g.x[*t][2]]);
+                        let ta = (0..n).filter(|&t| phases[gi][t] == ph_a).min_by(|p, q| near(p).total_cmp(&near(q)))?;
+                        let top = n.checked_sub(seam + kmax.max(0) as usize + 10)?;
+                        let b = (ta + plo + (rand() * (phi - plo) as f64) as usize).min(top);
+                        let seed = (rand() * 2f64.powi(52)) as u64;
+                        (b > ta + 4).then_some((gi, ta, b, seed))
+                    })
+                    .collect();
+                let mut cands: Vec<U> = Vec::new();
+                for &l in &pleads {
+                    for &p in &ppitches {
+                        cands.push([(l as f64).to_radians(), (p as f64).to_radians()]);
+                    }
+                }
+                // `pathdump`: each round's paths and pursuits to runs/beam/plots/paths_NAME_ROUND.json
+                let dump = std::sync::Mutex::new(Vec::<serde_json::Value>::new());
+                type Seed = (f64, usize, usize, Vec<U>);
+                let follows: Vec<(usize, Vec<etas::search::Finish>, usize, usize, Option<Seed>)> = draws
+                    .par_iter()
+                    .enumerate()
+                    .map(|(pi, &(gi, _ta, b, seed))| {
+                        let g = &lib[gi];
+                        let aim = [g.x[b][0], g.x[b][1], g.x[b][2]];
+                        let Some(mut path) = paths::sample(&walls, pa, aim, &paths::Noise { seed, scale: pscale }, &popts) else {
+                            return (pi, Vec::new(), 0, 0, None);
+                        };
+                        // rejoins count from `pearly` blocks before the aim on. why? the earliest rejoin onto a fast
+                        // flight read best, and every flight kept rejoined 8 ticks in, before its path left (2026-12-09)
+                        let aim_at = (path.len() as f64 - 1.0 - pearly / 0.25).max(0.0) as usize;
+                        let tail_end = (b + ptail).min(g.x.len() - 1);
+                        path.extend(g.x[b + 1..=tail_end].iter().map(|s| [s[0], s[1], s[2]]));
+                        // the aim's index once resampled: the smoothed path is resampled every quarter block already
+                        let path = paths::resample(&path, 0.25);
+                        let plen = path.len();
+                        let mut out = Vec::new();
+                        let mut longest = 0;
+                        // `pjoin seam`: this path's best pursuit as a seam's guess: (whole ticks it reads, if landed
+                        // on the aimed flight's state nearest it, `pnear` blocks or nearer; that state's tick; the
+                        // pursuit's controls up to there)
+                        let mut seed: Option<Seed> = None;
+                        for &ah in &paheads {
+                            for &cr in &pcrosses {
+                                let (us, xs, ats) = paths::follow(&walls, &fl.x[a], &path, &cands, ah, cr, phit, pspeed, so.margin, pcap);
+                                longest = longest.max(us.len());
+                                if pseam {
+                                    for i in 1..xs.len() {
+                                        if ats[i] < aim_at {
+                                            continue;
+                                        }
+                                        let p = [xs[i][0], xs[i][1], xs[i][2]];
+                                        let (d, tt) = (b.saturating_sub(5)..=tail_end)
+                                            .map(|t| (paths::dist(&p, &[g.x[t][0], g.x[t][1], g.x[t][2]]), t))
+                                            .fold((f64::INFINITY, 0), |m, q| if q.0 < m.0 { q } else { m });
+                                        let est = (a + i) as f64 + g.value - tt as f64;
+                                        if d <= pnear && seed.as_ref().is_none_or(|q| est < q.0) {
+                                            seed = Some((est, gi, tt, us[..i].to_vec()));
+                                        }
+                                    }
+                                }
+                                let mut ph = ph_a;
+                                let mut best: Option<(f64, usize, bool)> = None;
+                                for i in 0..us.len() {
+                                    let e = if ats[i + 1] >= aim_at { end(&xs[i], &xs[i + 1], ph, i + 1) } else { fin_end(&xs[i], &xs[i + 1], ph).unwrap_or(End::Go) };
+                                    ph = advance(&xs[i], &xs[i + 1], ph);
+                                    match e {
+                                        End::Go => {}
+                                        End::Die => break,
+                                        End::Done(more) => {
+                                            let v = (i + 1) as f64 + more;
+                                            if best.is_none_or(|q| v < q.0) {
+                                                best = Some((v, i + 1, true));
+                                            }
+                                            break;
+                                        }
+                                        End::Fork(more) => {
+                                            let v = (i + 1) as f64 + more;
+                                            if best.is_none_or(|q| v < q.0) {
+                                                best = Some((v, i + 1, false));
+                                            }
+                                        }
+                                    }
+                                }
+                                if pathdump {
+                                    let reached = ats.last().is_some_and(|&q| q >= aim_at);
+                                    dump.lock().unwrap().push(serde_json::json!({
+                                        "path": pi, "ahead": ah, "cross": cr, "reached": reached,
+                                        "x": xs.iter().map(|s| [s[0], s[1], s[2], s[3], s[4], s[5]]).collect::<Vec<_>>(),
+                                        "rejoin": best.map(|q| q.1),
+                                    }));
+                                }
+                                if let Some((v, k, _)) = best {
+                                    out.push(etas::search::Finish { value: v, u: us[..k].to_vec(), x: xs[..=k].to_vec(), class: 0, prims: Vec::new() });
+                                }
+                            }
+                        }
+                        if pathdump {
+                            dump.lock().unwrap().push(serde_json::json!({
+                                "path": pi, "flight": gi, "aim_tick": b, "aim_at": aim_at, "points": path,
+                            }));
+                        }
+                        (pi, out, plen, longest, seed)
+                    })
+                    .collect();
+                let mut finishes: Vec<etas::search::Finish> = Vec::new();
+                let (mut n_path, mut n_fl) = (0, 0);
+                let mut seeds: Vec<Seed> = Vec::new();
+                for (_, fs, plen, _, sd) in follows {
+                    n_path += (plen > 0) as usize;
+                    n_fl += fs.len();
+                    if !pseam {
+                        finishes.extend(fs);
+                    }
+                    seeds.extend(sd);
+                }
+                // the seams: from the branch, the pursuit's controls as the guess, onto the aimed flight's state
+                // `k` ticks on from the one the pursuit got to, the most `k` from `pkmax` down that lands, `cut`
+                // below where the whole flight would not beat both flights it was made from; then that flight's
+                // controls to the finish. why from the branch, not from the pursuit's end? pursuit flew 0-60 ticks
+                // later than the flight it aimed at, and slower by up to 0.5 b/t (2026-12-09); the old routes too
+                // used pursuit only to seed a solve
+                let mut why_not: Vec<String> = Vec::new();
+                if pseam {
+                    seeds.sort_by(|p, q| p.0.total_cmp(&q.0));
+                    let tried: Vec<&Seed> = seeds.iter().filter(|sd| sd.0 - (pkmax as f64) < fv.max(lib[sd.1].value) + 0.5).take(n_st).collect();
+                    let done: Vec<Result<etas::search::Finish, String>> = tried
+                        .par_iter()
+                        .map(|&&(est, gi, tt, ref guess)| {
+                            let g = &lib[gi];
+                            let h = guess.len();
+                            let bound = fv.max(g.value) + 0.5;
+                            for k in (pkmin..=pkmax).rev() {
+                                let idx = tt as i64 + k;
+                                if idx < 1 || idx as usize + 1 >= g.u.len() {
+                                    continue;
+                                }
+                                let idx = idx as usize;
+                                if cut && (a + h) as f64 + g.value - idx as f64 >= bound {
+                                    return Err(format!("cut {gi}@{tt} at {k:+} (read {est:.1})"));
+                                }
+                                let pb = Problem {
+                                    kernel: Generic::default(),
+                                    walls: &walls,
+                                    x0: fl.x[a],
+                                    goal: Goal::Reach { target: g.x[idx], scale: [1.0; 6] },
+                                    opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..Opts::default() },
+                                };
+                                let sol = pb.solve(guess);
+                                if !sol.feasible {
+                                    continue;
+                                }
+                                let mut u = sol.plan.u.clone();
+                                u.extend_from_slice(&g.u[idx..]);
+                                let (mut x, mut ph) = (fl.x[a], ph_a);
+                                let mut xs = vec![x];
+                                for (j, c) in u.iter().enumerate() {
+                                    let nx = step(&Generic::default(), &x, *c).0;
+                                    let hit = fin_end(&x, &nx, ph);
+                                    ph = advance(&x, &nx, ph);
+                                    x = nx;
+                                    xs.push(x);
+                                    if let Some(End::Done(more)) = hit {
+                                        u.truncate(j + 1);
+                                        return Ok(etas::search::Finish { value: (j + 1) as f64 + more, u, x: xs, class: 0, prims: Vec::new() });
+                                    }
+                                }
+                                return Err(format!("{gi}@{tt}{k:+} landed but missed the finish"));
+                            }
+                            Err(format!("no seam {gi}@{tt} (read {est:.1})"))
+                        })
+                        .collect();
+                    for d in done {
+                        match d {
+                            Ok(f) => finishes.push(f),
+                            Err(e) => why_not.push(e),
+                        }
+                    }
+                    println!(
+                        "    path seams: {} seeds (best reads {:.1}), {} tried, {} landed; {}",
+                        seeds.len(),
+                        seeds.first().map_or(f64::NAN, |s| s.0),
+                        tried.len(),
+                        finishes.len(),
+                        why_not.iter().take(4).cloned().collect::<Vec<_>>().join("; ")
+                    );
+                }
+                finishes.sort_by(|p, q| p.value.total_cmp(&q.value));
+                if pathdump {
+                    let v = serde_json::json!({ "branch": [fi, a], "items": dump.into_inner().unwrap() });
+                    let _ = std::fs::create_dir_all(dir.join("runs/beam/plots"));
+                    std::fs::write(dir.join(format!("runs/beam/plots/paths_{name}_{it}.json")), v.to_string()).map_err(|e| e.to_string())?;
+                }
+                println!(
+                    "    paths: {} drawn, {n_path} found, {n_fl} flights rejoined, best reads {:.2}",
+                    draws.len(),
+                    finishes.first().map_or(f64::NAN, |f| a as f64 + f.value)
+                );
+                etas::search::Report {
+                    finishes,
+                    steps: Vec::new(),
+                    scores: Vec::new(),
+                    kept: Vec::new(),
+                    kept_score: Vec::new(),
+                    kept_outcome: Vec::new(),
+                    kept_parent: Vec::new(),
+                    kept_kids: Vec::new(),
+                    kept_u: Vec::new(),
+                    classes: Vec::new(),
+                }
+            } else {
+                beam_ends(
+                    &Generic::default(),
+                    &walls,
+                    fl.x[a],
+                    phases[fi][a],
+                    y0,
+                    p0,
+                    &so,
+                    score_s,
+                    advance,
+                    |_, _| Vec::new(),
+                    end,
+                )
+            };
             // `segsteps`: the segment beam's steps (expanded/cleared/kept and the best kept total)
             if args.iter().any(|a| a == "segsteps") {
                 let st: Vec<String> = rep.steps.iter().zip(&rep.scores).enumerate().map(|(j, (q, sc))| format!("t{} {}/{}/{} {:.1}", a + (j + 1) * so.hold, q[0], q[1], q[2], a as f64 + ((j + 1) * so.hold) as f64 + sc[0])).collect();
