@@ -72,6 +72,10 @@ For a course's `routes` and `optimize` bins:
   flight did it best, for `optimize --hybrid`
 - `route_cross.py`: crosses polished flights where they are in nearly the same state, for
   `optimize --hybrid`
+- `beam_hybrid.py`: a beam library flight (from academy's t222) as a whole-course hybrid, for
+  `optimize --hybrid` and `route_splice.py`
+- `beam_stretches.py`: ticks per stretch between the routes' gates from academy's t222, for beam
+  libraries and old flights, and the best of each stretch summed
 - `run_classes.py FLOORS.jsonl SEGMENTS.jsonl.gz...`: sorts a course's attempts into classes by
   where they touched the ground before the timer started
 - `start_states.py`: states a start could hand over from, for the `routes` bin's `start` phase

@@ -864,6 +864,215 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         if lib.is_empty() {
             return Err("seg needs a library (lib A,...)".into());
         }
+        // `xcross`: the old routes' splice (`tools/route_splice.py`, then a polish), on the library: the route gates
+        // the 527 crosses split the run into stretches, each stretch's fastest flight is taken, and they're joined by
+        // Reach seams: from `xb` ticks before the current flight's crossing onto the next one's state `m` ticks past
+        // its own, the fastest that lands; then the whole flight polished. Also each stretch swapped for its next
+        // best. Then stop. why? the best of each stretch across 240 flights of 24 runs summed to 305.8, the best
+        // whole flight 310.3 (2026-12-10), and the old 535 came from such a splice
+        if args.iter().any(|a| a == "xcross") {
+            let xb = get("xb", 20.0) as usize;
+            let xms: Vec<usize> = args.iter().position(|a| a == "xm").and_then(|i| args.get(i + 1)).map_or(vec![12, 8, 5], |v| v.split(',').filter_map(|q| q.parse().ok()).collect());
+            let xd = get("xd", 3.0) as i64;
+            let mut rg: Vec<Gate> = Vec::new();
+            let mut from = 1;
+            for (_, g) in route_gates(dir)? {
+                if let Some(k) = gate_cross(&g, &r.x, from) {
+                    rg.push(g);
+                    from = k + 1;
+                }
+            }
+            let ng = rg.len();
+            let frac = |g: &Gate, x: &[X], k: usize| -> f64 {
+                let (s0, s1) = (g.sign * x[k - 1][g.axis] - g.at, g.sign * x[k][g.axis] - g.at);
+                (k - 1) as f64 + -s0 / (s1 - s0)
+            };
+            let cross_all = |x: &[X]| -> Option<Vec<usize>> {
+                let mut from = 1;
+                rg.iter()
+                    .map(|g| {
+                        let k = gate_cross(g, x, from)?;
+                        from = k + 1;
+                        Some(k)
+                    })
+                    .collect()
+            };
+            let rollout = |u: &[U]| -> (Vec<X>, Option<f64>) {
+                let (mut x, mut ph) = (r.x[0], 0u8);
+                let mut xs = vec![x];
+                for (j, c) in u.iter().enumerate() {
+                    let nx = step(&Generic::default(), &x, *c).0;
+                    if ph >= last && past(&nx) > 0.0 && past(&x) <= 0.0 && fin.in_window(&nx) {
+                        xs.push(nx);
+                        return (xs, Some((j + 1) as f64 - past(&nx) / (fin.sign * nx[3 + fin.axis]).max(0.05)));
+                    }
+                    ph = advance(&x, &nx, ph);
+                    x = nx;
+                    xs.push(x);
+                }
+                (xs, None)
+            };
+            let cs: Vec<Option<Vec<usize>>> = lib.iter().map(|f| cross_all(&f.x)).collect();
+            let st: Vec<Option<Vec<f64>>> = lib
+                .iter()
+                .zip(&cs)
+                .map(|(f, c)| {
+                    let c = c.as_ref()?;
+                    let t: Vec<f64> = c.iter().zip(&rg).map(|(&k, g)| frac(g, &f.x, k)).collect();
+                    let mut v = vec![t[0]];
+                    for i in 1..ng {
+                        v.push(t[i] - t[i - 1]);
+                    }
+                    v.push(f.value - t[ng - 1]);
+                    Some(v)
+                })
+                .collect();
+            let ok: Vec<usize> = (0..lib.len()).filter(|&i| st[i].is_some()).collect();
+            let order: Vec<Vec<usize>> = (0..=ng)
+                .map(|s| {
+                    let mut o = ok.clone();
+                    o.sort_by(|&a, &b| st[a].as_ref().unwrap()[s].total_cmp(&st[b].as_ref().unwrap()[s]));
+                    o
+                })
+                .collect();
+            let best: Vec<usize> = order.iter().map(|o| o[0]).collect();
+            println!(
+                "xcross: {} gates, {} of {} flights cross them all; best of each stretch {:?}, summing to {:.2} (best whole {:.2})",
+                ng,
+                ok.len(),
+                lib.len(),
+                best.iter().enumerate().map(|(s, &f)| format!("{:.2}", st[f].as_ref().unwrap()[s])).collect::<Vec<_>>(),
+                best.iter().enumerate().map(|(s, &f)| st[f].as_ref().unwrap()[s]).sum::<f64>(),
+                lib.iter().map(|f| f.value).fold(f64::INFINITY, f64::min)
+            );
+            let mut choices = vec![best.clone()];
+            for s in 0..=ng {
+                if let Some(&f2) = order[s].iter().find(|&&f| (st[f].as_ref().unwrap()[s] - st[best[s]].as_ref().unwrap()[s]) > 0.02) {
+                    let mut c = best.clone();
+                    c[s] = f2;
+                    choices.push(c);
+                }
+            }
+            let results: Vec<String> = choices
+                .par_iter()
+                .map(|ch| {
+                    let mut src = ch[0];
+                    let mut u = lib[src].u.clone();
+                    let mut notes: Vec<String> = Vec::new();
+                    for s in 1..=ng {
+                        let tg = ch[s];
+                        if tg == src {
+                            continue;
+                        }
+                        let (xs, _) = rollout(&u);
+                        let Some(cc) = cross_all(&xs) else {
+                            notes.push(format!("s{s}: lost the gates"));
+                            break;
+                        };
+                        let (c_s, c_t) = (cc[s - 1], cs[tg].as_ref().unwrap()[s - 1]);
+                        if c_s < xb + 1 || c_t < xb + 1 {
+                            notes.push(format!("s{s}: too early"));
+                            continue;
+                        }
+                        let i_s = c_s - xb;
+                        let mut done = false;
+                        'm: for &m in &xms {
+                            let idx = c_t + m;
+                            if idx + 1 >= lib[tg].u.len() {
+                                continue;
+                            }
+                            for d in -xd..=xd {
+                                let h = (xb + m) as i64 + d;
+                                let mut g: Vec<U> = lib[tg].u[c_t - xb..idx].to_vec();
+                                while (g.len() as i64) > h {
+                                    g.pop();
+                                }
+                                while (g.len() as i64) < h {
+                                    g.push(*g.last().unwrap());
+                                }
+                                let pb = Problem {
+                                    kernel: Generic::default(),
+                                    walls: &walls,
+                                    x0: xs[i_s],
+                                    goal: Goal::Reach { target: lib[tg].x[idx], scale: [1.0; 6] },
+                                    opts: Opts { tol: 1e-6, margin: MARGIN, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
+                                };
+                                let sol = pb.solve(&g);
+                                let fe = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                                if fe {
+                                    // the seam's ticks against the target's own over the same stretch: + is slower
+                                    notes.push(format!("s{s}: m{m} d{d:+}"));
+                                    u.truncate(i_s);
+                                    u.extend_from_slice(&sol.plan.u);
+                                    u.extend_from_slice(&lib[tg].u[idx..]);
+                                    src = tg;
+                                    done = true;
+                                    break 'm;
+                                }
+                            }
+                        }
+                        if !done {
+                            notes.push(format!("s{s}: no seam"));
+                        }
+                    }
+                    let (xs, v) = rollout(&u);
+                    let Some(v) = v else {
+                        return format!("{ch:?}: missed the finish; {}", notes.join(", "));
+                    };
+                    let n = xs.len() - 1;
+                    u.truncate(n);
+                    let pb = problem(n + 60);
+                    let sol = polish(&pb, &u);
+                    let pv = pb.value(&sol.plan.x);
+                    let lo = sol.feasible || Problem { opts: Opts { margin: MARGIN - LOOSE, ..pb.opts.clone() }, ..pb.clone() }.feasible(&sol.plan);
+                    format!("{ch:?}: spliced {v:.2}, polished {pv:.2} ({}); {}", if lo { "feasible" } else { "not feasible" }, notes.join(", "))
+                })
+                .collect();
+            for (k, l) in results.iter().enumerate() {
+                println!("xcross {k}: {l}");
+            }
+            return Ok(());
+        }
+        // `libcheck`: each of the best flights' controls rolled from its start: how far off its stored states, and
+        // its worst clearance, then stop
+        if args.iter().any(|a| a == "libcheck") {
+            let mut ix: Vec<usize> = (0..lib.len()).collect();
+            ix.sort_by(|&a, &b| lib[a].value.total_cmp(&lib[b].value));
+            for &i in ix.iter().take(5) {
+                let f = &lib[i];
+                let mut x = f.x[0];
+                let (mut dev, mut at, mut worst, mut wat) = (0.0f64, 0usize, f64::INFINITY, 0usize);
+                for (k, c) in f.u.iter().enumerate() {
+                    let nx = step(&Generic::default(), &x, *c).0;
+                    let cl = walls.clearance([x[0], x[1], x[2]], [nx[0], nx[1], nx[2]]).0;
+                    if cl < worst {
+                        worst = cl;
+                        wat = k;
+                    }
+                    x = nx;
+                    if k + 1 < f.x.len() {
+                        let d = (0..3).map(|j| (x[j] - f.x[k + 1][j]).abs()).fold(0.0, f64::max);
+                        if d > dev {
+                            dev = d;
+                            at = k + 1;
+                        }
+                    }
+                }
+                let pb = problem(f.u.len() + 60);
+                let srv = Problem { opts: Opts { server: true, ..pb.opts.clone() }, ..pb.clone() };
+                println!(
+                    "libcheck: {:.2}, {} controls, {} states: rolled off its states by {dev:.2e} (t{at}); the solver's worst {:.4}, with server legs {:.4}, value {:.2}, feasible {} (one leg's box {worst:.3} at t{wat})",
+                    f.value,
+                    f.u.len(),
+                    f.x.len(),
+                    pb.worst(&f.x, &f.u),
+                    srv.worst(&f.x, &f.u),
+                    pb.value(&f.x),
+                    pb.feasible(&DPlan { u: f.u.clone(), x: f.x.clone() })
+                );
+            }
+            return Ok(());
+        }
         // `relax`: the library polished under chords first, dropping any that won't clear. why? flights polished under
         // the L clip by chords somewhere (every whole flight read -0.53 to -0.56, 2026-12-10), so none was ever kept
         if dopts.relax.is_some() {
@@ -1115,6 +1324,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let rtahead = get("rtahead", 3.0) as usize;
         let rtreal = !args.iter().any(|a| a == "rtread");
         let rtk = get("rtk", 3.0) as usize;
+        let rtdebug = args.iter().position(|a| a == "rtdebug").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<usize>().ok());
         let rtfam = args.iter().position(|a| a == "rtcenter").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "fam");
         let tcands: Vec<U> = pleads.iter().flat_map(|&l| ppitches.iter().map(move |&p| [l.to_radians(), p.to_radians()])).collect();
         let build_tables = |lib: &[LibFlight], jit: &[f64]| -> Vec<TGate> {
@@ -1362,6 +1572,19 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             .enumerate()
                             .map(|(ci, c)| alts[ci].iter().take(rtk).filter_map(|(_, u)| complete(c, u)).min_by(|a, b| a.0.total_cmp(&b.0)))
                             .collect();
+                        // `rtdebug G`: at gate G, the cell nearest the best flight's crossing: each stretch's read and
+                        // its real completion
+                        if rtdebug == Some(gi) {
+                            if let Some(c) = cross[bi][gi] {
+                                let ci = nearest_cell(&gates[gi].table, &best.x[c]);
+                                let own = best.value - c as f64;
+                                println!("tables: debug gate {gi}: the best flight's cell {ci} (its own {own:.2} to go from t{c}), {} stretches:", alts[ci].len());
+                                for (v, u) in alts[ci].iter().take(rtk.max(6)) {
+                                    let r = complete(&cells[ci], u);
+                                    println!("  reads {v:.2} over {} ticks; completed {}", u.len(), r.map_or("-".to_string(), |r| format!("{:.2}", r.0)));
+                                }
+                            }
+                        }
                         n_real = (got.iter().flatten().count(), real.iter().flatten().count());
                         got = real;
                     }
