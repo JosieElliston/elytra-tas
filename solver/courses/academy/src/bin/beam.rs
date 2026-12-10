@@ -304,7 +304,11 @@
 //!   its 3 before t98 (1 at the t15 dive, 2 at t75-95, each a speed dip). So it is a true cross of two parts that
 //!   each existed in one library, not a middle the pool found. But the join isn't a short seam: p16k_s3's 10 best
 //!   cut at t80-130 onto rtc20_s6's 10 best (Reach seams of 5-20 ticks) reach 309.05 at best, and its 310.33
-//!   never lands on rtc20_s6's 310.05; the 307.05 re-flies t43-98 to join them. The pooled third generation
+//!   never lands on rtc20_s6's 310.05; the 307.05 re-flies t43-98 to join them. `seg paths 16` rounds (10, 2 seeds,
+//!   laptop) from the two pooled reach 309.05 with branches anywhere, against 309.33-310.05 from rtc20_s6's alone and
+//!   310.18-310.33 from p16k_s3's; with branches at t35-50 (`bwin 35,50`) 307.05 by round 3 and 308.05 (a round
+//!   off p16k_s3's 310.33 at t35 onto rtc20_s6's line gave the 307.05 again), against 308.05-309.05 and
+//!   310.18-310.33 alone. So the cross needs both libraries and a round branched before the middle. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222

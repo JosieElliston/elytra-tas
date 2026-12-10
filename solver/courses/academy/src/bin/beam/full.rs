@@ -1304,6 +1304,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // seam's solve didn't get back out (2026-12-08)
         let pursue = get("pursue", 0.0) as usize;
         let bsig = get("bsig", 0.5);
+        let bwin: Option<(usize, usize)> = args.iter().position(|a| a == "bwin").and_then(|i| args.get(i + 1)).and_then(|v| {
+            let (a, b) = v.split_once(',')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        });
         let bmin = get("bmin", 0.05);
         let bpen = get("bpen", 0.0);
         let bcredit = get("bcredit", 0.0);
@@ -2289,6 +2293,13 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             let fi = forced_r.map_or(fi, |f| f.0);
             let span = lib[fi].u.len().saturating_sub(minseg + 3).max(1);
             let a = 2 + ((rand() * span as f64) as usize).min(span - 1);
+            // `bwin A,B`: the tick drawn in A..=B instead. why? to aim rounds at one stretch: where the 307.05 re-flew
+            // p16k_s3's middle onto rtc20_s6's line (2026-12-10)
+            let a = bwin.map_or(a, |(lo, hi)| {
+                let hi = hi.min(span + 1).max(lo.max(2));
+                let lo = lo.max(2).min(hi);
+                lo + ((rand() * (hi - lo + 1) as f64) as usize).min(hi - lo)
+            });
             let a = forced_r.map_or(a, |f| f.1);
             // `carry`: off a flight that rejoined faster, just before its rejoin
             let carried: Vec<usize> = (0..lib.len()).filter(|&i| lib[i].carry.as_ref().is_some_and(|c| c.1.load(Relaxed) < cuses)).collect();
