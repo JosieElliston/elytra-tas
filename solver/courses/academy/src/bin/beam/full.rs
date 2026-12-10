@@ -1023,7 +1023,15 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let pcap = get("pcap", (phi + ptail + 20) as f64) as usize;
         // `pjoin seam` (default) or `dir` (rejoin by `join_dir` from the pursuit, then the round's suffix);
         // `pnear`, `pkmin`, `pkmax`: see the seams
-        let pseam = args.iter().position(|a| a == "pjoin").and_then(|i| args.get(i + 1)).is_none_or(|v| v == "seam");
+        // `pjoin gate`: see `gate_of`; `gfam`, `gwin` its family's reach and window; `gslack` how far behind the
+        // flights it was made from a crossing may be and still get a suffix (its speed may make it up)
+        let pjoin = args.iter().position(|a| a == "pjoin").and_then(|i| args.get(i + 1)).map_or("seam", |v| v.as_str());
+        let pgate = pjoin == "gate";
+        let pseam = pjoin == "seam" || pgate;
+        let gfam = get("gfam", 2.0);
+        let gwin = get("gwin", 3.0);
+        let gslack = get("gslack", 3.0);
+        let gstep = get("gstep", 30.0) as usize;
         let pnear = get("pnear", 1.5);
         let (pkmin, pkmax) = (get("pkmin", -20.0) as i64, get("pkmax", 20.0) as i64);
         let pathdump = args.iter().any(|a| a == "pathdump");
@@ -1666,6 +1674,28 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 // more often on a flight the path already lines up with (the user's idea, 2026-12-09)
                 let pa = [fl.x[a][0], fl.x[a][1], fl.x[a][2]];
                 let ph_a = phases[fi][a];
+                // `pjoin gate`: the gate through flight `gi`'s state at tick `b`: its normal the mean heading of the
+                // library's states within `gfam` blocks of there (its family), slightly behind the state so the flight
+                // crosses it into tick `b`, its window `gwin` blocks each way. why the family's heading? the simplest
+                // plane every flight through there crosses squarely (the user's idea, 2026-12-10)
+                let gate_of = |gi: usize, b: usize| -> ([f64; 3], f64, [f64; 3], [f64; 3]) {
+                    let s = lib[gi].x[b];
+                    let p = [s[0], s[1], s[2]];
+                    let mut m = [0.0; 3];
+                    near_states(&s, phases[gi][b], &mut |fl, t| {
+                        let q = &lib_r[fl].x[t];
+                        if paths::dist(&p, &[q[0], q[1], q[2]]) <= gfam {
+                            let v = speed(q).max(1e-9);
+                            for i in 0..3 {
+                                m[i] += q[3 + i] / v;
+                            }
+                        }
+                    });
+                    let n = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
+                    let nrm = if n > 1e-9 { m.map(|c| c / n) } else { let v = speed(&s).max(1e-9); [s[3] / v, s[4] / v, s[5] / v] };
+                    let at = (0..3).map(|i| nrm[i] * p[i]).sum::<f64>() - 1e-6;
+                    (nrm, at, p.map(|c| c - gwin), p.map(|c| c + gwin))
+                };
                 let draws: Vec<(usize, usize, usize, u64)> = (0..npaths)
                     .filter_map(|_| {
                         let mut pick = rand() * wsum;
@@ -1723,7 +1753,17 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             for &cr in &pcrosses {
                                 let (us, xs, ats) = paths::follow(&walls, &fl.x[a], &path, &cands, ah, cr, phit, pspeed, so.margin, pcap);
                                 longest = longest.max(us.len());
-                                if pseam {
+                                if pgate {
+                                    let (nrm, at, lo, hi) = gate_of(gi, b);
+                                    let side = |x: &X| (0..3).map(|q| nrm[q] * x[q]).sum::<f64>() - at;
+                                    let cross = (1..xs.len()).find(|&i| side(&xs[i - 1]) <= 0.0 && side(&xs[i]) > 0.0 && (0..3).all(|q| xs[i][q] >= lo[q] && xs[i][q] <= hi[q]));
+                                    if let Some(i) = cross {
+                                        let est = (a + i) as f64 + g.value - b as f64;
+                                        if seed.as_ref().is_none_or(|q| est < q.0) {
+                                            seed = Some((est, gi, b, us.clone()));
+                                        }
+                                    }
+                                } else if pseam {
                                     for i in 1..xs.len() {
                                         if ats[i] < aim_at {
                                             continue;
@@ -1809,6 +1849,102 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             let g = &lib[gi];
                             let h = guess.len();
                             let bound = fv.max(g.value) + 0.5;
+                            let finish_of = |mut u: Vec<U>, k: i64| -> Result<(etas::search::Finish, i64), String> {
+                                let (mut x, mut ph) = (fl.x[a], ph_a);
+                                let mut xs = vec![x];
+                                for (j, c) in u.iter().enumerate() {
+                                    let nx = step(&Generic::default(), &x, *c).0;
+                                    let hit = fin_end(&x, &nx, ph);
+                                    ph = advance(&x, &nx, ph);
+                                    x = nx;
+                                    xs.push(x);
+                                    if let Some(End::Done(more)) = hit {
+                                        u.truncate(j + 1);
+                                        return Ok((etas::search::Finish { value: (j + 1) as f64 + more, u, x: xs, class: 0, prims: Vec::new() }, k));
+                                    }
+                                }
+                                Err(format!("{gi}@{tt} missed the finish"))
+                            };
+                            if pgate {
+                                // stretch by stretch along the aimed flight, from the branch: each solve to the gate
+                                // after next, for its earliest crossing, kept up to the next gate's crossing; the first
+                                // next gate is the aim's (tick `tt`), the rest every `gstep` ticks, the last solve to the
+                                // finish. Nothing is asked of the state at a gate. why the gate after next? the
+                                // earliest crossing of one gate came in heading into a wall, and every solve from
+                                // there hit within 1-4 ticks (2026-12-10); why stretches? the old routes solved gate to
+                                // gate, each from the last one's crossing, never landing on a stored state
+                                let line_from = |t: usize| -> Vec<[f64; 3]> {
+                                    paths::resample(&g.x[t.min(g.x.len() - 2)..].iter().map(|q| [q[0], q[1], q[2]]).collect::<Vec<_>>(), 0.25)
+                                };
+                                let cross_at = |t: usize, px: &[X]| -> Option<usize> {
+                                    let (nrm, at, lo, hi) = gate_of(gi, t);
+                                    let side = |x: &X| (0..3).map(|q| nrm[q] * x[q]).sum::<f64>() - at;
+                                    (1..px.len()).find(|&i| side(&px[i - 1]) <= 0.0 && side(&px[i]) > 0.0 && (0..3).all(|q| px[i][q] >= lo[q] && px[i][q] <= hi[q]))
+                                };
+                                let mut u: Vec<U> = Vec::new();
+                                let (mut x, mut near) = (fl.x[a], tt);
+                                // the aimed flight's tick the flight is level with (for the guess's length)
+                                let mut level = tt.saturating_sub(h);
+                                let mut k = 0i64;
+                                for stretch in 0.. {
+                                    let far = near + gstep;
+                                    let last_one = far + 10 >= g.u.len();
+                                    let goal = if last_one {
+                                        gate_goal(&fin, g.u.len() - level + 60)
+                                    } else {
+                                        let (nrm, at, lo, hi) = gate_of(gi, far);
+                                        Goal::Gate { normal: nrm, at, cap: far - level + 40, lo, hi }
+                                    };
+                                    let want = if last_one { g.u.len() - level } else { far - level + 2 };
+                                    let mut gu: Vec<U> = if stretch == 0 {
+                                        guess.clone()
+                                    } else {
+                                        paths::follow(&walls, &x, &line_from(level), &cands, 10, 1.0, phit, 0.0, so.margin, want).0
+                                    };
+                                    if gu.is_empty() {
+                                        gu.push(g.u[level.min(g.u.len() - 1)]);
+                                    }
+                                    gu.truncate(want);
+                                    while gu.len() < want {
+                                        gu.push(*gu.last().unwrap());
+                                    }
+                                    let sp = Problem {
+                                        kernel: Generic::default(),
+                                        walls: &walls,
+                                        x0: x,
+                                        goal,
+                                        opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
+                                    };
+                                    let s2 = sp.solve(&gu);
+                                    if !s2.feasible {
+                                        let gx = sp.rollout(&gu);
+                                        return Err(format!(
+                                            "{} {gi}@{tt}: stretch {stretch} from t{level} (worst {:.3}, its guess's {:.3})",
+                                            if stretch == 0 { "no gate" } else { "no suffix" },
+                                            sp.worst(&s2.plan.x, &s2.plan.u),
+                                            sp.worst(&gx, &gu)
+                                        ));
+                                    }
+                                    if last_one {
+                                        u.extend_from_slice(&s2.plan.u);
+                                        break;
+                                    }
+                                    let Some(m) = cross_at(near, &s2.plan.x) else {
+                                        return Err(format!("{gi}@{tt}: stretch {stretch} missed the gate at t{near}"));
+                                    };
+                                    u.extend_from_slice(&s2.plan.u[..m]);
+                                    x = s2.plan.x[m];
+                                    if stretch == 0 {
+                                        k = tt as i64 - (a + m) as i64;
+                                        if cut && (a + m) as f64 + g.value - tt as f64 >= bound + gslack {
+                                            return Err(format!("cut {gi}@{tt}: crossed at {k:+} (read {est:.1})"));
+                                        }
+                                    }
+                                    level = near;
+                                    near = far;
+                                }
+                                return finish_of(u, k);
+                            }
                             for k in (pkmin..=pkmax).rev() {
                                 let idx = tt as i64 + k;
                                 if idx < 1 || idx as usize + 1 >= g.u.len() {
