@@ -272,6 +272,11 @@
 //!   315.19 (0.46) under `xyz`, the beam's segments 314.51 (0.42) under `xz`. Path seams land at a mean shift of
 //!   +0.11 (`xz`) and +0.42 (`xyz`), against -0.04 under the L. So corners pinning the suffix don't limit the
 //!   seams much here: see docs/tasing-tips/corner-lock-in.md.
+//! - Gate seams (2026-12-10, `seg paths 16 pjoin gate`, same setup, commit 482d163): 320.06 (0.40) after 40 rounds,
+//!   `gwin 6` 321.00 (0.49), `gstep 15` 326.92 (nothing kept in 9 of 10 runs); against 313.54 for the Reach seams.
+//!   Over 8 rounds it led (320.48 against 321.52), then stalled: most rounds of a run kept nothing. Of 1170 failed
+//!   solves (10 runs), 636 cleared the walls at the margin and still missed the gate's crossing, 534 hit. The seams
+//!   that landed crossed their first gate at -3 to +2 ticks against the flight aimed at.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against
