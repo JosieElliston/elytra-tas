@@ -1113,6 +1113,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let rtsweeps = get("rtsweeps", 1.0) as usize;
         let rtevery = get("rtevery", 20.0) as usize;
         let rtahead = get("rtahead", 3.0) as usize;
+        let rtfam = args.iter().position(|a| a == "rtcenter").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "fam");
         let tcands: Vec<U> = pleads.iter().flat_map(|&l| ppitches.iter().map(move |&p| [l.to_radians(), p.to_radians()])).collect();
         let build_tables = |lib: &[LibFlight], jit: &[f64]| -> Vec<TGate> {
             let t0 = Instant::now();
@@ -1151,9 +1152,14 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                             }
                         }
                     }
-                    let mv = if cnt > 0.0 { mv.map(|c| c / cnt) } else { [s[3], s[4], s[5]] };
-                    let ax = (0..3).max_by(|&i, &j| mv[i].abs().total_cmp(&mv[j].abs())).unwrap();
-                    let sign = mv[ax].signum();
+                    let fam = if cnt > 0.0 { mv.map(|c| c / cnt) } else { [s[3], s[4], s[5]] };
+                    let ax = (0..3).max_by(|&i, &j| fam[i].abs().total_cmp(&fam[j].abs())).unwrap();
+                    // the velocity nodes about the best flight's own velocity there (`rtcenter fam`: the family's
+                    // mean). why? centered on the family's, no cell started from the best flight's crossing, and the
+                    // tables read it worse gate by gate back from the finish, 4.6 ticks by the first (2026-12-10);
+                    // the old tables' middle cell was the reference's own crossing
+                    let mv = if rtfam { fam } else { [s[3], s[4], s[5]] };
+                    let sign = fam[ax].signum();
                     let g0 = Gate { axis: ax, sign, at: sign * p[ax] - 1e-6, lo: [0.0; 2], hi: [0.0; 2] };
                     let f = g0.free();
                     let gate = Gate { lo: [p[f[0]] - gwin, p[f[1]] - gwin], hi: [p[f[0]] + gwin, p[f[1]] + gwin], ..g0 };
@@ -1312,6 +1318,38 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 );
                 gates[gi].plans = got.into_iter().map(|g| g.map(|g| g.1)).collect();
                 gates[gi].table = Arc::new(etas::solve::gate::ValueTable { gate, nodes, values });
+            }
+            // the best flight against the tables: where it crosses each gate, what the table reads there (and the
+            // cell nearest, and how far outside the nodes it is, in node steps) against its own ticks to go
+            let bc = crossings(&gates, &best.x);
+            for (j, tg) in gates.iter().enumerate() {
+                let Some(c) = bc[j] else {
+                    println!("tables: gate {j}: the best flight doesn't cross it");
+                    continue;
+                };
+                let x = best.x[c];
+                let g = &tg.table.gate;
+                let past = g.sign * x[g.axis] - g.at;
+                let rate = (g.sign * x[3 + g.axis]).max(0.05);
+                let tau = past / rate;
+                let co = g.coords(&x, tau);
+                let read = tg.table.read(&co) + 0.0;
+                let own = best.value - c as f64 + tau;
+                let out: Vec<String> = (0..5)
+                    .map(|a| {
+                        let nd = &tg.table.nodes[a];
+                        let step = (nd[1] - nd[0]).abs();
+                        format!("{:+.1}", (co[a] - nd[1]) / step)
+                    })
+                    .collect();
+                let ci = nearest_cell(&tg.table, &x);
+                println!(
+                    "tables: gate {j}: the best flight crosses at t{c}, reads {read:.2} against its own {own:.2} ({:+.2}); nearest cell {:.2}{}; off the middle in node steps {}",
+                    read - own,
+                    tg.table.values[ci],
+                    if tg.plans[ci].is_some() { "" } else { " (filled)" },
+                    out.join(" ")
+                );
             }
             println!("tables: {} gates in {:.0}s", gates.len(), t0.elapsed().as_secs_f64());
             gates
