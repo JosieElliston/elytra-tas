@@ -276,7 +276,15 @@
 //!   `gwin 6` 321.00 (0.49), `gstep 15` 326.92 (nothing kept in 9 of 10 runs); against 313.54 for the Reach seams.
 //!   Over 8 rounds it led (320.48 against 321.52), then stalled: most rounds of a run kept nothing. Of 1170 failed
 //!   solves (10 runs), 636 cleared the walls at the margin and still missed the gate's crossing, 534 hit. The seams
-//!   that landed crossed their first gate at -3 to +2 ticks against the flight aimed at.
+//!   that landed crossed their first gate at -3 to +2 ticks against the flight aimed at. Why (12 rounds dumped,
+//!   `pathdump`): crossings sat on the window's bound (92 of 125 kept stretches, mostly its floor: a plane with no
+//!   value on the state dives), and solves pressed against the margin, ending at 0.0071-0.0080 of 0.008; accepted at
+//!   the library's margin since, 8 rounds reach 321.71.
+//! - Gate value tables from the library (2026-12-10, `pjoin gate gtable gval score|knn`, 8 rounds, one seed): `knn`
+//!   324.77, `score` 326.98 (nothing kept). `knn`'s table is a bowl, +2 to +6 ticks a node off the family's center
+//!   whichever way, faster too, so it pins every crossing to the family (shifts -3 to +2); `score`'s is about linear
+//!   (higher and faster read better, 1.5-2.6 ticks a node) but can't read half its cells on some gates (filled 5 ticks
+//!   worse than its worst), so it is a plane with cliffs.
 //! - Does keeping no-better flights pay later (2026-12-08, `nocut`, 120 rounds, 5 seeds, cluster): 44-114 kept
 //!   a round no better than the flights they were made from; 9-13 a run had a child better than that (all but
 //!   two one generation on), 0-7 of them a new best. Still worse overall: 312.8 mean after 120 rounds, against

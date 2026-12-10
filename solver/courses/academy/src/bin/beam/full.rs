@@ -1032,6 +1032,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         let gwin = get("gwin", 3.0);
         let gslack = get("gslack", 3.0);
         let gstep = get("gstep", 30.0) as usize;
+        let gtab = args.iter().any(|a| a == "gtable");
+        let gval_knn = args.iter().position(|a| a == "gval").and_then(|i| args.get(i + 1)).is_some_and(|v| v == "knn");
+        let gdv = get("gdv", 0.15);
+        let gtabdebug = args.iter().any(|a| a == "gtabdebug");
         let pnear = get("pnear", 1.5);
         let (pkmin, pkmax) = (get("pkmin", -20.0) as i64, get("pkmax", 20.0) as i64);
         let pathdump = args.iter().any(|a| a == "pathdump");
@@ -1692,9 +1696,84 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         }
                     });
                     let n = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
-                    let nrm = if n > 1e-9 { m.map(|c| c / n) } else { let v = speed(&s).max(1e-9); [s[3] / v, s[4] / v, s[5] / v] };
+                    let mut nrm = if n > 1e-9 { m.map(|c| c / n) } else { let v = speed(&s).max(1e-9); [s[3] / v, s[4] / v, s[5] / v] };
+                    // `gtable`: across the world axis nearest the family's heading. why? a value table's gate is
+                    // axis-aligned
+                    if gtab {
+                        let ax = (0..3).max_by(|&i, &j| nrm[i].abs().total_cmp(&nrm[j].abs())).unwrap();
+                        let sg = nrm[ax].signum();
+                        nrm = [0.0; 3];
+                        nrm[ax] = sg;
+                    }
                     let at = (0..3).map(|i| nrm[i] * p[i]).sum::<f64>() - 1e-6;
                     (nrm, at, p.map(|c| c - gwin), p.map(|c| c + gwin))
+                };
+                // `gtable`: the gate's value table, each cell's crossing state read by `gval` (`score`: the round's
+                // own estimate, `knn`: `est knn`'s), over the window (3 nodes a free axis), the family's mean
+                // velocity `gdv` b/t each way (3 nodes an axis), and `tau` 0 and 1. why from the library? the old
+                // tables were real solves, hundreds a gate, too many for a random gate every round; why a value
+                // at all? the earliest crossing of a bare plane dove to the window's floor (70 of 172 at its
+                // bound, 2026-12-10)
+                let table_of_gate = |gi: usize, t: usize| -> Arc<etas::solve::gate::ValueTable> {
+                    let (nrm, at, _, _) = gate_of(gi, t);
+                    let ax = (0..3).find(|&i| nrm[i] != 0.0).unwrap();
+                    let gate = Gate { axis: ax, sign: nrm[ax], at, lo: [0.0; 2], hi: [0.0; 2] };
+                    let f = gate.free();
+                    let s = lib[gi].x[t];
+                    let ph = phases[gi][t];
+                    let (mut mv, mut cnt) = ([0.0; 3], 0.0);
+                    near_states(&s, ph, &mut |fl, tt| {
+                        let q = &lib_r[fl].x[tt];
+                        if paths::dist(&[s[0], s[1], s[2]], &[q[0], q[1], q[2]]) <= gfam {
+                            for i in 0..3 {
+                                mv[i] += q[3 + i];
+                            }
+                            cnt += 1.0;
+                        }
+                    });
+                    let mv = if cnt > 0.0 { mv.map(|c| c / cnt) } else { [s[3], s[4], s[5]] };
+                    let gate = Gate { lo: [s[f[0]] - gwin, s[f[1]] - gwin], hi: [s[f[0]] + gwin, s[f[1]] + gwin], ..gate };
+                    let nodes: [Vec<f64>; etas::solve::gate::AXES] = [
+                        vec![s[f[0]] - gwin, s[f[0]], s[f[0]] + gwin],
+                        vec![s[f[1]] - gwin, s[f[1]], s[f[1]] + gwin],
+                        vec![mv[0] - gdv, mv[0], mv[0] + gdv],
+                        vec![mv[1] - gdv, mv[1], mv[1] + gdv],
+                        vec![mv[2] - gdv, mv[2], mv[2] + gdv],
+                        vec![0.0, 1.0],
+                    ];
+                    let mut values: Vec<f64> = etas::solve::gate::ValueTable::cells(&nodes)
+                        .iter()
+                        .map(|c| {
+                            let k: [f64; etas::solve::gate::AXES] = std::array::from_fn(|a| nodes[a][c[a]]);
+                            let x = gate.state(&k);
+                            let v = if gval_knn { knn(&x, ph).unwrap_or(f64::INFINITY) } else { score_s(&x, ph) };
+                            v
+                        })
+                        .collect();
+                    if gtabdebug {
+                        // the center cell, and each axis's step one node up from it
+                        let cells = etas::solve::gate::ValueTable::cells(&nodes);
+                        let at = |c: [usize; etas::solve::gate::AXES]| values[cells.iter().position(|q| *q == c).unwrap()];
+                        let c0 = [1, 1, 1, 1, 1, 0];
+                        let steps: Vec<String> = (0..5).map(|a| { let mut c = c0; c[a] = 2; let mut d = c0; d[a] = 0; format!("{:+.2}/{:+.2}", at(c) - at(c0), at(d) - at(c0)) }).collect();
+                        println!(
+                            "      table {gi}@{t} axis {ax}{}: center {:.2} (the flight's own {:.2}), {} of {} finite; up/down a node: free {} {}, v {} {} {}",
+                            if nrm[ax] > 0.0 { "+" } else { "-" },
+                            at(c0),
+                            lib[gi].value - t as f64,
+                            values.iter().filter(|v| v.is_finite()).count(),
+                            values.len(),
+                            steps[0], steps[1], steps[2], steps[3], steps[4]
+                        );
+                    }
+                    let top = values.iter().copied().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+                    let top = if top.is_finite() { top + 5.0 } else { 1e3 };
+                    for v in values.iter_mut() {
+                        if !v.is_finite() {
+                            *v = top;
+                        }
+                    }
+                    Arc::new(etas::solve::gate::ValueTable { gate, nodes, values })
                 };
                 let draws: Vec<(usize, usize, usize, u64)> = (0..npaths)
                     .filter_map(|_| {
@@ -1890,14 +1969,18 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                 let mut k = 0i64;
                                 for stretch in 0.. {
                                     let far = near + gstep;
-                                    let last_one = far + 10 >= g.u.len();
+                                    // `gtable`: to the next gate, for time plus its table; else to the one after
+                                    let target = if gtab { near } else { far };
+                                    let last_one = target + 10 >= g.u.len();
                                     let goal = if last_one {
                                         gate_goal(&fin, g.u.len() - level + 60)
+                                    } else if gtab {
+                                        Goal::Table { table: table_of_gate(gi, near), cap: near - level + 40, time_weight: 1.0 }
                                     } else {
                                         let (nrm, at, lo, hi) = gate_of(gi, far);
                                         Goal::Gate { normal: nrm, at, cap: far - level + 40, lo, hi }
                                     };
-                                    let want = if last_one { g.u.len() - level } else { far - level + 2 };
+                                    let want = if last_one { g.u.len() - level } else { target - level + 2 };
                                     let mut gu: Vec<U> = if stretch == 0 {
                                         guess.clone()
                                     } else {
@@ -1917,11 +2000,17 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                         goal,
                                         opts: Opts { tol: 1e-6, margin: seam_margin, rate: Rate::new(0.0, DELTA), ..dopts.clone() },
                                     };
-                                    let s2 = sp.solve(&gu);
+                                    let mut s2 = sp.solve(&gu);
+                                    // accepted at the library's margin. why? solved at the full one, it presses
+                                    // against it and ends just under (0.0071-0.0080 of 0.008, 2026-12-10), and the
+                                    // whole flight is polished and judged at the library's margin after
+                                    if !s2.feasible {
+                                        s2.feasible = Problem { opts: Opts { margin: MARGIN - LOOSE, ..sp.opts.clone() }, ..sp.clone() }.feasible(&s2.plan);
+                                    }
                                     if pathdump {
                                         let gx = sp.rollout(&gu);
                                         let clear = |x: &[X], u: &[U]| (0..u.len()).map(|q| sp.worst(&x[q..=q + 1], &u[q..q + 1])).collect::<Vec<f64>>();
-                                        let gate = |t: usize| { let (nrm, at, _, _) = gate_of(gi, t); let q = g.x[t]; serde_json::json!({ "p": [q[0], q[1], q[2]], "n": nrm, "at": at, "tick": t }) };
+                                        let gate = |t: usize| { if t >= g.x.len() { return serde_json::Value::Null; } let (nrm, at, _, _) = gate_of(gi, t); let q = g.x[t]; serde_json::json!({ "p": [q[0], q[1], q[2]], "n": nrm, "at": at, "tick": t }) };
                                         rec.lock().unwrap().push(serde_json::json!({
                                             "stretch": stretch, "level": level, "feasible": s2.feasible,
                                             "near": gate(near), "far": if last_one { serde_json::Value::Null } else { gate(far) },
