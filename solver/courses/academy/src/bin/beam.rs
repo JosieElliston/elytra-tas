@@ -1015,6 +1015,16 @@ fn prims(kind: &str, snap: bool, rel: bool, arc: bool, extra: &[f64]) -> Vec<Pri
                 75.0, 90.0,
             ],
         ),
+        // `look`: held controls, the lead off the velocity's heading and pitch (`etas::search::Prim::look`)
+        "look" => (
+            vec![
+                -180.0, -150.0, -110.0, -70.0, -40.0, -20.0, -10.0, -5.0, -2.0, 0.0, 2.0, 5.0, 10.0, 20.0, 40.0,
+                70.0, 110.0, 150.0,
+            ],
+            vec![
+                -50.0, -35.0, -22.0, -12.0, -6.0, -2.0, 0.0, 4.0, 10.0, 18.0, 28.0, 40.0, 55.0, 75.0, 90.0,
+            ],
+        ),
         "none" => (vec![], vec![]),
         _ => panic!("prims {kind}?"),
     };
@@ -1029,6 +1039,7 @@ fn prims(kind: &str, snap: bool, rel: bool, arc: bool, extra: &[f64]) -> Vec<Pri
     // of arc: `fine` has nothing between 75 and the pole
     let more: Vec<f64> = extra.iter().copied().filter(|p| !pitches.contains(p)).collect();
     let pitches = [pitches, more].concat();
+    let look = kind == "look";
     let level = snap.then_some((0.0, true));
     let mut ps: Vec<Prim> = rates
         .iter()
@@ -1042,6 +1053,7 @@ fn prims(kind: &str, snap: bool, rel: bool, arc: bool, extra: &[f64]) -> Vec<Pri
                     pitch,
                     snap,
                     rel: false,
+                    look,
                 })
         })
         .collect();
@@ -1053,6 +1065,7 @@ fn prims(kind: &str, snap: bool, rel: bool, arc: bool, extra: &[f64]) -> Vec<Pri
                     pitch,
                     snap: false,
                     rel: true,
+                    look: false,
                 });
             }
         }

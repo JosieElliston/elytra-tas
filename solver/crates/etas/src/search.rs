@@ -22,7 +22,7 @@ use sim::generic::Generic;
 use sim::generic::ghost::{HALF_WIDTH, HEIGHT};
 use world::Aabb;
 
-use crate::solve::ddp::{U, X, control, input_at, lead_of, step};
+use crate::solve::ddp::{U, X, absolute_yaw, control, input_at, lead_of, step};
 use crate::solve::gate::Gate;
 use crate::solve::walls::Walls;
 
@@ -389,6 +389,11 @@ pub struct Prim {
     /// the look is a big change wherever the look is, and these are small ones from anywhere; with
     /// [`Opts::rough`] the score picks between the two kinds.
     pub rel: bool,
+    /// Look: hold the control itself, `rate` degrees of lead off the velocity's heading (taken each tick) and
+    /// pitch `pitch` from the first tick, whatever `carry` says. why? jerky and simple: the polish smooths, and
+    /// the 527's pull-out holds a look 55-180 degrees off its heading pointing down (a brake, t17-24) that no
+    /// held yaw rate makes.
+    pub look: bool,
 }
 
 /// The primitive index of a child that followed a tail ([`beam_tails`]).
@@ -398,6 +403,7 @@ const NO_PRIM: Prim = Prim {
     pitch: 0.0,
     snap: false,
     rel: false,
+    look: false,
 };
 
 /// Finishes a [`Report`] keeps, the best.
@@ -835,6 +841,12 @@ pub fn beam_ends(
                             rate = y - yaw;
                             yaw = y;
                             pitch = inp.pitch as f64;
+                        } else if p.look {
+                            let y = absolute_yaw(&x, p.rate.to_radians(), yaw);
+                            rate = y - yaw;
+                            yaw = y;
+                            pitch = clamp_pitch(p.pitch);
+                            dpitch = 0.0;
                         } else {
                             if p.snap && i == 0 {
                                 pitch = p.pitch;
