@@ -1351,6 +1351,16 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // seam's solve didn't get back out (2026-12-08)
         let pursue = get("pursue", 0.0) as usize;
         let bsig = get("bsig", 0.5);
+        let xaim = get("xaim", 0.0);
+        let xm = get("xtop", 24.0) as usize;
+        let xnear = get("xnear", 1.0);
+        let xtemp = get("xtemp", 0.5);
+        let xgmin = get("xgmin", 0.3);
+        let xwin: (usize, usize) = args.iter().position(|a| a == "xwin").and_then(|i| args.get(i + 1)).and_then(|v| {
+            let (a, b) = v.split_once(',')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        }).unwrap_or((60, 20));
+        let mut xnote = String::new();
         let bwin: Option<(usize, usize)> = args.iter().position(|a| a == "bwin").and_then(|i| args.get(i + 1)).and_then(|v| {
             let (a, b) = v.split_once(',')?;
             Some((a.parse().ok()?, b.parse().ok()?))
@@ -2390,7 +2400,73 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             } else {
                 (fi, a, "")
             };
-            let how_b: String = if label_now.is_empty() { how_b.to_string() } else { label_now.clone() };
+            // `xaim P`: with chance P a crossing round: over pairs of the `xtop` (24) fastest flights, A to tick x and
+            // then B from the same place reads B's value less B's lag behind A there (positions within `xnear` (1)
+            // block); a pair drawn by `exp(gain / xtemp)` (0.5) among gains over the faster of the two above `xgmin`
+            // (0.3), branched off A `xwin` (60,20) ticks before x, every path aimed at B. why? pooled libraries hold
+            // stretches that add up to within half a tick of the 307.05, and random rounds join them 1-2 ticks
+            // (2026-12-10); the 307.05's own cross branched 45-60 ticks before its crossover
+            let mut xtarget: Option<usize> = None;
+            let (fi, a, how_b) = if forced_r.is_none() && xaim > 0.0 && rand() < xaim {
+                let top: Vec<usize> = by_value.iter().copied().take(xm).collect();
+                let lagc = |ai: usize, bi: usize| -> Option<(usize, f64, f64)> {
+                    let (ax, bx) = (&lib[ai].x, &lib[bi].x);
+                    let mut best: Option<(usize, f64)> = None;
+                    let mut k = 0usize;
+                    for t in 0..ax.len() {
+                        let p = &ax[t];
+                        let d2 = |q: &X| (0..3).map(|i| (q[i] - p[i]).powi(2)).sum::<f64>();
+                        let lo = k.saturating_sub(10);
+                        let hi = (k + 40).min(bx.len() - 1);
+                        let kk = (lo..=hi).min_by(|&i, &j| d2(&bx[i]).total_cmp(&d2(&bx[j]))).unwrap();
+                        k = kk;
+                        if d2(&bx[kk]) > xnear * xnear || t < 10 || t + 20 > ax.len() {
+                            continue;
+                        }
+                        let k0 = kk.min(bx.len() - 2);
+                        let sg: [f64; 3] = std::array::from_fn(|i| bx[k0 + 1][i] - bx[k0][i]);
+                        let ss = sg.iter().map(|v| v * v).sum::<f64>().max(1e-12);
+                        let f = ((0..3).map(|i| (p[i] - bx[k0][i]) * sg[i]).sum::<f64>() / ss).clamp(0.0, 1.0);
+                        let l = k0 as f64 + f - t as f64;
+                        if best.is_none_or(|q| l > q.1) {
+                            best = Some((t, l));
+                        }
+                    }
+                    let (x, l) = best?;
+                    let cross = lib[bi].value - l;
+                    Some((x, l, lib[ai].value.min(lib[bi].value) - cross))
+                };
+                let pairs: Vec<(usize, usize, usize, f64)> = top
+                    .par_iter()
+                    .flat_map(|&ai| top.iter().filter(|&&bi| bi != ai).filter_map(|&bi| lagc(ai, bi).map(|(x, _, g)| (ai, bi, x, g))).collect::<Vec<_>>())
+                    .filter(|q| q.3 > xgmin)
+                    .collect();
+                if pairs.is_empty() {
+                    (fi, a, " xaim: no pair")
+                } else {
+                    let w: f64 = pairs.iter().map(|q| (q.3 / xtemp).exp()).sum();
+                    let mut pick = rand() * w;
+                    let mut ch = pairs[0];
+                    for q in &pairs {
+                        pick -= (q.3 / xtemp).exp();
+                        if pick <= 0.0 {
+                            ch = *q;
+                            break;
+                        }
+                    }
+                    let (ai, bi, x, g) = ch;
+                    let span = lib[ai].u.len().saturating_sub(minseg + 3).max(3);
+                    let hi = x.saturating_sub(xwin.1).clamp(2, span);
+                    let lo = x.saturating_sub(xwin.0).clamp(2, hi);
+                    let aa = lo + ((rand() * (hi - lo + 1) as f64) as usize).min(hi - lo);
+                    xtarget = Some(bi);
+                    xnote = format!(" xaim {ai}->{bi} at t{x} (+{g:.2}, of {} pairs)", pairs.len());
+                    (ai, aa, "")
+                }
+            } else {
+                (fi, a, how_b)
+            };
+            let how_b: String = if !xnote.is_empty() { std::mem::take(&mut xnote) } else if label_now.is_empty() { how_b.to_string() } else { label_now.clone() };
             let fl = &lib[fi];
             let fv = fl.value;
             let lk = looks_from(&fl.u, &fl.x, r.yaw);
@@ -2662,6 +2738,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                                 break;
                             }
                         }
+                        let gi = xtarget.unwrap_or(gi);
                         let g = &lib[gi];
                         let n = g.u.len();
                         let near = |t: &usize| paths::dist(&pa, &[g.x[*t][0], g.x[*t][1], g.x[*t][2]]);
