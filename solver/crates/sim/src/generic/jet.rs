@@ -1,13 +1,9 @@
 //! [`Jet`]: a first-order dual number over `f64` with its `N` partials in a plain array.
 //!
-//! why not num-dual's `DualSVec64<N>`? that holds its partials as an `Option` of an nalgebra vector (`None` for a
-//! constant), so every operation matches on two options and goes through nalgebra's generic arithmetic; as of
-//! 2026-12-10 a `ddp::step` on it took 7.6 times the `f64` step (M5). A `Jet` is `f64` plus `N` lanes of
-//! straight-line arithmetic.
-//!
-//! A `Jet`'s value is exactly what the same code on `f64` computes (num-dual's division doesn't: it multiplies by the
-//! reciprocal). why? a solver can then take a clearance or a state from an `f64` pass and the derivatives from a `Jet`
-//! pass and know they're of the same point. The partials are num-dual's, term for term.
+//! A `Jet`'s value is exactly what the same code on `f64` computes, and its partials are num-dual's, term for term.
+
+// num-dual's `DualSVec64` keeps its partials in an `Option` of an nalgebra vector, so every operation matches on two
+// options and goes through nalgebra's generic arithmetic: a DDP tick's Jacobian on it took twice a `Jet`'s.
 
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -83,6 +79,8 @@ impl<const N: usize> Div for Jet<N> {
     fn div(self, o: Self) -> Self {
         let inv = 1.0 / o.re;
         Jet {
+            // a true division, not num-dual's multiply by the reciprocal: an f64 pass and a Jet pass of the same code
+            // then agree on the point, so a solver can mix them
             re: self.re / o.re,
             eps: std::array::from_fn(|i| (self.eps[i] * o.re - o.eps[i] * self.re) * inv * inv),
         }

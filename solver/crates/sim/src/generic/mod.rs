@@ -131,9 +131,7 @@ impl Generic {
         }
     }
 
-    /// [`Generic::look`] from the unit horizontal look direction `(-sin yaw, cos yaw)` and the pitch in radians. why?
-    /// a caller holding the yaw as a turn off the velocity's heading can rotate the heading's unit vector by the
-    /// turn instead of an `atan2` and a `sin_cos` of the sum (`ddp::vel_next`).
+    /// [`Generic::look`] from the unit horizontal look direction `(-sin yaw, cos yaw)` and the pitch in radians.
     pub fn look_dir<T: Scalar>(&self, dir: [T; 2], pitch: T) -> Look<T> {
         let (sp, cp) = pitch.sin_cos();
         let lift = cp * cp;

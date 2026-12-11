@@ -328,11 +328,11 @@ fn heading<D: Scalar>(v: &[D; 3]) -> D {
 
 /// The kernel's velocity update under a `(lead, pitch)` control.
 ///
-/// The look's direction is the velocity's unit heading turned by the lead, not `sin_cos(atan2(..) + lead)`: the same
-/// in exact arithmetic, and half the trig (as of 2026-12-10 the trig was most of an `f64` tick). With no horizontal
-/// velocity there's no heading to turn, and the yaw is `atan2`'s of the signed zeros, as before.
+/// The look's direction is the velocity's unit heading turned by the lead. With no horizontal velocity, the yaw is
+/// the lead plus `atan2` of the signed zeros.
 pub fn vel_next<D: Scalar>(k: &Generic, v: [D; 3], u: [D; 2]) -> [D; 3] {
     let h2 = v[0] * v[0] + v[2] * v[2];
+    // turning the unit heading costs one sin_cos; sin_cos(atan2(..) + lead) costs that and an atan2
     let dir = if h2.re() > 0.0 {
         let h = h2.sqrt();
         let (sl, cl) = u[0].sin_cos();
@@ -739,10 +739,8 @@ impl<'a> Problem<'a> {
         out
     }
 
-    /// Every tick's [`Problem::clearances_by`], taking a tick's from `old` (states, controls, clearances of an earlier
-    /// pass) where the tick is the same, bit for bit, and its legs are held the same. why? a DDP iteration reads the
-    /// plan the last line search accepted three times over (its cost, the next iteration's cost, the backward pass),
-    /// and as of 2026-12-10 the walls were the largest part of a tick.
+    /// Every tick's [`Problem::clearances_by`], copying a tick's from `old` (states, controls and clearances of an
+    /// earlier pass) where its state and control are the same bit for bit and its legs are held the same.
     fn clearances_all(&self, x: &[X], u: &[U], old: Option<(&[X], &[U], &[Clr])>) -> Vec<Clr> {
         let n = u.len();
         let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits());
@@ -1042,9 +1040,7 @@ impl<'a> Problem<'a> {
         let z: [Jet<8>; 8] = std::array::from_fn(|i| Jet::var(if i < 6 { x[i] } else { u[i - 6] }, i));
         let one = [self.relax_at(k)];
         let models = self.opts.joint.as_ref().map_or(&one[..], |j| &j[..]);
-        // the tick as `tick_legs` flies it, each leg built when it's read. why not all nine up front? only a leg near
-        // a wall needs its derivatives, and as of 2026-12-10 building and copying every tick's legs as `Jet`s was a
-        // tenth of a seg run
+        // the tick as `tick_legs` flies it, each leg built when it's read: only a leg near a wall needs its derivatives
         let pos = [z[0], z[1], z[2]];
         let (vo, vn) = ([z[3], z[4], z[5]], vel_next(&self.kernel, [z[3], z[4], z[5]], [z[6], z[7]]));
         let npos: [Jet<8>; 3] = std::array::from_fn(|i| pos[i] + vn[i]);

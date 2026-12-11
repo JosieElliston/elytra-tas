@@ -1,8 +1,7 @@
-//! The second derivatives of the dynamics the backward pass needs, by hand: the Hessian of `w . vel_next(v, u)` in
-//! `(v_x, v_y, v_z, lead, pitch)`.
+//! The second derivatives of the dynamics the backward pass needs, written out: the Hessian of `w . vel_next(v, u)`
+//! in `(v_x, v_y, v_z, lead, pitch)`.
 //!
-//! why by hand? second-order duals took 46 times the `f64` step for it (1.1 us a tick, M5, 2026-12-10), most of a
-//! DDP iteration. Weighted by `w`, the update is one scalar,
+//! Weighted by `w`, the update is one scalar,
 //!
 //! `phi = 0.9 (a x + c z) + b y1 + k1 (0.9 D + b) + k2 (3.2 b - 0.9 D) + 0.1 H D`
 //!

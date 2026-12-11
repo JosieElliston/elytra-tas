@@ -36,9 +36,8 @@ pub struct Walls {
     dims: [usize; 3],
     starts: Vec<u32>,
     filed: Vec<u32>,
-    /// Per entry of `filed`, its box's faces as `measure` reads them: `min - hi` and `lo - max` of the gliding box, by
-    /// axis. why a copy per entry? a row's boxes are then one run of memory, not a jump into `boxes` each; as of
-    /// 2026-12-10 the clearance query was a third of a seg run, most of it reading boxes.
+    /// Per entry of `filed`, its box's [`Faces`].
+    // a copy per entry, so a row's boxes are one run of memory
     faces: Vec<Faces>,
     /// A bit per grid cell: a full cube with full cubes on all six sides. why not a box? most of a tunnel map is these
     /// (burrowed_grove: 94% of its boxes, as of 2026-11-06 20:48 EST), and a sweep outside one is nearer to a cube with an
@@ -425,12 +424,12 @@ impl Faces {
     }
 }
 
-/// [`measure`] from a box's [`Faces`], into the best so far `(bd, bn)` (`bn` `u32::MAX` for none), without branches:
-/// the same answer to the bit. why? which way each test goes is close to a coin toss box to box, and as of 2026-12-10
-/// mispredicting them was most of a clearance query. `measure`'s early out is left off: `d` is never under the widest
-/// gap, so it never changed the answer. The one-axis case is the sum of the positive gaps, exact since the rest are 0.
+/// [`measure`] from a box's [`Faces`], into the best so far `(bd, bn)` (`bn` is `u32::MAX` for none): the same answer
+/// to the bit.
 #[inline(always)]
 fn measure_faces(near: [f64; 3], far: [f64; 3], f: &Faces, n: u32, bd: &mut f64, bn: &mut u32) {
+    // No branches: which way each test goes is close to random box to box. `measure`'s early out is left off, since
+    // `d` is never under the widest gap. With one positive gap, the sum of the positive gaps is that gap exactly.
     let gap: [f64; 3] = std::array::from_fn(|i| (f.min_hi[i] - far[i]).max(near[i] + f.lo_max[i]));
     let widest = gap[0].max(gap[1]).max(gap[2]);
     let pos = gap.map(|g| if g > 0.0 { g } else { 0.0 });
