@@ -1285,6 +1285,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         // `pref527`: every `paths` path is the 527's own positions, from its place nearest the branch to its place
         // nearest the aim (then the aimed flight's tail as usual), not a voxel path. why? to ask whether pursuit
         // flies a line it is handed that the voxel paths never sample (the 527's wider, faster turns, 2026-12-11)
+        let pbump = args.iter().any(|a| a == "pbump");
+        let pair = |k: &str, d: (f64, f64)| -> (f64, f64) { args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).and_then(|v| { let (a, b) = v.split_once(',')?; Some((a.parse().ok()?, b.parse().ok()?)) }).unwrap_or(d) };
+        let bamp = pair("bamp", (0.2, 3.0));
+        let bwid = pair("bwid", (6.0, 40.0));
         let ref527: Option<Vec<X>> = args.iter().any(|a| a == "pref527").then(|| {
             let pb = problem(end + 60);
             polish(&pb, &r.u[..end + 2]).plan.x
@@ -2782,14 +2786,52 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     .map(|(pi, &(gi, _ta, b, seed))| {
                         let g = &lib[gi];
                         let aim = [g.x[b][0], g.x[b][1], g.x[b][2]];
-                        let sampled = match &ref527 {
+                        // `pbump`: the aimed flight's own line from the branch's place to the aim, offset by one smooth
+                        // bump across its velocity: amplitude `bamp` (0.2,3) blocks and width `bwid` (6,40) ticks, each
+                        // log-uniform, a direction uniform about the velocity, its center uniform where it ends before the
+                        // aim. why sizes over a range? the right size may differ by place, a turn or a dive (the user,
+                        // 2026-12-11), and the bumps that land say which
+                        let mut bump_note: Option<(f64, f64, f64, usize)> = None;
+                        let sampled = if pbump {
+                            let mut h = seed ^ 0xA076_1D64_78BD_642F;
+                            let mut r = || { h = h.wrapping_add(0x9E37_79B9_7F4A_7C15); let mut z = h; z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB); ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 };
+                            let lu = |lo: f64, hi: f64, u: f64| (lo.ln() + u * (hi.ln() - lo.ln())).exp();
+                            let amp = lu(bamp.0, bamp.1, r());
+                            let wid = lu(bwid.0, bwid.1, r()).round().max(2.0) as usize;
+                            let ang = r() * std::f64::consts::TAU;
+                            let span = b.saturating_sub(_ta);
+                            if span < wid + 6 {
+                                None
+                            } else {
+                                let c = _ta + 2 + wid / 2 + ((r() * (span - wid - 4) as f64) as usize).min(span - wid - 4);
+                                bump_note = Some((amp, wid as f64, ang.to_degrees(), c));
+                                let pts: Vec<[f64; 3]> = (_ta..=b)
+                                    .map(|t| {
+                                        let q = g.x[t];
+                                        let v = [q[3], q[4], q[5]];
+                                        let sp = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9);
+                                        let vh = v.map(|c| c / sp);
+                                        // across the velocity: horizontal side, and the up that completes them
+                                        let hs = (vh[0] * vh[0] + vh[2] * vh[2]).sqrt().max(1e-6);
+                                        let side = [-vh[2] / hs, 0.0, vh[0] / hs];
+                                        let up = [vh[1] * side[2] - vh[2] * side[1], vh[2] * side[0] - vh[0] * side[2], vh[0] * side[1] - vh[1] * side[0]];
+                                        let up = if up[1] < 0.0 { up.map(|c| -c) } else { up };
+                                        let x = (t as f64 - c as f64) / (wid as f64 / 2.0);
+                                        let w = if x.abs() < 1.0 { (std::f64::consts::FRAC_PI_2 * (1.0 + x)).sin().powi(2) } else { 0.0 };
+                                        let d = amp * w;
+                                        std::array::from_fn(|i| q[i] + d * (ang.cos() * side[i] + ang.sin() * up[i]))
+                                    })
+                                    .collect();
+                                Some(paths::resample(&pts, 0.25))
+                            }
+                        } else { match &ref527 {
                             Some(rx) => {
                                 let near = |q: [f64; 3]| (0..rx.len()).min_by(|&i, &j| paths::dist(&q, &[rx[i][0], rx[i][1], rx[i][2]]).total_cmp(&paths::dist(&q, &[rx[j][0], rx[j][1], rx[j][2]]))).unwrap();
                                 let (i0, i1) = (near(pa), near(aim));
                                 (i1 > i0 + 2).then(|| paths::resample(&rx[i0..=i1].iter().map(|s| [s[0], s[1], s[2]]).collect::<Vec<_>>(), 0.25))
                             }
                             None => paths::sample(&walls, pa, aim, &paths::Noise { seed, scale: pscale }, &popts),
-                        };
+                        } };
                         let Some(mut path) = sampled else {
                             return (pi, Vec::new(), 0, 0, None);
                         };
@@ -2874,7 +2916,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         }
                         if pathdump {
                             dump.lock().unwrap().push(serde_json::json!({
-                                "path": pi, "flight": gi, "aim_tick": b, "aim_at": aim_at, "points": path,
+                                "path": pi, "flight": gi, "aim_tick": b, "aim_at": aim_at, "points": path, "bump": bump_note.map(|q| [q.0, q.1, q.2, q.3 as f64]),
                             }));
                         }
                         (pi, out, plen, longest, seed)

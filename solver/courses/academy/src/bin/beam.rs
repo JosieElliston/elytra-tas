@@ -400,7 +400,15 @@
 //!   land 2-3 ticks early). Why pursuits overshoot: each tick holds each control `pahead` (6-16) ticks and scores
 //!   only the end, progress along the path less `pcross` (0.3-1) a block off it. With `pahead 2,4,6 pcross 3,10`,
 //!   55 of 576 keep within 0.35 of the line, but 0.2-0.4 b/t slower: tracking the place costs the speed, which only
-//!   the seam's solve recovers. The pooled third generation
+//!   the seam's solve recovers.
+//!   What changed (`tools/pair_controls_plot.py`, `runs/beam/pair_304_305.png`): at the same place the 304.68 holds a
+//!   straight 90-degree dive to tick 32 and pulls out hard where the 305.68 eases out from tick 20; 1.99 b/t at the
+//!   bottom against 1.87, up to 1.15 blocks wide (over half a tick of distance); 0.2 ticks gained at 17-20, 0.6 at
+//!   the pull-out (33-42). Found without the 527 (`pbump`, 8 rounds of 16 from the 305.68 alone, aims 45-80): the
+//!   same flight (within 0.22-0.33 blocks) first in rounds 1, 0, 6 of 3 runs; with the bump near zero (`bamp
+//!   0.001,0.002`) rounds 4, 0 and none. The bump is not what finds it: a guess along the flight's own line and a
+//!   seam of 45-80 ticks is, the solve finding the later pull-out itself. `stitch` of the flight onto itself (cuts
+//!   8-20, seams 25-70 ticks, its own controls the guess) lands only at no shift. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
