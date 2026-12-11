@@ -1403,6 +1403,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                 })
                 .collect()
         };
+        let ckpt = get("ckpt", 0.0) as usize;
         let save = |lib: &[LibFlight]| -> Result<(), String> {
             std::fs::create_dir_all(dir.join("runs/beam/library")).map_err(|e| e.to_string())?;
             let mut v = lib.to_vec();
@@ -3624,6 +3625,17 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             );
             if (it + 1) % 10 == 0 || it + 1 == seg_iters {
                 save(&lib)?;
+            }
+            // `ckpt K`: also the library every K rounds, to NAME_rN.json. why? to see where in the course the rounds
+            // move the library over time, and whether what they leave is the same across seeds (2026-12-10)
+            if ckpt > 0 && (it + 1) % ckpt == 0 {
+                let mut v = lib.to_vec();
+                v.sort_by(|a, b| a.value.total_cmp(&b.value));
+                std::fs::write(
+                    dir.join(format!("runs/beam/library/{name}_r{}.json", it + 1)),
+                    serde_json::to_string(&Library { from, flights: v }).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
             }
         }
         println!(
