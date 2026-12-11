@@ -1,6 +1,8 @@
 package jealoustone.elytratas;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import jealoustone.elytratas.grab.GrabCommand;
+import jealoustone.elytratas.grab.Grabber;
 import jealoustone.elytratas.netlog.NetLog;
 import jealoustone.elytratas.phase.PhaseCommand;
 import jealoustone.elytratas.phase.PhaseTracker;
@@ -42,17 +44,20 @@ public final class ElytraTasClient implements ClientModInitializer {
             PhaseTracker.disconnect();
             Playback.stop("disconnect");
             PlanQueue.disable("disconnect");
+            Grabber.stop("disconnect");
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> NetLog.stop("exit"));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> {
             PhaseCommand.register(dispatcher);
             PlayCommand.register(dispatcher);
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("etas").then(GrabCommand.node()));
         });
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             // first, so the T record and everything else in the tick see the plan's rotation
             Playback.tickStart(client);
             PlanQueue.tick(client);
+            Grabber.tick(client);
             PhaseTracker.tickStart(client);
             NetLog.clientTick(client, true);
         });

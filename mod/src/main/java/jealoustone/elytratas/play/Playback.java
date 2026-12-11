@@ -172,6 +172,7 @@ public final class Playback {
 
     private static String start(Minecraft mc, String name, Path at, Options o) {
         if (phase != Phase.IDLE) return "already playing " + plan.name + " (/etas stop)";
+        if (jealoustone.elytratas.grab.Grabber.active()) return "a grab is running (/etas grab stop)";
         LocalPlayer p = mc.player;
         if (p == null || mc.gameMode == null || mc.getConnection() == null) return "not in a world";
         String user = mc.getUser().getName();

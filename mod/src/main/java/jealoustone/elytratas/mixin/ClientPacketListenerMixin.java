@@ -1,5 +1,6 @@
 package jealoustone.elytratas.mixin;
 
+import jealoustone.elytratas.grab.Grabber;
 import jealoustone.elytratas.play.Playback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -52,5 +53,6 @@ public abstract class ClientPacketListenerMixin {
     @Inject(method = "handleSystemChat", at = @At("RETURN"))
     private void elytraTas$systemChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
         if (!packet.overlay()) Playback.serverMessage(packet.content().getString());
+        Grabber.serverMessage(packet.content());
     }
 }

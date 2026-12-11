@@ -2,8 +2,8 @@
 
 As of 2026-11-04 22:05 EST, Minescript/Pyjinn is mostly superseded by the mod (`mod/`).
 They need the symlinks in `<profile>/minescript/` to run; logs go to `minescript/tas_logs/`
-there. The leaderboard replay grabber (`emc_replay_grab.pyj`) lives in that folder, not here,
-and is still the way to grab replays.
+there. The old leaderboard replay grabber (`emc_replay_grab.pyj`) lives in that folder, not here;
+`/etas grab` replaces it ([docs/grab.md](../docs/grab.md)).
 
 - `tas_play.pyj`: superseded by `/etas play`. Last used 2026-10-20. Its docstring has the
   tick-level reasoning `Playback.java` inherited.

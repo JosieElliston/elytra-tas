@@ -42,6 +42,8 @@ Using the tools:
 
 - [docs/playback.md](docs/playback.md): `/etas play` and `/etas queue`: options, branching,
   refusals, when inputs land
+- [docs/grab.md](docs/grab.md): `/etas grab`, which watches leaderboard replays while Flashback
+  records, and `tools/grabs.py`, which checks the viewings
 - [docs/logger.md](docs/logger.md): the network/tick logger: what it records, what its times
   mean, checking mixins without a client
 - [tools/README.md](tools/README.md): the Python tools: reading replays and logs, extracting
