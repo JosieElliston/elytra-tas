@@ -368,7 +368,14 @@
 //!   pool's best 311.64 to 310.64-311.64 at every K (1 to 16); L 64 from 313.72: top 1 311.65-312.72, 2
 //!   311.66-312.72, 4 310.64-313.65, 8 311.65-312.64, 16 312.65-313.72, 64 312.65-313.72. Gains come in whole ticks
 //!   (a join onto a suffix a tick ahead), a few flights a library do as well as all of them, and no pool reaches
-//!   what its stretches add up to (within half a tick of the 307.05): the joins, not the variety, are short. The pooled third generation
+//!   what its stretches add up to (within half a tick of the 307.05): the joins, not the variety, are short.
+//! - Crossing rounds (2026-12-11, `xaim`, commit 9c51340): on p16k_s3 and rtc20_s6 pooled it picks their pair and
+//!   crossover itself (t92-97, +3 predicted) and finds the 307.05 in round 1 and 8 of 10 (2 runs; random rounds
+//!   309.05). On the fixed-size pools (20 `paths 8` rounds, 3 runs, same as the random rounds above): L 16 top 1
+//!   308.68-311.64, top 4 310.65-311.64, top 16 307.65-310.65 (random 310.64-311.64 at every K); L 64 every round
+//!   aimed top 1 311.65-311.74, top 4 311.65-311.66, top 16 and 64 310.71-310.76 (random 310.64-313.72, mostly
+//!   312.6-313.7); half the rounds aimed about the same (310.65-311.73). About 1-2 ticks over random rounds, but
+//!   pairs predicted +2.4 to +3.9 mostly land a tick: the join still loses most of the predicted lead. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
