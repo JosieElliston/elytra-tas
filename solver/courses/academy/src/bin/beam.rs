@@ -351,7 +351,15 @@
 //!   0.28; four noisy beams pooled 316.63, 0.72, 10.3, 3.36, 0.51; `libmax 10` 315.65, 0.58, 8.1, 3.06, 0.54
 //!   (`libmax 20` never binds: the same runs as no cap). So a bigger start costs a little per library and is the
 //!   most varied across seeds; seed beams that differ don't make the seeds' losses less alike. 5 seeds each: the
-//!   per-cell sums are noisy. The pooled third generation
+//!   per-cell sums are noisy.
+//!   Distances between flights (as above, mean both ways), within a library's top K (64, 16, 8, 4) and across
+//!   libraries' top K (64 ... 1): one initial beam for all runs 0.91, 0.75, 0.56, 0.56 | 1.11, 1.05, 0.95, 0.98,
+//!   0.98, 0.89; initial-beam noise 2: 0.98, 0.76, 0.65, 0.65 | 1.16, 0.95, 0.88, 0.89, 0.90, 0.92; initial library
+//!   64: 0.97, 0.66, 0.59, 0.48 | 1.38, 1.10, 1.05, 1.01, 1.01, 1.01; `libmax 10` 0.65 ... | 1.01 ... 0.98.
+//!   Joining them (each config's 5 libraries pooled, 20 `paths 8` rounds, 3 runs; from the pool's best): initial
+//!   library 64 313.54 to 311.65-312.67; noise 2 313.47 to 310.51-312.57; one initial beam 311.71 to
+//!   310.71-311.65; four beams pooled 314.54 to 313.54-314.54; 16 paths (684 s a library, against about 400)
+//!   310.64 to 308.65-310.26. Pooling gains 0.3-2 ticks over the pool's best; no config's variety stands out yet. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
