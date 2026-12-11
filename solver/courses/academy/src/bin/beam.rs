@@ -324,7 +324,17 @@
 //!   358.26 to 357.78 and 100's 414.90 to 411.42: narrow beams fly bad lines, not rough ones. Its table read from a
 //!   raw human recording (`refrun`) instead of the 527: Luna's 31.58 (379.0 ticks from the start) 330.41, lqmbda's
 //!   34.02 (409.5) 333.99, a 42.54 (494.0) 331.83, against 330.80 with the 527's (304.9): any complete run sets the
-//!   pace well enough; with none (`est free`) 357. The pooled third generation
+//!   pace well enough; with none (`est free`) 357.
+//! - Libraries from scratch (2026-12-10, `jobs/lib.sh`: the seed beam, then 60 `seg paths P` rounds, 5 seeds, the
+//!   seed beam the same for every seed; cluster): best after 60 rounds, mean (time a run) -- width 3000: `paths 16`
+//!   311.94 (684 s), 8 314.68 (412 s), 4 317.56 (302 s); 300: 315.25, 317.55, 319.88; 100: 315.17, 319.07, 320.33.
+//!   A round costs 11.4, 6.9 and 5.0 s at 16, 8 and 4 paths; at matched time 8 paths is about as good as 16 (60
+//!   rounds of 8 314.68, 30 of 16 315.77). Where the rounds move the library (`ckpt 5`; the best 5 flights' states
+//!   to the next checkpoint's nearest, 12-block cells; width 3000, 16 paths): 0.51 blocks a state r5-10, 0.26
+//!   r10-15, 0.03-0.11 after; from r20 on almost nothing at the start (t0-45, under 0.05) or the end (t240 on,
+//!   0.00-0.05), still 0.1-0.3 at t50-100 and t160-200. Ticks lost to the 307.05 at r60 sit in the same cells in
+//!   every seed and config: t227-241 (about 1.0 in nearly all 15 runs), t258 (0.8), t274 (0.9), t131 (0.5-0.9);
+//!   per-cell loss correlates 0.41-0.54 across seeds. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
