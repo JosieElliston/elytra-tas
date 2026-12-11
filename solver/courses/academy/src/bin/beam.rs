@@ -316,7 +316,15 @@
 //!   308.05 and 309.05 at t35-50, about rtc20_s6 alone (308.05-309.05). rtc20_s5 then rt20_s6 reads 307.01 and
 //!   gives 309.27-310.23, as rt20_s6 alone (309.28-310.28): at the crossover rtc20_s5 is 0.18 b/t faster and
 //!   10.7 degrees off rt20_s6's heading, where the known pair is 0.12 and 6.2. The prediction is an upper bound;
-//!   the short seams (`stitch`) get 309.05, 308.05 and 310.22 of the three. Joinability is the missing term. The pooled third generation
+//!   the short seams (`stitch`) get 309.05, 308.05 and 310.22 of the three. Joinability is the missing term.
+//! - The seed beam (2026-12-10, laptop, `keep 16`, the few kept finishes polished): deterministic at every seed,
+//!   so `snoise 2` (score noise, seeded). Width 3000 331.36 median of 10 (325.83-332.79, 18.5 s each), 1000 340.09
+//!   of 30 (7.2 s), 300 357.16 of 100 (3.4 s), 30 no finish. At one wide beam's time, best of 3 at 1000 is 335.81
+//!   and of 5 at 300 352.09: the wide beam wins. Polishing the best 200 finishes instead of the few kept moves 300's
+//!   358.26 to 357.78 and 100's 414.90 to 411.42: narrow beams fly bad lines, not rough ones. Its table read from a
+//!   raw human recording (`refrun`) instead of the 527: Luna's 31.58 (379.0 ticks from the start) 330.41, lqmbda's
+//!   34.02 (409.5) 333.99, a 42.54 (494.0) 331.83, against 330.80 with the 527's (304.9): any complete run sets the
+//!   pace well enough; with none (`est free`) 357. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
