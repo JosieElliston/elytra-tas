@@ -415,7 +415,14 @@
 //!   with port and verifies, timed 527 (`flyout`): the timer counts whole ticks, so a 526 needs under about 304.0.
 //!   From scratch, the same initial libraries as the fixed-size ones above, 60 rounds of `paths 8`: L 16
 //!   307.66-312.70 (mean 310.23; voxel paths 315.84), L 64 308.54-314.81 (311.01; voxel 315.67), in 241-339 s
-//!   (voxel 296-512). The pooled third generation
+//!   (voxel 296-512).
+//!   A second generation from the 304.46 (15 runs of 30 rounds) gains nothing. Against the 527 it is level through
+//!   t460, 0.83 ahead at t496-505, and gives back 0.46 by t523, where the 527 runs 0.6 lower. Rounds there need
+//!   `seam 5 kmax 0 bwid 2,3 pjoin dir` (the aim's cap is the flight's length less `seam`, `kmax` and 10; a bump
+//!   wants its width and 6 ticks): hundreds of finishes, best 304.49; along the 527's line (`pref527`) 304.51.
+//!   Crossing on the own-line pools (top 4, 20 rounds of 8, 3 runs): random own-line rounds L 16 307.66 to 306.66,
+//!   307.66, 306.66; L 64 308.54 to 307.50-307.72; aimed (`xaim 1`) nothing (307.66; 308.50-308.54): its pairs read
+//!   +2-3.7, its seeds 2-5 ticks worse than either flight, B's line followed from A's branch 20-60 ticks early. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
