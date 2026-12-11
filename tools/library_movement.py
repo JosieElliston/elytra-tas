@@ -51,7 +51,7 @@ def lag(P):
     out = []
     for t, p in enumerate(P):
         d = np.linalg.norm(R - p, axis=1); k = int(d.argmin()); k0 = min(k, len(R) - 2); sg = R[k0 + 1] - R[k0]
-        f = float(np.clip(np.dot(p - R[k0], sg) / np.dot(sg, sg), 0, 1)); out.append((k0 + f, t - (k0 + f)))
+        f = float(np.clip(np.dot(p - R[k0], sg) / np.dot(sg, sg), -1, 1)); out.append((k0 + f, t - (k0 + f)))
     return np.array(out)
 loss = np.zeros((len(seeds), NB))
 for si, s in enumerate(seeds):

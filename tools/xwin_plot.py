@@ -15,7 +15,7 @@ def lag(A, X):
     out = []; k = 0
     for t, p in enumerate(A):
         d = np.linalg.norm(X[:, :3] - p[:3], axis=1); k = int(d.argmin()); k0 = min(k, len(X) - 2); sg = X[k0 + 1, :3] - X[k0, :3]
-        f = float(np.clip(np.dot(p[:3] - X[k0, :3], sg) / max(np.dot(sg, sg), 1e-12), 0, 1)); out.append((k0 + f - t, d[k], np.linalg.norm(X[k0, 3:6])))
+        f = float(np.clip(np.dot(p[:3] - X[k0, :3], sg) / max(np.dot(sg, sg), 1e-12), -1, 1)); out.append((k0 + f - t, d[k], np.linalg.norm(X[k0, 3:6])))
     return np.array(out)
 fig, ax = plt.subplots(3, 3, figsize=(20, 13))
 for r, (ai, bi) in enumerate(pairs):

@@ -380,8 +380,18 @@
 //!   `runs/beam/xwin_sweep.png`): 12->2 (predicted 310.65) gives 312.65 branched 90-50 ticks before the crossover,
 //!   311.65 at 50-10; 14->6 (312.51) 313.56-314.57; 13->1 (312.24) 312.64-313.65. Drawn as lag behind A, the new
 //!   flights follow A, take a tick or two behind it at the crossover (where B's own lag peaks), then gain what B
-//!   gains after: each join costs about a tick at the crossover, at every window. Lags step in whole ticks: these
-//!   flights share long stretches state for state, shifted. The pooled third generation
+//!   gains after: each join costs about a tick at the crossover, at every window. (The lags looked like whole-tick steps; that was
+//!   the lag's projection clamped to the segment ahead of the nearest state. Measured either side, 7-9% of the
+//!   lags are whole ticks. Nor do they share stretches at a fractional lag: on five pool pairs, 1-4% of ticks lie
+//!   within 0.05 blocks and 0.01 b/t of the other flight, the longest stretch 13 ticks, median 0.4-0.7 blocks
+//!   apart, 2026-12-11.)
+//! - Wide turns (2026-12-11, `tools/wide_turn_plot.py`, `runs/beam/wide_turn_t238*.png`): against the 527, the
+//!   305.68 (g4p_s1) loses 0.8 ticks at t238-262 (the 527 0.1-0.45 blocks outside the turn, 0.5-0.9 higher, up to
+//!   0.16 b/t faster), 0.8 at t382-406 (0.4 outside) and 0.7 at t505-523. At t238-262, 6 rounds of 16 voxel paths
+//!   spread +-3 blocks both ways and none of 576 pursuits keeps within 0.35 of the 527's line: not tight, too
+//!   coarse. Handed the 527's own line as the path (`pref527`), most pursuits still overshoot 1-3 blocks, but round
+//!   4 found 304.68 (0.26 under the 527): the 527's line through t238-262, within 0.1-0.2 blocks and its speed, then
+//!   the 305.68's. A diagnostic only (the 527 is human-derived): the sampler never proposes a line this close. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222

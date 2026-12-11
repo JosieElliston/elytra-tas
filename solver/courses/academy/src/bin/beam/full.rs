@@ -1282,6 +1282,13 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             }
             lib.len() - 1
         });
+        // `pref527`: every `paths` path is the 527's own positions, from its place nearest the branch to its place
+        // nearest the aim (then the aimed flight's tail as usual), not a voxel path. why? to ask whether pursuit
+        // flies a line it is handed that the voxel paths never sample (the 527's wider, faster turns, 2026-12-11)
+        let ref527: Option<Vec<X>> = args.iter().any(|a| a == "pref527").then(|| {
+            let pb = problem(end + 60);
+            polish(&pb, &r.u[..end + 2]).plan.x
+        });
         // `branch F,A`: every round branches off flight F at tick A
         let forced: Option<(usize, usize)> = args.iter().position(|a| a == "branch").map(|i| {
             let v: Vec<usize> = args[i + 1].split(',').map(|q| q.parse().expect("branch F,A")).collect();
@@ -2427,10 +2434,12 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         if d2(&bx[kk]) > xnear * xnear || t < 10 || t + 20 > ax.len() {
                             continue;
                         }
+                        // the projection runs a tick either side of the nearest state: clamped to the segment ahead,
+                        // a place just behind that state read as a whole tick (2026-12-11)
                         let k0 = kk.min(bx.len() - 2);
                         let sg: [f64; 3] = std::array::from_fn(|i| bx[k0 + 1][i] - bx[k0][i]);
                         let ss = sg.iter().map(|v| v * v).sum::<f64>().max(1e-12);
-                        let f = ((0..3).map(|i| (p[i] - bx[k0][i]) * sg[i]).sum::<f64>() / ss).clamp(0.0, 1.0);
+                        let f = ((0..3).map(|i| (p[i] - bx[k0][i]) * sg[i]).sum::<f64>() / ss).clamp(-1.0, 1.0);
                         let l = k0 as f64 + f - t as f64;
                         if best.is_none_or(|q| l > q.1) {
                             best = Some((t, l));
@@ -2773,7 +2782,15 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     .map(|(pi, &(gi, _ta, b, seed))| {
                         let g = &lib[gi];
                         let aim = [g.x[b][0], g.x[b][1], g.x[b][2]];
-                        let Some(mut path) = paths::sample(&walls, pa, aim, &paths::Noise { seed, scale: pscale }, &popts) else {
+                        let sampled = match &ref527 {
+                            Some(rx) => {
+                                let near = |q: [f64; 3]| (0..rx.len()).min_by(|&i, &j| paths::dist(&q, &[rx[i][0], rx[i][1], rx[i][2]]).total_cmp(&paths::dist(&q, &[rx[j][0], rx[j][1], rx[j][2]]))).unwrap();
+                                let (i0, i1) = (near(pa), near(aim));
+                                (i1 > i0 + 2).then(|| paths::resample(&rx[i0..=i1].iter().map(|s| [s[0], s[1], s[2]]).collect::<Vec<_>>(), 0.25))
+                            }
+                            None => paths::sample(&walls, pa, aim, &paths::Noise { seed, scale: pscale }, &popts),
+                        };
+                        let Some(mut path) = sampled else {
                             return (pi, Vec::new(), 0, 0, None);
                         };
                         // rejoins count from `pearly` blocks before the aim on. why? the earliest rejoin onto a fast

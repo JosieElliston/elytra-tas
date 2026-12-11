@@ -16,7 +16,7 @@ for r,(a,bn,x,cn) in enumerate(pairs):
         out=[]
         for t in range(len(A)):
             d=np.linalg.norm(X[:,:3]-A[t,:3],axis=1); k=int(d.argmin())
-            k0=min(k,len(X)-2); sg=X[k0+1,:3]-X[k0,:3]; f=float(np.clip(np.dot(A[t,:3]-X[k0,:3],sg)/np.dot(sg,sg),0,1))
+            k0=min(k,len(X)-2); sg=X[k0+1,:3]-X[k0,:3]; f=float(np.clip(np.dot(A[t,:3]-X[k0,:3],sg)/np.dot(sg,sg),-1,1))
             out.append((t,k0+f-t,X[k0]*(1-f)+X[k0+1]*f,d[k]))
         return out
     lo,hi=x-45,min(x+90,len(A)-1)
