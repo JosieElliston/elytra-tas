@@ -6,9 +6,14 @@
 - e2e tool to grab and optimize a run
 - quantize rot to the sin table, so rather than checking approx equal, you check if they land in the same bucket
 - consider wall touches
-- partial ticks
 - have agents read docs rather than the entire code for context management
 - export to some known tas tool for singleplayer
+- website showing videos of the tases for all the maps, so they're not just uncategorized on youtube.
+    - <https://www.mcmaster.com/>
+    - like <https://elytramc.net/leaderboards> exists
+    - i like the card layout
+    - but otherwise it's kinda bad, and very obviously slop
+    - so it'd be funny to make something that but good
 
 ## tasing strats / rules of thumb / tips / recipes (move + collect the rest)
 
@@ -17,7 +22,6 @@
     - this is sparser than what floodfill would give, as we don't allow for non-myopic finding holes in the map to escape out of
     - so we can render just the binding blocks
     - and only consider binding blocks during optimization
-- also the notion of a target ball we must pass though, for defining routes
 - aim cross-library rounds (later, an optimization): `tools/cross_plan.py` predicts which pairs of libraries cross well and where (lag at the same place), and `seg bwin` aims branches there. It overrates pairs whose later flight starts a maneuver (a dive) earlier along the track, so it needs a term for how far before the join a round must branch. Pooled rounds branching at random do the same joins without it (beam.rs results, 2026-12-10).
 - when doing routefinding, allow for reducing the speed. like the hard part is getting more speed, slowing down is easy, so if a segment is a bit too fast to join with the next one, it's likely that you can stall to make them merge.
 
@@ -43,14 +47,13 @@
 - smoother beam flights (as of 2026-12-08): a polish priced high then low (`price 30,10,3`, yaw faded near vertical) turns any seed, steps included, into a smooth wave like the 527's, 114.58-114.60 via slit A (results in `beam.rs`'s module doc). Open: waypoints that tolerate rough placement (the beam aims at a waypoint's exact middle, and 0.3 blocks off can cost 1-3 ticks; scoring through a ball is steady but 1.5 worse; making steps near walls dearer, with or without waypoints, is slower and, aimed at a middle, finds fewer routes), and priced polishes fail the loose margin more often
 - run `check_runs.py` to completion (it hadn't been as of 2026-11-04 19:40 EST)
 - the second curvature ablation's hook
-- designed but never needed yet: `Secant` collision (the segment between tick positions, for when the L's sub-tick detail costs more than it's worth), specialized kernels, direct shooting, the tunnel DP, multistart wrappers, a polyline sketch seeder
+- designed: `Secant` collision (the segment between tick positions), specialized kernels, direct shooting, the tunnel DP, multistart wrappers, a polyline sketch seeder
 
 ## experiments
 
 - experiment with wall hits (to find a rule of thumb): at what point in a turn would it be nice for there to be a wall (ie to cancel our remaining vel on that axis)
     - somehow have a tighter turn, which should want the wall hit more
 - dropdowns for academy?
-- check: does higher ping mean you can glide along the ground (which should kill you) at the end? does the server stop the timer based on your position without checking if you should be dead. like does it send the packet to kill you, but still allow you to complete after this has been sent, st if you complete it before you die, it counts as not dying? (i ping spoofed on canyon for data) (also i got a flashback from luna in data). maybe make a TAS to sweep this automatically if there isn't enough data.
 
 ## tases
 
