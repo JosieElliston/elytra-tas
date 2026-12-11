@@ -21,6 +21,8 @@
 use sim::generic::ghost::{HALF_WIDTH, HEIGHT, leg_sdf, segment_sdf};
 use world::{Aabb, BlockPos, Cell, Effect, World};
 
+mod reference;
+
 /// Obstacle boxes in a region of the world, bucketed by block cell.
 #[derive(Debug, Clone)]
 pub struct Walls {
