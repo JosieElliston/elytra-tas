@@ -408,7 +408,14 @@
 //!   same flight (within 0.22-0.33 blocks) first in rounds 1, 0, 6 of 3 runs; with the bump near zero (`bamp
 //!   0.001,0.002`) rounds 4, 0 and none. The bump is not what finds it: a guess along the flight's own line and a
 //!   seam of 45-80 ticks is, the solve finding the later pull-out itself. `stitch` of the flight onto itself (cuts
-//!   8-20, seams 25-70 ticks, its own controls the guess) lands only at no shift. The pooled third generation
+//!   8-20, seams 25-70 ticks, its own controls the guess) lands only at no shift.
+//! - Own-line rounds (2026-12-12, `pbump bamp 0.001,0.002 plo 45 phi 80`: paths along the aimed flight's own line,
+//!   seams 45-80 ticks): from the 304.68, 30 rounds of 16 (5 runs each) reach 304.46-304.52 branched at ticks
+//!   140-170, 304.50-304.68 anywhere; nothing branched at 268-285 (the aims run past the end). The 304.46 flies
+//!   with port and verifies, timed 527 (`flyout`): the timer counts whole ticks, so a 526 needs under about 304.0.
+//!   From scratch, the same initial libraries as the fixed-size ones above, 60 rounds of `paths 8`: L 16
+//!   307.66-312.70 (mean 310.23; voxel paths 315.84), L 64 308.54-314.81 (311.01; voxel 315.67), in 241-339 s
+//!   (voxel 296-512). The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
