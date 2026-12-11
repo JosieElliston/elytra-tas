@@ -21,6 +21,8 @@
 use sim::generic::ghost::{HALF_WIDTH, HEIGHT, leg_sdf, segment_sdf};
 use world::{Aabb, BlockPos, Cell, Effect, World};
 
+mod reference;
+
 /// Obstacle boxes in a region of the world, bucketed by block cell.
 #[derive(Debug, Clone)]
 pub struct Walls {
@@ -36,6 +38,9 @@ pub struct Walls {
     dims: [usize; 3],
     starts: Vec<u32>,
     filed: Vec<u32>,
+    /// Per entry of `filed`, its box's [`Faces`].
+    // a copy per entry, so a row's boxes are one run of memory
+    faces: Vec<Faces>,
     /// A bit per grid cell: a full cube with full cubes on all six sides. why not a box? most of a tunnel map is these
     /// (burrowed_grove: 94% of its boxes, as of 2026-11-06 20:48 EST), and a sweep outside one is nearer to a cube with an
     /// open face. why a bit, not nothing? a sweep inside solid still has to read negative.
@@ -202,6 +207,7 @@ impl Walls {
                 filed[starts[k] as usize] = n as u32;
             });
         }
+        let faces = filed.iter().map(|&n| Faces::of(&boxes[n as usize])).collect();
         Walls {
             boxes,
             lo,
@@ -210,6 +216,7 @@ impl Walls {
             dims,
             starts,
             filed,
+            faces,
             deep,
             range,
         }
@@ -232,6 +239,8 @@ impl Walls {
             (b[i].floor() as i32).min(self.glo[i] + self.dims[i] as i32 - 1)
         });
         let mut best = (self.range, None);
+        // the boxes' best as plain values for `measure_faces`: no box yet is `u32::MAX`
+        let (mut bd, mut bn) = (self.range, u32::MAX);
         // `leg_sdf`, spelled out for this loop: the leg's ends are sorted once, not per box
         let lo = [-HALF_WIDTH, 0.0, -HALF_WIDTH];
         let hi = [HALF_WIDTH, HEIGHT, HALF_WIDTH];
@@ -247,10 +256,13 @@ impl Walls {
                 let first = index(self.glo, self.dims, [ca[0], y, z]);
                 let last = index(self.glo, self.dims, [cb[0], y, z]);
                 let row = self.starts[first] as usize..self.starts[last + 1] as usize;
-                for &n in &self.filed[row] {
-                    measure(near, far, &self.boxes[n as usize], n as usize, &mut best);
+                for (f, &n) in self.faces[row.clone()].iter().zip(&self.filed[row]) {
+                    measure_faces(near, far, f, n, &mut bd, &mut bn);
                 }
             }
+        }
+        if bn != u32::MAX {
+            best = (bd, Some(bn as usize));
         }
         // The deep cubes the sweep is inside, which nothing else reads. A sweep in one has all its cells deep, its corner's
         // too, or it reaches a deep cube's neighbor, a box already read at 0 or under.
@@ -394,6 +406,50 @@ fn measure_segment(
     if d < best.0 || (d == best.0 && best.1.is_some_and(|m| n < m)) {
         *best = (d, Some(n));
     }
+}
+
+/// A box's faces offset by the gliding box: `min - hi` and `lo - max` on each axis, as [`measure`] computes them.
+#[derive(Debug, Clone, Copy)]
+struct Faces {
+    min_hi: [f64; 3],
+    lo_max: [f64; 3],
+}
+
+impl Faces {
+    fn of(b: &Aabb) -> Faces {
+        let lo = [-HALF_WIDTH, 0.0, -HALF_WIDTH];
+        let hi = [HALF_WIDTH, HEIGHT, HALF_WIDTH];
+        Faces {
+            min_hi: std::array::from_fn(|i| b.min[i] - hi[i]),
+            lo_max: std::array::from_fn(|i| lo[i] - b.max[i]),
+        }
+    }
+}
+
+/// [`measure`] from a box's [`Faces`], into the best so far `(bd, bn)` (`bn` is `u32::MAX` for none): the same answer
+/// to the bit.
+#[inline(always)]
+fn measure_faces(near: [f64; 3], far: [f64; 3], f: &Faces, n: u32, bd: &mut f64, bn: &mut u32) {
+    // No branches: which way each test goes is close to random box to box. `measure`'s early out is left off, since
+    // `d` is never under the widest gap. With one positive gap, the sum of the positive gaps is that gap exactly.
+    let gap: [f64; 3] = std::array::from_fn(|i| (f.min_hi[i] - far[i]).max(near[i] + f.lo_max[i]));
+    let widest = gap[0].max(gap[1]).max(gap[2]);
+    let pos = gap.map(|g| if g > 0.0 { g } else { 0.0 });
+    let n_pos = gap.iter().filter(|&&g| g > 0.0).count();
+    let sqr = ((0.0 + pos[0] * pos[0]) + pos[1] * pos[1]) + pos[2] * pos[2];
+    let one = (pos[0] + pos[1]) + pos[2];
+    let root = f64::sqrt(sqr);
+    let d = if n_pos == 0 {
+        widest
+    } else if n_pos == 1 {
+        one
+    } else {
+        root
+    };
+    // ties go to the lower index, so the answer doesn't depend on which cell saw the box first
+    let take = d < *bd || (d == *bd && *bn != u32::MAX && n < *bn);
+    *bd = if take { d } else { *bd };
+    *bn = if take { n } else { *bn };
 }
 
 /// `leg_sdf` from the sweep of the feet over `near ..= far` to `b`, into `best` if it's nearer.

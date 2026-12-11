@@ -1,5 +1,7 @@
 //! DDP (iLQR with the dynamics' second-order terms) through ghost walls under an
-//! augmented Lagrangian, on the generic kernel, with derivatives from dual numbers.
+//! augmented Lagrangian, on the generic kernel. First derivatives come from `Jet`s, the
+//! dynamics' second derivatives are written out (`curv`), and the goal's come from
+//! second-order duals.
 //! Ported in method from elytrasim's corner-time `ilqr.rs`, not in structure.
 //!
 //! The state is position and velocity. The control is `(lead, pitch)` in radians:
@@ -25,11 +27,14 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use sim::generic::ghost::{l_move, leg_sdf, relaxed_move, segment_sdf};
-use sim::generic::num_dual::{Dual2SVec64, DualNum, DualSVec64};
-use sim::generic::{Generic, PITCH_MAX, PITCH_MIN};
+use sim::generic::num_dual::{Dual2SVec64, DualNum};
+use sim::generic::{Generic, Jet, PITCH_MAX, PITCH_MIN, Scalar};
 use sim::state::Input;
 
 use super::gate::ValueTable;
+
+mod curv;
+pub use curv::vel_next_hess;
 use super::walls::Walls;
 
 /// Position, velocity.
@@ -317,23 +322,31 @@ pub struct Solved {
 }
 
 /// The velocity heading, radians, in yaw's convention (look = `(-sin yaw, cos yaw)`).
-fn heading<D: DualNum<Primitive = f64> + Copy>(v: &[D; 3]) -> D {
-    DualNum::atan2(&(-v[0]), v[2])
+fn heading<D: Scalar>(v: &[D; 3]) -> D {
+    (-v[0]).atan2(v[2])
 }
 
 /// The kernel's velocity update under a `(lead, pitch)` control.
-pub fn vel_next<D: DualNum<Primitive = f64> + Copy>(k: &Generic, v: [D; 3], u: [D; 2]) -> [D; 3] {
-    let r2d = D::from(1.0 / D2R);
-    let input = Input {
-        yaw: (heading(&v) + u[0]) * r2d,
-        pitch: u[1] * r2d,
+///
+/// The look's direction is the velocity's unit heading turned by the lead. With no horizontal velocity, the yaw is
+/// the lead plus `atan2` of the signed zeros.
+pub fn vel_next<D: Scalar>(k: &Generic, v: [D; 3], u: [D; 2]) -> [D; 3] {
+    let h2 = v[0] * v[0] + v[2] * v[2];
+    // turning the unit heading costs one sin_cos; sin_cos(atan2(..) + lead) costs that and an atan2
+    let dir = if h2.re() > 0.0 {
+        let h = h2.sqrt();
+        let (sl, cl) = u[0].sin_cos();
+        [(v[0] * cl - v[2] * sl) / h, (v[2] * cl + v[0] * sl) / h]
+    } else {
+        let (s, c) = (heading(&v) + u[0]).sin_cos();
+        [-s, c]
     };
-    k.velocity(v, &k.look(&input))
+    k.velocity(v, &k.look_dir(dir, u[1]))
 }
 
 /// One tick through the walls: the next state and the corners of its move (the start,
 /// then [`l_move`]'s points), whose consecutive pairs are its legs.
-pub fn step<D: DualNum<Primitive = f64> + Copy>(
+pub fn step<D: Scalar>(
     k: &Generic,
     x: &[D; 6],
     u: [D; 2],
@@ -345,7 +358,7 @@ pub fn step<D: DualNum<Primitive = f64> + Copy>(
 }
 
 /// The legs of the server's move from `pos` by `v`: [`step`]'s shape, the same L.
-fn server_legs<D: DualNum<Primitive = f64> + Copy>(
+fn server_legs<D: Scalar>(
     pos: [D; 3],
     v: [D; 3],
     s: [f64; 2],
@@ -360,7 +373,7 @@ fn server_legs<D: DualNum<Primitive = f64> + Copy>(
 
 /// The legs of a tick: the move's, then the server's from where the move ended, by the new
 /// velocity and by the one before it.
-fn tick_legs<D: DualNum<Primitive = f64> + Copy>(
+fn tick_legs<D: Scalar>(
     k: &Generic,
     x: &[D; 6],
     u: [D; 2],
@@ -406,11 +419,8 @@ fn phr(c: f64, lam: f64, rho: f64, margin: f64) -> (f64, f64) {
     ((a * a - lam * lam) / (2.0 * rho), a)
 }
 
-fn grad<const N: usize>(d: &DualSVec64<N>) -> [f64; N] {
-    match &d.eps.0 {
-        Some(m) => std::array::from_fn(|i| m[i]),
-        None => [0.0; N],
-    }
+fn grad<const N: usize>(d: &Jet<N>) -> [f64; N] {
+    d.eps
 }
 
 /// Value, gradient and Hessian of `f` at `z`, from one pass of second-order duals.
@@ -431,6 +441,9 @@ fn hess<const N: usize>(
     };
     (r.re, g, h)
 }
+
+/// A tick's clearances: each leg's, its nearest box, and the collision model it reads worst under.
+type Clr = [(f64, Option<usize>, u8); NL];
 
 /// The backward pass's state: the position, the velocity, the previous yaw and pitch.
 const NS: usize = 8;
@@ -648,12 +661,7 @@ impl<'a> Problem<'a> {
     /// Tick `k`'s wall price under `m`, by the clearance mode.
     fn wall_cost(&self, m: &Multipliers, k: usize, n: usize, x: &X, u: U) -> f64 {
         match self.opts.clearance {
-            Clearance::Min => self
-                .clearances(k, n, x, u)
-                .iter()
-                .enumerate()
-                .map(|(p, (c, _))| phr(*c, m.walls[k][p], m.rho, self.opts.margin).0)
-                .sum(),
+            Clearance::Min => self.wall_min(m, k, &self.clearances_by(k, n, x, u)),
             Clearance::Soft(t) => {
                 let (_, legs) = tick_legs(&self.kernel, x, u, self.relax_at(k));
                 (0..NL)
@@ -711,19 +719,51 @@ impl<'a> Problem<'a> {
 
     /// The clearance of each leg of tick `k` of `n` from `x` under `u`, and the nearest box.
     fn clearances(&self, k: usize, n: usize, x: &X, u: U) -> [(f64, Option<usize>); NL] {
+        self.clearances_by(k, n, x, u).map(|(c, b, _)| (c, b))
+    }
+
+    /// [`Problem::clearances`], and for each leg the collision model (of [`Opts::joint`]) it reads worst under.
+    fn clearances_by(&self, k: usize, n: usize, x: &X, u: U) -> Clr {
         let one = [self.relax_at(k)];
         let models = self.opts.joint.as_ref().map_or(&one[..], |j| &j[..]);
-        let mut out = [(f64::INFINITY, None); NL];
-        for &s in models {
+        let mut out = [(f64::INFINITY, None, 0u8); NL];
+        for (mi, &s) in models.iter().enumerate() {
             let (_, legs) = tick_legs(&self.kernel, x, u, s);
             for l in (0..NL).filter(|&l| self.leg_held(l, k, n)) {
                 let c = self.leg_clearance(legs[l][0], legs[l][1]);
                 if c.0 < out[l].0 {
-                    out[l] = c;
+                    out[l] = (c.0, c.1, mi as u8);
                 }
             }
         }
         out
+    }
+
+    /// Every tick's [`Problem::clearances_by`], copying a tick's from `old` (states, controls and clearances of an
+    /// earlier pass) where its state and control are the same bit for bit and its legs are held the same.
+    fn clearances_all(&self, x: &[X], u: &[U], old: Option<(&[X], &[U], &[Clr])>) -> Vec<Clr> {
+        let n = u.len();
+        let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits());
+        (0..n)
+            .map(|k| {
+                if let Some((ox, ou, oc)) = old {
+                    let on = ou.len();
+                    let held_same = on == n || k + 1 < on.min(n);
+                    if k < on && held_same && same(&x[k], &ox[k]) && same(&u[k], &ou[k]) {
+                        return oc[k];
+                    }
+                }
+                self.clearances_by(k, n, &x[k], u[k])
+            })
+            .collect()
+    }
+
+    /// [`Clearance::Min`]'s price of tick `k` from its clearances.
+    fn wall_min(&self, m: &Multipliers, k: usize, c: &Clr) -> f64 {
+        c.iter()
+            .enumerate()
+            .map(|(p, (c, _, _))| phr(*c, m.walls[k][p], m.rho, self.opts.margin).0)
+            .sum()
     }
 
     /// The least clearance over every leg of the plan's moves.
@@ -840,10 +880,18 @@ impl<'a> Problem<'a> {
 
     /// The augmented cost of a rollout.
     pub fn cost(&self, m: &Multipliers, x: &[X], u: &[U]) -> f64 {
+        self.cost_with(m, x, u, None)
+    }
+
+    /// [`Problem::cost`], under [`Clearance::Min`] from the ticks' clearances if given.
+    fn cost_with(&self, m: &Multipliers, x: &[X], u: &[U], clr: Option<&[Clr]>) -> f64 {
         let n = u.len();
         let mut j = self.goal_cost(m, &x[n], n);
         for k in 0..n {
-            j += self.wall_cost(m, k, n, &x[k], u[k]);
+            j += match (clr, &self.opts.clearance) {
+                (Some(c), Clearance::Min) => self.wall_min(m, k, &c[k]),
+                _ => self.wall_cost(m, k, n, &x[k], u[k]),
+            };
             for d in self.rate_changes(k, x, u).into_iter().flatten() {
                 j += self.opts.rate.price(d).0;
             }
@@ -988,29 +1036,33 @@ impl<'a> Problem<'a> {
         t
     }
 
-    fn derivs(&self, m: &Multipliers, k: usize, x: &X, u: U) -> TickDerivs {
-        let z: [DualSVec64<8>; 8] = std::array::from_fn(|i| {
-            let v = if i < 6 { x[i] } else { u[i - 6] };
-            DualSVec64::<8>::from_re(v).derivative(i)
-        });
-        let xd: [DualSVec64<8>; 6] = std::array::from_fn(|i| z[i]);
+    fn derivs(&self, m: &Multipliers, k: usize, x: &X, u: U, clr: Option<&Clr>) -> TickDerivs {
+        let z: [Jet<8>; 8] = std::array::from_fn(|i| Jet::var(if i < 6 { x[i] } else { u[i - 6] }, i));
         let one = [self.relax_at(k)];
         let models = self.opts.joint.as_ref().map_or(&one[..], |j| &j[..]);
-        let sets: Vec<_> = models
-            .iter()
-            .map(|&s| tick_legs(&self.kernel, &xd, [z[6], z[7]], s))
-            .collect();
-        let fz = sets[0].0.map(|d| grad(&d));
+        // the tick as `tick_legs` flies it, each leg built when it's read: only a leg near a wall needs its derivatives
+        let pos = [z[0], z[1], z[2]];
+        let (vo, vn) = ([z[3], z[4], z[5]], vel_next(&self.kernel, [z[3], z[4], z[5]], [z[6], z[7]]));
+        let npos: [Jet<8>; 3] = std::array::from_fn(|i| pos[i] + vn[i]);
+        let fz: [[f64; 8]; 6] = std::array::from_fn(|i| if i < 3 { npos[i].eps } else { vn[i - 3].eps });
+        let leg = |mi: usize, l: usize| -> [[Jet<8>; 3]; 2] {
+            let (p, v) = match l / NP {
+                0 => (pos, vn),
+                1 => (npos, vn),
+                _ => (npos, vo),
+            };
+            server_legs(p, v, models[mi])[l % NP]
+        };
         let n = m.walls.len();
         let held = (0..NL).filter(|&l| self.leg_held(l, k, n));
-        let re = |p: &[DualSVec64<8>; 3]| p.map(|d| d.re);
+        let re = |p: &[Jet<8>; 3]| p.map(|d| d.re);
         let mut curv = Vec::new();
         let walls: Vec<(f64, [f64; 8])> = match self.opts.clearance {
             Clearance::Barrier { reach } => {
                 let mu = 1.0 / m.rho;
                 let mut out = Vec::new();
                 for l in held {
-                    let [from, to] = sets[0].1[l];
+                    let [from, to] = leg(0, l);
                     for (d, b) in self
                         .walls
                         .near(re(&from), re(&to), self.opts.margin + reach)
@@ -1030,17 +1082,24 @@ impl<'a> Problem<'a> {
             Clearance::Min => held
                 .map(|l| {
                     // the model this leg reads worst under, as `clearances` picks it
-                    let (mut c, mut nearest, mut leg) = (f64::INFINITY, None, sets[0].1[l]);
-                    for (_, legs) in &sets {
-                        let (d, b) = self.leg_clearance(re(&legs[l][0]), re(&legs[l][1]));
-                        if d < c {
-                            (c, nearest, leg) = (d, b, legs[l]);
+                    let (c, nearest, mi) = match clr {
+                        Some(cl) => (cl[l].0, cl[l].1, cl[l].2 as usize),
+                        None => {
+                            let (mut c, mut nearest, mut mi) = (f64::INFINITY, None, 0);
+                            for j in 0..models.len() {
+                                let [from, to] = leg(j, l);
+                                let (d, b) = self.leg_clearance(re(&from), re(&to));
+                                if d < c {
+                                    (c, nearest, mi) = (d, b, j);
+                                }
+                            }
+                            (c, nearest, mi)
                         }
-                    }
-                    let [from, to] = leg;
+                    };
                     let (_, a) = phr(c, m.walls[k][l], m.rho, self.opts.margin);
                     match nearest {
                         Some(b) if a > 0.0 || c < self.opts.margin + self.opts.anticipate => {
+                            let [from, to] = leg(mi, l);
                             let b = &self.walls.obstacle(b);
                             let d = if self.off_axis() {
                                 segment_sdf(from, to, b)
@@ -1055,7 +1114,7 @@ impl<'a> Problem<'a> {
                 .collect(),
             Clearance::Soft(t) => held
                 .map(|l| {
-                    let [from, to] = sets[0].1[l];
+                    let [from, to] = leg(0, l);
                     let (c, near) = self.soft(t, re(&from), re(&to));
                     let (_, a) = phr(c, m.walls[k][l], m.rho, self.opts.margin);
                     if a <= 0.0 && c >= self.opts.margin + self.opts.anticipate {
@@ -1077,7 +1136,7 @@ impl<'a> Problem<'a> {
                 .collect(),
             Clearance::EachBox { reach } => held
                 .flat_map(|l| {
-                    let [from, to] = sets[0].1[l];
+                    let [from, to] = leg(0, l);
                     self.near_boxes(m, k, l, re(&from), re(&to), reach)
                         .into_iter()
                         .filter_map(move |(d, b)| {
@@ -1103,7 +1162,7 @@ impl<'a> Problem<'a> {
         vx[..6].copy_from_slice(&vx6);
         let mut g = vec![[0.0; 2]; n];
         for k in (0..n).rev() {
-            let d = self.derivs(m, k, &x[k], u[k]);
+            let d = self.derivs(m, k, &x[k], u[k], None);
             let f = d.lifted(&x[k]);
             let mut qz = [0.0; NZ];
             for (i, q) in qz.iter_mut().enumerate() {
@@ -1132,6 +1191,7 @@ impl<'a> Problem<'a> {
         x: &[X],
         u: &[U],
         mu: f64,
+        clr: Option<&[Clr]>,
     ) -> Option<(Vec<U>, Vec<[[f64; NS]; 2]>, f64, f64)> {
         let n = u.len();
         let rho = m.rho;
@@ -1148,7 +1208,7 @@ impl<'a> Problem<'a> {
         for k in (0..n).rev() {
             let (lo, hi) = self.pitch_bounds(k);
             let (xk, uk) = (&x[k], u[k]);
-            let d = self.derivs(m, k, xk, uk);
+            let d = self.derivs(m, k, xk, uk, clr.map(|c| &c[k]));
             let f = d.lifted(xk);
             // Q_z = f_z' V_x, Q_zz = f_z' V_xx f_z (z = (x, prev, u))
             let mut qz = [0.0; NZ];
@@ -1171,13 +1231,16 @@ impl<'a> Problem<'a> {
             // as the horizontal speed goes to 0, and the rate price is Gauss-Newton anyway.
             let w = [vx[0] + vx[3], vx[1] + vx[4], vx[2] + vx[5]];
             let z5 = [xk[3], xk[4], xk[5], uk[0], uk[1]];
-            let (_, _, h2) = hess(
-                |z| {
-                    let v = vel_next(&self.kernel, [z[0], z[1], z[2]], [z[3], z[4]]);
-                    v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
-                },
-                &z5,
-            );
+            let h2 = curv::vel_next_hess(&self.kernel, [xk[3], xk[4], xk[5]], uk, w).unwrap_or_else(|| {
+                hess(
+                    |z| {
+                        let v = vel_next(&self.kernel, [z[0], z[1], z[2]], [z[3], z[4]]);
+                        v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
+                    },
+                    &z5,
+                )
+                .2
+            });
             let at5 = [3, 4, 5, UZ, UZ + 1];
             for i in 0..5 {
                 for j in 0..5 {
@@ -1314,7 +1377,25 @@ impl<'a> Problem<'a> {
     /// Plane, Gate: cut the horizon at the first tick past the plane, or grow it by holding
     /// the last control up to `cap`. Resizes the multipliers either way.
     pub fn refit(&self, m: &mut Multipliers, u: &mut Vec<U>) -> Vec<X> {
-        let mut x = self.rollout(u);
+        let x = self.rollout(u);
+        self.refit_rolled(m, u, x)
+    }
+
+    /// [`Problem::refit`], where `kx` are the states `ku` flies to: the rollout is `kx` as far as `u` is `ku`.
+    fn refit_from(&self, m: &mut Multipliers, u: &mut Vec<U>, kx: &[X], ku: &[U]) -> Vec<X> {
+        let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits());
+        let mut x = Vec::with_capacity(u.len() + 1);
+        x.push(self.x0);
+        let mut on = true;
+        for (k, &uk) in u.iter().enumerate() {
+            on = on && k < ku.len() && same(&uk, &ku[k]) && same(&x[k], &kx[k]);
+            let n = if on { kx[k + 1] } else { self.advance(k, &x[k], uk) };
+            x.push(n);
+        }
+        self.refit_rolled(m, u, x)
+    }
+
+    fn refit_rolled(&self, m: &mut Multipliers, u: &mut Vec<U>, mut x: Vec<X>) -> Vec<X> {
         if let Goal::Plane { cap, .. } | Goal::Gate { cap, .. } | Goal::Table { cap, .. } =
             self.goal
         {
@@ -1345,11 +1426,21 @@ impl<'a> Problem<'a> {
         let mut u = u0.to_vec();
         let mut mu = 1e-6;
         let mut it = 0;
+        // under Clearance::Min, the plan the last iteration ended on (the line search's accepted trial, or the
+        // iterate it kept): its states and clearances, which the next iteration reads again
+        let carry = matches!(self.opts.clearance, Clearance::Min);
+        let mut kept: Option<(Vec<X>, Vec<U>, Vec<Clr>)> = None;
         while it < self.opts.iters {
             it += 1;
-            let x = self.refit(m, &mut u);
-            let j = self.cost(m, &x, &u);
-            let Some((ks, gains, dv1, dv2)) = self.backward(m, &x, &u, mu) else {
+            let x = match kept.as_ref() {
+                Some((kx, ku, _)) => self.refit_from(m, &mut u, kx, ku),
+                None => self.refit(m, &mut u),
+            };
+            let clr = carry.then(|| {
+                self.clearances_all(&x, &u, kept.as_ref().map(|(a, b, c)| (&a[..], &b[..], &c[..])))
+            });
+            let j = self.cost_with(m, &x, &u, clr.as_deref());
+            let Some((ks, gains, dv1, dv2)) = self.backward(m, &x, &u, mu, clr.as_deref()) else {
                 mu = (mu * 10.0).max(1e-6);
                 if mu > 1e10 {
                     break;
@@ -1361,12 +1452,16 @@ impl<'a> Problem<'a> {
             let mut tried = Vec::new();
             for _ in 0..12 {
                 let (nx, nu) = self.forward(&x, &u, &ks, &gains, alpha);
-                let nj = self.cost(m, &nx, &nu);
+                let nclr = carry.then(|| self.clearances_all(&nx, &nu, None));
+                let nj = self.cost_with(m, &nx, &nu, nclr.as_deref());
                 let expected = -(alpha * dv1 + alpha * alpha * dv2);
                 if trace() {
                     tried.push((alpha, j - nj, expected));
                 }
                 if nj < j && (expected <= 0.0 || (j - nj) > 1e-4 * expected) {
+                    if let Some(c) = nclr {
+                        kept = Some((nx, nu.clone(), c));
+                    }
                     accepted = Some((nu, nj));
                     break;
                 }
@@ -1396,6 +1491,9 @@ impl<'a> Problem<'a> {
                     if trace() {
                         self.trace_blame(m, &x, &u, &ks, &gains);
                     }
+                    if let Some(c) = clr {
+                        kept = Some((x.clone(), u.clone(), c));
+                    }
                     mu *= 10.0;
                     if mu > 1e10 {
                         break;
@@ -1419,7 +1517,7 @@ impl<'a> Problem<'a> {
         let mut dl = vec![[0.0f64; 6]; n + 1];
         let mut resid: Vec<(f64, usize)> = Vec::with_capacity(n);
         for k in 0..n {
-            let fz = self.derivs(m, k, &x[k], u[k]).fz;
+            let fz = self.derivs(m, k, &x[k], u[k], None).fz;
             let dx: [f64; 6] = std::array::from_fn(|i| nx[k][i] - x[k][i]);
             let du = [nu[k][0] - u[k][0], nu[k][1] - u[k][1]];
             let lin = |d: &[f64; 6], r: usize| {

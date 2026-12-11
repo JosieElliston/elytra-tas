@@ -21,11 +21,13 @@
 //! - the axis order of the L-shaped move, see [`ghost::l_move`].
 
 pub mod ghost;
+mod jet;
 mod scalar;
 
 /// The dual-number crate the kernel's derivatives come from, so a solver names the
 /// same version.
 pub use num_dual;
+pub use jet::Jet;
 pub use scalar::Scalar;
 
 use crate::state::{FlightState, Input};
@@ -126,6 +128,23 @@ impl Generic {
             conv_lift,
             nose_up: (u.pitch.re() < 0.0).then_some(-sp),
             aero: u.pitch.re() > -90.0,
+        }
+    }
+
+    /// [`Generic::look`] from the unit horizontal look direction `(-sin yaw, cos yaw)` and the pitch in radians.
+    pub fn look_dir<T: Scalar>(&self, dir: [T; 2], pitch: T) -> Look<T> {
+        let (sp, cp) = pitch.sin_cos();
+        let lift = cp * cp;
+        let conv_lift = match self.hooks.lift_shape {
+            LiftShape::Vanilla => lift,
+            LiftShape::Pow(k) => lift.powf(k),
+        };
+        Look {
+            dir,
+            lift,
+            conv_lift,
+            nose_up: (pitch.re() < 0.0).then_some(-sp),
+            aero: pitch.re() > -std::f64::consts::FRAC_PI_2,
         }
     }
 

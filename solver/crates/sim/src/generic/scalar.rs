@@ -9,7 +9,8 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 /// approximate), or any `Copy` num-dual type over either (`Dual64` for one
 /// directional derivative, `DualSVec64<N>` for a gradient, `HyperDual64` /
 /// `Dual2_64` / `HyperDualSVec64<M, N>` for second derivatives). It is implemented for
-/// every `num_dual::DualNum + Copy`, which covers all of those.
+/// every `num_dual::DualNum + Copy`, which covers all of those, and for [`super::Jet`],
+/// the faster first-order dual.
 ///
 /// Branches in the kernel compare [`Scalar::re`], so a dual number takes the branch
 /// its value takes and carries that branch's derivative.
@@ -29,6 +30,8 @@ pub trait Scalar:
     fn sin_cos(self) -> (Self, Self);
     fn sqrt(self) -> Self;
     fn powf(self, k: f64) -> Self;
+    /// `atan2(self, x)`: the angle of `(x, self)`.
+    fn atan2(self, x: Self) -> Self;
 }
 
 impl<D> Scalar for D
@@ -50,6 +53,10 @@ where
     #[inline]
     fn sqrt(self) -> Self {
         DualNum::sqrt(&self)
+    }
+    #[inline]
+    fn atan2(self, x: Self) -> Self {
+        DualNum::atan2(&self, x)
     }
     #[inline]
     fn powf(self, k: f64) -> Self {
