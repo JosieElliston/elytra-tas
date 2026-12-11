@@ -359,7 +359,16 @@
 //!   Joining them (each config's 5 libraries pooled, 20 `paths 8` rounds, 3 runs; from the pool's best): initial
 //!   library 64 313.54 to 311.65-312.67; noise 2 313.47 to 310.51-312.57; one initial beam 311.71 to
 //!   310.71-311.65; four beams pooled 314.54 to 313.54-314.54; 16 paths (684 s a library, against about 400)
-//!   310.64 to 308.65-310.26. Pooling gains 0.3-2 ticks over the pool's best; no config's variety stands out yet. The pooled third generation
+//!   310.64 to 308.65-310.26. Pooling gains 0.3-2 ticks over the pool's best; no config's variety stands out yet.
+//!   Initial-beam noise (initial library 64, 5 runs; mean best, runs' best flights apart, across-library distance
+//!   at top 1): 0.5 314.97, 0.70, 0.97; 1 315.51, 0.87, 1.14; 2 314.88, 0.77, 1.01; 4 316.87, 0.73, 1.00; an initial
+//!   library of 256 315.02, 0.64, 0.90. Libraries held at one size (`libtop L libmax L`, the initial beam keeping 256
+//!   at 0.1 apart, noise 2): L 16 315.84 (311.64-320.53), within top 4 0.69, across top 1 0.91; L 64 315.67
+//!   (313.72-318.69), 0.57, 1.02. Pooled with each library's top K (20 `paths 8` rounds, 3 runs): L 16 from the
+//!   pool's best 311.64 to 310.64-311.64 at every K (1 to 16); L 64 from 313.72: top 1 311.65-312.72, 2
+//!   311.66-312.72, 4 310.64-313.65, 8 311.65-312.64, 16 312.65-313.72, 64 312.65-313.72. Gains come in whole ticks
+//!   (a join onto a suffix a tick ahead), a few flights a library do as well as all of them, and no pool reaches
+//!   what its stretches add up to (within half a tick of the 307.05): the joins, not the variety, are short. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
