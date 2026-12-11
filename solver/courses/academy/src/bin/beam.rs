@@ -391,7 +391,16 @@
 //!   spread +-3 blocks both ways and none of 576 pursuits keeps within 0.35 of the 527's line: not tight, too
 //!   coarse. Handed the 527's own line as the path (`pref527`), most pursuits still overshoot 1-3 blocks, but round
 //!   4 found 304.68 (0.26 under the 527): the 527's line through t238-262, within 0.1-0.2 blocks and its speed, then
-//!   the 305.68's. A diagnostic only (the 527 is human-derived): the sampler never proposes a line this close. The pooled third generation
+//!   the 305.68's. A diagnostic only (the 527 is human-derived): the sampler never proposes a line this close.
+//!   How it was found: pursuits only seed seams (`pjoin seam`), a Reach solve from the branch onto the aimed
+//!   flight's exact state, the pursuit's controls the guess. Seeds reading 304.7 came every round, landing just past
+//!   the turn (ticks 38-44, seams of about 25 ticks), and their seams landed a tick late (305.7) or not at all; the
+//!   304.68 came from a seed reading 305.7 whose seam ran to tick 73 (about 55 ticks) and landed a tick early. First
+//!   round reaching it (3 runs of 8): aims 20-80 ticks on, rounds 4, 1, 2; aims 45-80, rounds 1, 0, 2 (seams then
+//!   land 2-3 ticks early). Why pursuits overshoot: each tick holds each control `pahead` (6-16) ticks and scores
+//!   only the end, progress along the path less `pcross` (0.3-1) a block off it. With `pahead 2,4,6 pcross 3,10`,
+//!   55 of 576 keep within 0.35 of the line, but 0.2-0.4 b/t slower: tracking the place costs the speed, which only
+//!   the seam's solve recovers. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
