@@ -375,7 +375,13 @@
 //!   308.68-311.64, top 4 310.65-311.64, top 16 307.65-310.65 (random 310.64-311.64 at every K); L 64 every round
 //!   aimed top 1 311.65-311.74, top 4 311.65-311.66, top 16 and 64 310.71-310.76 (random 310.64-313.72, mostly
 //!   312.6-313.7); half the rounds aimed about the same (310.65-311.73). About 1-2 ticks over random rounds, but
-//!   pairs predicted +2.4 to +3.9 mostly land a tick: the join still loses most of the predicted lead. The pooled third generation
+//!   pairs predicted +2.4 to +3.9 mostly land a tick: the join still loses most of the predicted lead.
+//!   By branch window on three pairs of the L 64 top-4 pool (`xpair`, 6 rounds a window; `tools/xwin_plot.py`,
+//!   `runs/beam/xwin_sweep.png`): 12->2 (predicted 310.65) gives 312.65 branched 90-50 ticks before the crossover,
+//!   311.65 at 50-10; 14->6 (312.51) 313.56-314.57; 13->1 (312.24) 312.64-313.65. Drawn as lag behind A, the new
+//!   flights follow A, take a tick or two behind it at the crossover (where B's own lag peaks), then gain what B
+//!   gains after: each join costs about a tick at the crossover, at every window. Lags step in whole ticks: these
+//!   flights share long stretches state for state, shifted. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222

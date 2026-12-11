@@ -1361,6 +1361,10 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             Some((a.parse().ok()?, b.parse().ok()?))
         }).unwrap_or((60, 20));
         let mut xnote = String::new();
+        let xpair: Option<(usize, usize)> = args.iter().position(|a| a == "xpair").and_then(|i| args.get(i + 1)).and_then(|v| {
+            let (a, b) = v.split_once(',')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        });
         let bwin: Option<(usize, usize)> = args.iter().position(|a| a == "bwin").and_then(|i| args.get(i + 1)).and_then(|v| {
             let (a, b) = v.split_once(',')?;
             Some((a.parse().ok()?, b.parse().ok()?))
@@ -2436,11 +2440,16 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                     let cross = lib[bi].value - l;
                     Some((x, l, lib[ai].value.min(lib[bi].value) - cross))
                 };
-                let pairs: Vec<(usize, usize, usize, f64)> = top
-                    .par_iter()
-                    .flat_map(|&ai| top.iter().filter(|&&bi| bi != ai).filter_map(|&bi| lagc(ai, bi).map(|(x, _, g)| (ai, bi, x, g))).collect::<Vec<_>>())
-                    .filter(|q| q.3 > xgmin)
-                    .collect();
+                // `xpair A,B`: only that pair of library flights (by index), whatever its gain. why? to sweep `xwin` on
+                // one pair (2026-12-11)
+                let pairs: Vec<(usize, usize, usize, f64)> = match xpair {
+                    Some((ai, bi)) => lagc(ai, bi).map(|(x, _, g)| vec![(ai, bi, x, g)]).unwrap_or_default(),
+                    None => top
+                        .par_iter()
+                        .flat_map(|&ai| top.iter().filter(|&&bi| bi != ai).filter_map(|&bi| lagc(ai, bi).map(|(x, _, g)| (ai, bi, x, g))).collect::<Vec<_>>())
+                        .filter(|q| q.3 > xgmin)
+                        .collect(),
+                };
                 if pairs.is_empty() {
                     (fi, a, " xaim: no pair")
                 } else {
