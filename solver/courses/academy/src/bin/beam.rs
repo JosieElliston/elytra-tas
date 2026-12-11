@@ -422,7 +422,9 @@
 //!   wants its width and 6 ticks): hundreds of finishes, best 304.49; along the 527's line (`pref527`) 304.51.
 //!   Crossing on the own-line pools (top 4, 20 rounds of 8, 3 runs): random own-line rounds L 16 307.66 to 306.66,
 //!   307.66, 306.66; L 64 308.54 to 307.50-307.72; aimed (`xaim 1`) nothing (307.66; 308.50-308.54): its pairs read
-//!   +2-3.7, its seeds 2-5 ticks worse than either flight, B's line followed from A's branch 20-60 ticks early. The pooled third generation
+//!   +2-3.7, its seeds 2-5 ticks worse than either flight, B's line followed from A's branch 20-60 ticks early.
+//!   60 random own-line rounds on the L 16 own-line pool (5 runs, 240-354 s): top 4 306.65-306.66, top 16
+//!   306.65-307.65; most of it by round 10-40, then flat. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
