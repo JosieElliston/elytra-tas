@@ -349,6 +349,25 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         (Table(rows), along)
     };
     let (table, along) = table_of(&r.x[..=end + 1], arrive);
+    // `refrun FILE`: the table `est 527` reads from another reference run (a trajectory, from its state nearest the
+    // start to its finish) instead of the 527. why? on another map the reference is whatever run sets the route, a
+    // human's or a pursuit's, not a 527 (2026-12-10)
+    let table = match args.iter().position(|a| a == "refrun").and_then(|i| args.get(i + 1)) {
+        None => table,
+        Some(f) => {
+            let rec = Trajectory::read(&dir.join(f))?;
+            let hx: Vec<X> = (1..rec.rows.len()).map(|t| etas::solve::bounces::flight(state_at(&rec, t))).collect();
+            let d2 = |x: &X| (0..3).map(|k| (x[k] - r.x[0][k]).powi(2)).sum::<f64>();
+            let s0 = (0..hx.len()).min_by(|&a, &b| d2(&hx[a]).total_cmp(&d2(&hx[b]))).unwrap();
+            let e = (s0..hx.len() - 1).find(|&t| crosses(&fin, &hx[t], &hx[t + 1])).ok_or("refrun doesn't finish")?;
+            let ha = (e - s0) as f64 + 1.0 - past(&hx[e + 1]) / (hx[e + 1][5] * fin.sign).max(0.05);
+            println!(
+                "refrun {f}: from its tick {s0} ({:.2} blocks from the start), {ha:.2} ticks to the finish (the 527 {arrive:.2})",
+                d2(&hx[s0]).sqrt()
+            );
+            table_of(&hx[s0..=e + 1], ha).0
+        }
+    };
     // where the 527 leaves the field's way: its distance to go falling slower than it flies
     for w in along.windows(11).step_by(get("ruler", 40.0) as usize) {
         let ((t, ph, d), (_, _, d1)) = (w[0], w[10]);
@@ -782,11 +801,33 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             }
         }
     }
-    let score = |x: &X, phase: u8| match est.as_str() {
-        "527" => score527(x, phase),
-        "free" => scale * free(x, phase),
-        "table" => table_est(x, phase),
-        _ => lib_est(x).unwrap_or_else(|| scale * free(x, phase)),
+    // `snoise S`: the seed beam's score plus S ticks of noise, uniform in -S..S, a hash of the state and `seed`. why?
+    // the beam is otherwise the same at every seed, and many narrow beams against one wide one at matched compute
+    // need them to differ (2026-12-10)
+    let snoise = get("snoise", 0.0);
+    let nseed = get("seed", 0.0) as u64;
+    let noise = move |x: &X| -> f64 {
+        if snoise == 0.0 {
+            return 0.0;
+        }
+        let mut h = nseed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for v in &x[..6] {
+            h ^= v.to_bits();
+            h = h.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            h ^= h >> 31;
+        }
+        snoise * (2.0 * (h >> 11) as f64 / (1u64 << 53) as f64 - 1.0)
+    };
+    let score = |x: &X, phase: u8| {
+        noise(x)
+            + match est.as_str() {
+                "527" => score527(x, phase),
+                "free" => scale * free(x, phase),
+                "table" => table_est(x, phase),
+                _ => lib_est(x).unwrap_or_else(|| scale * free(x, phase)),
+            }
     };
     // tails: the controls on from the nearest library states within `snap`, one a flight, up to `tails`
     let hold = get("hold", 4.0) as usize;
