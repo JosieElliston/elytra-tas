@@ -336,7 +336,13 @@
 //!   `tools/library_movement.py`): typical losses sit in the same cells (t227-241, t258, t274, t131; per-cell loss
 //!   correlates 0.41-0.54 across seeds), but the least loss per cell over the 15 runs (3 configs) sums to 0.42
 //!   ticks, against 5.46 for the median and 4.0-9.8 for the runs themselves: in no cell does every run lose 0.3+.
-//!   So some run has nearly every stretch; joining them is the question. The pooled third generation
+//!   So some run has nearly every stretch; joining them is the question.
+//!   Diversity (mean distance from each state of one best flight to the other's nearest point, both ways): seed
+//!   beams with `snoise 2` differ by about as much at every width (1.04 blocks between beams at 3000, 0.95 at
+//!   1000, 1.08 at 300; within a beam its kept flights 0.37-0.47 from its best), so narrow beams don't buy it. After
+//!   the rounds, from one seed beam per width, seeds' best flights are 0.73-0.82 apart at r20 and 0.56-0.59 at r60
+//!   from width 3000, 1.07-1.24 and 0.63-0.83 from 300 and 100: rounds pull seeds together, and a worse start
+//!   leaves them further apart. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
