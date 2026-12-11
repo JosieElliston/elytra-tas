@@ -18,6 +18,7 @@
     - so we can render just the binding blocks
     - and only consider binding blocks during optimization
 - also the notion of a target ball we must pass though, for defining routes
+- aim cross-library rounds (later, an optimization): `tools/cross_plan.py` predicts which pairs of libraries cross well and where (lag at the same place), and `seg bwin` aims branches there. It overrates pairs whose later flight starts a maneuver (a dive) earlier along the track, so it needs a term for how far before the join a round must branch. Pooled rounds branching at random do the same joins without it (beam.rs results, 2026-12-10).
 - when doing routefinding, allow for reducing the speed. like the hard part is getting more speed, slowing down is easy, so if a segment is a bit too fast to join with the next one, it's likely that you can stall to make them merge.
 
 ## tools
