@@ -342,7 +342,16 @@
 //!   1000, 1.08 at 300; within a beam its kept flights 0.37-0.47 from its best), so narrow beams don't buy it. After
 //!   the rounds, from one seed beam per width, seeds' best flights are 0.73-0.82 apart at r20 and 0.56-0.59 at r60
 //!   from width 3000, 1.07-1.24 and 0.63-0.83 from 300 and 100: rounds pull seeds together, and a worse start
-//!   leaves them further apart. The pooled third generation
+//!   leaves them further apart.
+//! - Library size and seed variety (2026-12-10, width 3000, `paths 8`, 60 rounds, 5 seeds, cluster; mean best,
+//!   seeds' best flights apart, ticks lost to the 307.05 per 12-block cell: the median run's total, the least per
+//!   cell over the 5 summed, and the per-cell loss's correlation across seeds): one seed beam for all seeds 314.69,
+//!   0.59 blocks, 8.1, 1.28, 0.47; seed beams differing by seed (`snoise 2`) 314.08, 0.57, 6.4, 3.38, 0.64; one
+//!   noisy beam keeping 64 at 0.3 blocks apart (starting 13-65 flights, ending 43-84) 314.88, 0.77, 7.2, 0.61,
+//!   0.28; four noisy beams pooled 316.63, 0.72, 10.3, 3.36, 0.51; `libmax 10` 315.65, 0.58, 8.1, 3.06, 0.54
+//!   (`libmax 20` never binds: the same runs as no cap). So a bigger start costs a little per library and is the
+//!   most varied across seeds; seed beams that differ don't make the seeds' losses less alike. 5 seeds each: the
+//!   per-cell sums are noisy. The pooled third generation
 //!   (80 rounds; 305.68, 306.57 mean) is 0.07-0.2 blocks off every second-generation flight: refined, not crossed.
 //! - The recipe from the 527's own states (2026-12-10, `jobs/from.sh`: `keep 16` then 40 `seg` rounds from the
 //!   527's state at tick T, no other library, 3 seeds, cluster): best of 3 against the 527 from there, T 222
