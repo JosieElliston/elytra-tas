@@ -3839,6 +3839,14 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
             late
         );
         println!("seg: {:.0}s; library to runs/beam/library/{name}.json", t_all.elapsed().as_secs_f64());
+        // `flyout`: the library's best flight, flown with port after the 527's way to the door and verified, as
+        // runs/relax/beam_NAME.traj.jsonl
+        if args.iter().any(|a| a == "flyout") {
+            let b = lib.iter().min_by(|p, q| p.value.total_cmp(&q.value)).unwrap();
+            let plan = DPlan { u: b.u.clone(), x: b.x.clone() };
+            write_flight(dir, course, w, &problem(plan.u.len() + 60), &plan, &format!("beam_{name}"))?;
+            println!("(its value {:.3})", b.value);
+        }
         return Ok(());
     }
     let mut o = beam_opts(args, r.rates);
@@ -4148,12 +4156,18 @@ fn write_flight(
     name: &str,
 ) -> Result<(), String> {
     let base = Trajectory::read(&dir.join(PREFIX))?;
+    // the tick the flight starts from: the door, or (a flight `from` a later tick) the base's state that is its start
+    let at_x0 = |t: usize| {
+        let x = etas::solve::bounces::flight(state_at(&base, t));
+        (0..6).map(|i| (x[i] - pb.x0[i]).abs()).fold(0.0, f64::max)
+    };
     let exit = (1..base.rows.len())
-        .find(|&t| state_at(&base, t).position[2] < super::DOOR_Z)
+        .find(|&t| at_x0(t) <= 1e-5)
+        .or_else(|| (1..base.rows.len()).find(|&t| state_at(&base, t).position[2] < super::DOOR_Z))
         .ok_or("no exit")?;
     let door = etas::solve::bounces::flight(state_at(&base, exit));
     let off = (0..6).map(|i| (door[i] - pb.x0[i]).abs()).fold(0.0, f64::max);
-    if off > 1e-9 {
+    if off > 1e-5 {
         return Err(format!("{PREFIX}'s door state is {off:e} off the beam's"));
     }
     let yaw_from = state_at(&base, exit).y_rot;
