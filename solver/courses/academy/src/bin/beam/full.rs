@@ -487,6 +487,7 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
         d / (eff * se)
     };
     // `lib A,B,...`: finished flights (`runs/beam/library/`), their states hashed by `tube`-block cells
+    let libtop = get("libtop", 1e9) as usize;
     let libs: Vec<LibFlight> = match args.iter().position(|a| a == "lib") {
         Some(i) => {
             let mut v = Vec::new();
@@ -496,7 +497,12 @@ pub fn run(dir: &Path, course: &Course, w: &World, args: &[String]) -> Result<()
                         .map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
-                v.extend(l.flights);
+                // `libtop K`: only each library's K fastest. why? pools of equal parts, and libraries of a fixed
+                // size (with `libmax K`) (2026-12-10)
+                let mut fl = l.flights;
+                fl.sort_by(|a, b| a.value.total_cmp(&b.value));
+                fl.truncate(libtop);
+                v.extend(fl);
             }
             v
         }
