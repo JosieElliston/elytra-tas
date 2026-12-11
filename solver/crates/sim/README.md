@@ -90,9 +90,14 @@ holds the rotation terms; reuse it across velocities.
 
 `Generic::step` is one contact-free gliding tick (`LivingEntity.aiStep`'s small-velocity
 zeroing, `updateFallFlyingMovement`, `pos += vel`) as plain math over `Scalar`: `f64`,
-`f32`, or any `Copy` num-dual type (`Dual64`, `HyperDual64`, `Dual2Vec` via
-`num_dual::hessian`, ...). `Generic::look` holds the rotation terms, so reuse it when
-one input feeds several velocities. Inputs are degrees, as the game holds them.
+`f32`, any `Copy` num-dual type (`Dual64`, `HyperDual64`, `Dual2Vec` via
+`num_dual::hessian`, ...), or `generic::Jet<N>`, a first-order dual with its partials in a
+plain array. Prefer `Jet` for gradients: num-dual's `DualSVec64` keeps them in an `Option`
+of an nalgebra vector, and as of 2026-12-10 (M5) a DDP tick on it took twice a `Jet`'s.
+A `Jet`'s value is bit for bit the `f64` code's. `Generic::look` holds the rotation terms,
+so reuse it when one input feeds several velocities; `Generic::look_dir` takes the look's
+horizontal direction instead of the yaw, for a caller that turns a heading by a lead (no
+`atan2`). Inputs are degrees, as the game holds them.
 `generic::ghost` has the geometry for the `Ghost` collision model: signed distance from
 the gliding box to `world::Aabb`s, and the points of the L-shaped move.
 
